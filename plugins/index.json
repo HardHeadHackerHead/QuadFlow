@@ -86,7 +86,7 @@
     {
       "id": "code-quality",
       "name": "Code Quality",
-      "description": "Code metrics of the current project: lines of code per language, comment ratio, complexity, test ratio, a quality grade and an optional AI assessment.",
+      "description": "What the current project is made of: source, tests, config and docs per language (counted by tokei), the frameworks and libraries it is built with, complexity hot spots, a quality grade and an optional AI assessment.",
       "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/code-quality/assets/icon.svg",
       "category": "development",
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/code-quality",
