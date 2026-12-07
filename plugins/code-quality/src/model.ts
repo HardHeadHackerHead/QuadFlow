@@ -1,17 +1,18 @@
 /**
  * Code Quality state, one model per plugin context (the pane and the flyout tile share it).
  *
- * Ported from the shell's `codeQualityStore`: the scan root is the active project
- * (`ctx.project.current()`), files are read through `ctx.fs` (`project` scope), and the LLM
- * insight is a one-off question to the Chat endpoint through `ctx.data.chat.ask`
- * (`chatAsk` from `@quadflow/plugin-kit`; nothing is stored). A failing insight (no endpoint configured, …) is
- * shown in the tile instead of being swallowed.
+ * The scan runs in the plugin's sidecar (`sidecar/`, tokei): `ctx.sidecar.request('scan', {root})`.
+ * The UI then reads the dependency manifests the scan found (`ctx.fs`, `project` scope) to build
+ * the "Built with" stack, and scores the result (./score.ts). The AI insight is a one-off question
+ * to the Chat endpoint through `ctx.data.chat.ask` (`chatAsk`); a failing insight is shown in the tile.
  */
 import type { PluginContext } from '@quadflow/plugin-api'
 import { chatAsk, errorMessage } from '@quadflow/plugin-kit'
 import { create as createZustand, type StoreApi, type UseBoundStore } from 'zustand'
-import { scanProject, validateProjectPath, type ScanFs } from './analysis'
-import type { CodeQualityMetrics, LanguageMetrics, ScanProgress } from './types'
+import { validateProjectPath, type ScanFs } from './pathCheck'
+import { computeQualityScore } from './score'
+import { detectStack, KIND_LABELS } from './techStack'
+import type { CodeQualityMetrics, ScanResult } from './types'
 
 export interface CodeQualityState {
   /** Project root the metrics / warning belong to. */
@@ -19,13 +20,10 @@ export interface CodeQualityState {
   metrics: CodeQualityMetrics | null
   isScanning: boolean
   error: string | null
-  scanProgress: ScanProgress
   llmInsightLoading: boolean
   llmError: string | null
   pathWarning: string[] | null
 }
-
-const IDLE: ScanProgress = { phase: 'idle', filesFound: 0, filesAnalyzed: 0 }
 
 export interface CodeQualityModel {
   store: UseBoundStore<StoreApi<CodeQualityState>>
@@ -36,17 +34,11 @@ export interface CodeQualityModel {
   forceScan(): Promise<void>
   refresh(): Promise<void>
   requestLlmInsight(): Promise<void>
-  languagePercentages(): { language: string; percentage: number; color: string }[]
-  topLanguages(limit?: number): LanguageMetrics[]
 }
 
-/** `ctx.fs` with the `project` scope, as the scan's file adapter. */
+/** `ctx.fs` with the `project` scope, for the path check. */
 export function projectFs(ctx: PluginContext): ScanFs {
-  return {
-    list: (p) => ctx.fs.list(p, 'project'),
-    readText: (p) => ctx.fs.readText(p, 'project'),
-    stat: (p) => ctx.fs.stat(p, 'project'),
-  }
+  return { stat: (p) => ctx.fs.stat(p, 'project') }
 }
 
 const models = new WeakMap<PluginContext, CodeQualityModel>()
@@ -60,13 +52,32 @@ export function codeQualityModel(ctx: PluginContext): CodeQualityModel {
   return m
 }
 
+/** A short text summary of a scan, for the AI insight prompt. */
+export function summarize(m: CodeQualityMetrics): string {
+  const { scan, score, stack } = m
+  const c = scan.categories
+  const lines = (k: keyof typeof c) => c[k].code + c[k].comments
+  const stackLine = stack.items
+    .slice(0, 12)
+    .map((t) => `${t.label} (${KIND_LABELS[t.kind]})`)
+    .join(', ')
+  return [
+    `Source code: ${c.source.code} lines in ${c.source.files} files, ${c.source.comments} comment lines; test code ${scan.testCode} lines (${scan.testFiles} test files)`,
+    `Config/data: ${lines('config')} lines in ${c.config.files} files; docs: ${lines('docs')} lines in ${c.docs.files} files; styles: ${c.styles.code} lines`,
+    `Languages: ${scan.languages.filter((l) => l.category === 'source').slice(0, 6).map((l) => `${l.name} ${l.code}`).join(', ')}`,
+    `Built with: ${stackLine || 'no known frameworks'} (${stack.dependencyCount} dependencies)`,
+    `Complexity: median ${scan.complexity.medianDensity} decision points per 100 lines; ${scan.complexity.distribution.veryHigh} very complex files`,
+    `Largest areas: ${scan.directories.slice(0, 5).map((d) => `${d.path} ${d.code}`).join(', ')}`,
+    `Quality score ${score.overall}/100 (${score.grade}): comments ${score.breakdown.comments.label}, tests ${score.breakdown.tests.label}`,
+  ].join('\n')
+}
+
 function create(ctx: PluginContext): CodeQualityModel {
   const store = createZustand<CodeQualityState>()(() => ({
     root: null,
     metrics: null,
     isScanning: false,
     error: null,
-    scanProgress: IDLE,
     llmInsightLoading: false,
     llmError: null,
     pathWarning: null,
@@ -83,18 +94,17 @@ function create(ctx: PluginContext): CodeQualityModel {
       set({ error: 'No project is open. Open a project to scan it.', root: null })
       return
     }
-    set({ root, isScanning: true, error: null, pathWarning: null, llmError: null, scanProgress: { phase: 'scanning', filesFound: 0, filesAnalyzed: 0 } })
+    set({ root, isScanning: true, error: null, pathWarning: null, llmError: null })
     try {
-      const metrics = await scanProject(root, projectFs(ctx), (progress) => {
-        if (currentRoot() === root) set({ scanProgress: progress })
-      })
+      const scan = await ctx.sidecar.request<ScanResult>('scan', { root }, { timeoutMs: 120_000 })
+      const stack = await detectStack(scan.manifests, (p) => ctx.fs.readText(p, 'project'))
       if (currentRoot() !== root) return
-      set({ metrics, isScanning: false, scanProgress: { phase: 'done', filesFound: metrics.totalFiles, filesAnalyzed: metrics.totalFiles } })
+      set({ metrics: { scan, stack, score: computeQualityScore(scan) }, isScanning: false })
     } catch (e) {
       ctx.log.error('code quality scan failed', e)
-      set({ error: errorMessage(e) || 'Failed to scan project', isScanning: false, scanProgress: IDLE })
+      set({ error: errorMessage(e) || 'Failed to scan project', isScanning: false })
     } finally {
-      if (get().isScanning && currentRoot() !== root) set({ isScanning: false, scanProgress: IDLE })
+      if (get().isScanning && currentRoot() !== root) set({ isScanning: false })
     }
   }
 
@@ -121,22 +131,13 @@ function create(ctx: PluginContext): CodeQualityModel {
     const { metrics, llmInsightLoading } = get()
     if (!metrics || llmInsightLoading) return
     set({ llmInsightLoading: true, llmError: null })
-    const summary = [
-      `Project: ${metrics.projectPath}`,
-      `Files: ${metrics.totalFiles}, Lines of code: ${metrics.totalLines.code}, Comments: ${metrics.totalLines.comment}`,
-      `Languages: ${metrics.languages.slice(0, 5).map((l) => `${l.language} (${l.fileCount} files)`).join(', ')}`,
-      `Test files: ${metrics.testMetrics.testFiles}, Source files: ${metrics.testMetrics.sourceFiles}, Test ratio: ${(metrics.testMetrics.testToSourceRatio * 100).toFixed(1)}%`,
-      `Avg complexity: ${metrics.complexityMetrics.average}, High complexity files: ${metrics.complexityMetrics.distribution.high + metrics.complexityMetrics.distribution.veryHigh}`,
-      `Quality score: ${metrics.qualityScore.overall}/100 (${metrics.qualityScore.grade})`,
-      `Comment ratio: ${metrics.qualityScore.breakdown.commentRatio.value}%`,
-    ].join('\n')
     try {
       const insight = await chatAsk(
         ctx,
-        `Here are the code quality metrics for this project:\n\n${summary}\n\nGive a brief 2-3 sentence assessment.`,
+        `Here are the code quality metrics for this project:\n\n${summarize(metrics)}\n\nGive a brief 2-3 sentence assessment.`,
         {
           systemPrompt:
-            'You are a senior software engineer reviewing code quality metrics. Give a concise 2-3 sentence assessment of the project health based on the metrics provided. Be specific and actionable. Do not use markdown formatting.',
+            'You are a senior software engineer reviewing code metrics. Give a concise 2-3 sentence assessment of what the project is and its health, based on the metrics provided. Be specific and actionable. Do not use markdown formatting.',
         },
       )
       set((s) => ({
@@ -159,26 +160,12 @@ function create(ctx: PluginContext): CodeQualityModel {
       await scan()
     },
     requestLlmInsight,
-    languagePercentages() {
-      const { metrics } = get()
-      if (!metrics) return []
-      const totalCode = metrics.totalLines.code
-      if (totalCode === 0) return []
-      return metrics.languages.map((lang) => ({
-        language: lang.language,
-        percentage: Math.round((lang.lines.code / totalCode) * 1000) / 10,
-        color: lang.color,
-      }))
-    },
-    topLanguages(limit = 5) {
-      return get().metrics?.languages.slice(0, limit) ?? []
-    },
   }
 
   // A project switch invalidates the old project's metrics; the tile rescans when visible.
   ctx.project.onDidChange((p) => {
     if ((p?.root ?? null) !== get().root) {
-      set({ root: p?.root ?? null, metrics: null, pathWarning: null, error: null, llmError: null, isScanning: false, scanProgress: IDLE })
+      set({ root: p?.root ?? null, metrics: null, pathWarning: null, error: null, llmError: null, isScanning: false })
     }
   })
   return model

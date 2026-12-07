@@ -1,11 +1,12 @@
 {
   "name": "@quadflow-plugins/code-quality",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "build": "quadflow-plugin build --no-sidecar",
+    "test": "node --test --experimental-strip-types --no-warnings test/stack.test.ts",
     "dev": "quadflow-plugin dev"
   },
   "devDependencies": {

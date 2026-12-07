@@ -6,8 +6,9 @@
  *  - command `rescan`: rescan the project (opens the tile)
  *  - command `insight`: ask the Chat endpoint for a short assessment of the last scan
  *
- * Files are read with `ctx.fs` (`fs:read:project`); the AI insight is a one-off question via
- * `ctx.data.chat` (`data:chat:write`). Nothing is imported from the shell.
+ * Lines are counted by the plugin's sidecar (tokei, `sidecar/`); dependency manifests are read
+ * with `ctx.fs` (`fs:read:project`); the AI insight is a one-off question via `ctx.data.chat`
+ * (`data:chat:write`). Nothing is imported from the shell.
  */
 import { definePlugin, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { CodeQualityTile } from './CodeQualityTile'
