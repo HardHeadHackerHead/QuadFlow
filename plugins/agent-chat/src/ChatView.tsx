@@ -8,16 +8,14 @@ import { ChatList } from './rows/ChatList'
 import { Composer } from './interaction/Composer'
 import { StatusBar } from './interaction/StatusBar'
 import { SessionFollower, type FollowState } from './session'
-
-/** Providers whose transcripts this plugin can read. */
-const SUPPORTED = new Set(['claude-code'])
+import { chatProvider } from './providers'
 
 export default function ChatView({ ctx, instance }: TileProps) {
   const term = terminalViewContext(instance)
   const agent = term?.agent ?? null
   if (!term) return <Empty>Open Agent Chat from a terminal tile's toolbar.</Empty>
   if (!agent) return <Empty>This terminal is not running an agent.</Empty>
-  if (!SUPPORTED.has(agent.providerId)) return <Empty>Agent Chat does not read {agent.providerId} sessions yet.</Empty>
+  if (!chatProvider(agent.providerId)) return <Empty>Agent Chat does not read {agent.providerId} sessions yet.</Empty>
   if (!agent.sessionId) return <Empty>Waiting for the agent's session…</Empty>
   return <Chat key={agent.sessionId} ctx={ctx} terminalId={term.id} providerId={agent.providerId} sessionId={agent.sessionId} cwd={term.cwd} />
 }

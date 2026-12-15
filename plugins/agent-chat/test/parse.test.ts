@@ -92,3 +92,18 @@ test('tool summaries', () => {
   assert.equal(toolSummary('Bash', { command: 'ls -la', description: 'List files' }), 'List files')
   assert.equal(toolSummary('Grep', { pattern: 'foo', path: '/r/src' }, '/r'), 'foo in src')
 })
+
+test('slash commands as system local_command records (newer Claude Code)', () => {
+  const t = emptyTranscript()
+  applyChunk(
+    t,
+    [
+      L({ type: 'system', subtype: 'local_command', uuid: 's1', content: '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>' }),
+      L({ type: 'system', subtype: 'local_command', uuid: 's2', content: '<local-command-stdout>Set model to opus</local-command-stdout>', commandRun: { command: 'model', args: 'opus' } }),
+      L({ type: 'system', subtype: 'informational', uuid: 's3', content: 'x' }),
+    ].join('\n'),
+  )
+  assert.equal(t.items.length, 1)
+  const c = t.items[0]
+  assert.ok(c.kind === 'command' && c.name === '/model' && c.args === 'opus' && c.output === 'Set model to opus')
+})

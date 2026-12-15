@@ -7,7 +7,7 @@
   "scripts": {
     "build": "quadflow-plugin build --no-sidecar",
     "dev": "quadflow-plugin dev",
-    "test": "node --test --experimental-strip-types --no-warnings test/parse.test.ts"
+    "test": "node --test --experimental-strip-types --no-warnings test/*.test.ts"
   },
   "devDependencies": {
     "@quadflow/plugin-build": "*"
