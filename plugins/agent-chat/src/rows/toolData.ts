@@ -73,6 +73,12 @@ export function parseAnswers(text: string, questions: Question[]): Map<string, s
   marks.forEach((m, i) => {
     const limit = i + 1 < marks.length ? marks[i + 1].start : text.length
     let seg = text.slice(m.end, limit)
+    // Options with previews: `"Label" selected preview:` + newline + the preview — the answer is the label.
+    const pv = seg.indexOf('" selected preview:')
+    if (pv >= 0) {
+      answers.set(m.q, seg.slice(0, pv))
+      return
+    }
     if (i + 1 < marks.length) seg = seg.replace(/",\s*$/, '')
     else {
       const close = seg.lastIndexOf('".')

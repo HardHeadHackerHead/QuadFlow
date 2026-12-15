@@ -260,3 +260,11 @@ test('preview layout keys: digit then Enter; clicking only moves the cursor; Cha
   await runSteps({ write: async (d) => void written.push(d), screen: () => PREVIEW, message: async () => {} }, chatAboutSteps(s), { sleep: async () => {} })
   assert.deepEqual(written, [KEY.down, KEY.down, KEY.down, KEY.enter])
 })
+
+import { parseAnswers } from '../src/rows/toolData.ts'
+
+test('parseAnswers: an option with a preview gives its label', () => {
+  const qs = [{ question: 'Pick?', header: '', multiSelect: false, options: [{ label: 'Code snippet', description: '' }] }]
+  const text = 'User has answered your questions: "Pick?"="Code snippet" selected preview:\nconst answer = 42\nconsole.log(answer). You can now continue with these answers in mind.'
+  assert.equal(parseAnswers(text, qs as never).get('Pick?'), 'Code snippet')
+})

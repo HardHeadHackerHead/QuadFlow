@@ -1355,3 +1355,38 @@ summary.qf-ac__evhead:hover {
   color: rgb(var(--qf-text-muted));
   margin-bottom: 2px;
 }
+
+/* Answered question: the answer under the question; all options behind a toggle. */
+.qf-ac__qanswer {
+  margin-top: 4px;
+  padding: 5px 10px;
+  border-left: 2px solid rgb(var(--qf-primary) / 0.7);
+  border-radius: 0 6px 6px 0;
+  background: rgb(var(--qf-primary) / 0.1);
+  font-weight: 600;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.qf-ac__qtoggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: rgb(var(--qf-text-muted));
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.qf-ac__qtoggle:hover {
+  color: rgb(var(--qf-text));
+}
+.qf-ac__qtoggle .qf-ac__chev {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+.qf-ac__qtoggle .qf-ac__chev--open {
+  transform: rotate(90deg);
+}
