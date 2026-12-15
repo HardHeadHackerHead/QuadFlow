@@ -1,4 +1,6 @@
-/* Shipped as dist/index.css (manifest ui.style); themed with the host's --qf-* tokens. */
+/* Shipped as dist/index.css (manifest ui.style). Colors are the host's --qf-* tokens; the color
+   theme setting overrides them on .qf-ac (src/settings/settings.ts), together with the --ac-*
+   typography / spacing variables. */
 .qf-ac {
   height: 100%;
   display: flex;
@@ -6,8 +8,16 @@
   box-sizing: border-box;
   color: rgb(var(--qf-text));
   background: rgb(var(--qf-bg));
-  font-size: 13px;
-  line-height: 1.5;
+  font-family: var(--ac-font, inherit);
+  font-size: var(--ac-font-size, 13px);
+  line-height: var(--ac-line-height, 1.55);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'cv11', 'calt';
+}
+.qf-ac ::selection {
+  background: rgb(var(--qf-primary) / 0.28);
 }
 .qf-ac--empty {
   align-items: center;
@@ -20,23 +30,38 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 14px 20px;
+  overflow-x: hidden;
+  /* A centered reading column (content width setting): side padding grows on wide tiles. */
+  padding: 14px max(var(--ac-pad, 14px), calc((100% - var(--ac-max-width, 100%)) / 2)) 24px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ac-gap, 8px);
+}
+.qf-ac__scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.qf-ac__scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--qf-text) / 0.14);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+.qf-ac__scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--qf-text) / 0.26);
 }
 .qf-ac__status {
   color: rgb(var(--qf-text-muted));
-  font-size: 12px;
+  font-size: 0.92em;
   margin: 4px 0;
 }
 .qf-ac__status--error {
-  color: rgb(var(--qf-danger, 239 68 68));
+  color: rgb(var(--qf-error, 239 68 68));
 }
 .qf-ac__earlier {
   align-self: center;
-  font-size: 11px;
-  padding: 3px 10px;
+  font: inherit;
+  font-size: 0.85em;
+  padding: 3px 12px;
   border-radius: 999px;
   border: 1px solid rgb(var(--qf-border));
   background: transparent;
@@ -45,4 +70,54 @@
 }
 .qf-ac__earlier:hover:not(:disabled) {
   color: rgb(var(--qf-text));
+  background: rgb(var(--qf-text) / 0.05);
+}
+
+/* session header: title · model · context use */
+.qf-ac__header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 max(var(--ac-pad, 14px), 12px);
+  border-bottom: 1px solid rgb(var(--qf-border) / 0.8);
+  background: rgb(var(--qf-bg));
+  font-size: 0.88em;
+}
+.qf-ac__htitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.qf-ac__hchip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--qf-border));
+  color: rgb(var(--qf-text-muted));
+  font-size: 0.92em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.qf-ac__hbar {
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(var(--qf-border));
+  overflow: hidden;
+}
+.qf-ac__hbar > span {
+  display: block;
+  height: 100%;
+  background: rgb(var(--qf-primary));
 }

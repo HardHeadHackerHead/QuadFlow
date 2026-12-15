@@ -31,7 +31,47 @@ export type ChatItem =
   | { kind: 'assistant'; id: string; at: string | null; text: string }
   | { kind: 'thinking'; id: string; at: string | null; text: string }
   | { kind: 'tool'; id: string; at: string | null; toolUseId: string; name: string; input: Record<string, unknown>; result: ToolResult | null }
-  | { kind: 'notice'; id: string; at: string | null; tone: 'info' | 'error'; text: string }
+  /** `muted`: system text that is not a message (interrupt markers, unknown wrapper tags); `detail` expands. */
+  | { kind: 'notice'; id: string; at: string | null; tone: 'info' | 'error' | 'muted'; text: string; detail?: string }
+  /** A background task finished (Claude `<task-notification>`). */
+  | {
+      kind: 'task'
+      id: string
+      at: string | null
+      taskId: string
+      status: string
+      summary: string
+      toolUseId?: string
+      result?: string
+      note?: string
+      outputFile?: string
+      usage?: TaskUsage
+    }
+  /** A message from another agent session (Claude `<agent-message>` / `<teammate-message>`). */
+  | { kind: 'peer'; id: string; at: string | null; from: string; text: string; color?: string }
+  /** A shell command the user ran directly (Claude `!cmd`); `done` once its output arrived. */
+  | { kind: 'shell'; id: string; at: string | null; command: string; stdout: string; stderr: string; done: boolean }
+  /** A note the user saved to memory (Claude `#note`). */
+  | { kind: 'memory'; id: string; at: string | null; text: string }
+
+export interface TaskUsage {
+  tokens?: number
+  toolUses?: number
+  durationMs?: number
+}
+
+/** Session facts for the header (all optional; parsers fill what they know). */
+export interface TranscriptMeta {
+  /** Session title: Claude `custom-title` > `ai-title` > `summary`. */
+  title?: string
+  titleSource?: 'custom' | 'ai' | 'summary'
+  /** Model of the latest assistant message. */
+  model?: string
+  /** Prompt size of the latest assistant message: input + cache read + cache creation tokens. */
+  contextTokens?: number
+  /** Context window, only when it is known for certain. */
+  contextWindow?: number
+}
 
 /** Parser state across chunks: items so far plus the index of tool calls awaiting results. */
 export interface Transcript {
@@ -46,6 +86,8 @@ export interface Transcript {
   state?: Record<string, unknown>
   /** A subagent's own transcript: its records are all sidechain records and are kept. */
   sidechain?: boolean
+  /** Session title, model, context use (the header). Replaced, never mutated, when it changes. */
+  meta?: TranscriptMeta
 }
 
 /** Apply one transcript line. Returns false for lines that changed nothing. */
@@ -60,6 +102,36 @@ export function emptyTranscript(o?: { sidechain?: boolean }): Transcript {
 export type Json = Record<string, unknown>
 export const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 export const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** Merge `patch` into `t.meta` (a new object, so memoized readers see the change). False when nothing changed. */
+export function setMeta(t: Transcript, patch: TranscriptMeta): boolean {
+  const cur = t.meta ?? {}
+  const changed = (Object.keys(patch) as (keyof TranscriptMeta)[]).some((k) => patch[k] !== undefined && patch[k] !== cur[k])
+  if (changed) t.meta = { ...cur, ...patch }
+  return changed
+}
+
+const TITLE_RANK = { summary: 1, ai: 2, custom: 3 } as const
+
+/** Meta of an older part + a newer part: newer wins, except a title of a stronger source. */
+export function mergeMeta(older: TranscriptMeta | undefined, newer: TranscriptMeta | undefined): TranscriptMeta {
+  const m: TranscriptMeta = { ...older, ...newer }
+  const rank = (x?: TranscriptMeta) => (x?.title && x.titleSource ? TITLE_RANK[x.titleSource] : 0)
+  if (older?.title && rank(older) > rank(newer)) {
+    m.title = older.title
+    m.titleSource = older.titleSource
+  }
+  return m
+}
+
+/** Set the title from `source` unless a stronger source already named the session. */
+export function setTitle(t: Transcript, title: string, source: 'custom' | 'ai' | 'summary'): boolean {
+  const text = title.trim()
+  if (!text) return false
+  const cur = t.meta?.titleSource ? TITLE_RANK[t.meta.titleSource] : 0
+  if (cur > TITLE_RANK[source]) return false
+  return setMeta(t, { title: text, titleSource: source })
+}
 
 export function pushItem(t: Transcript, item: ChatItem) {
   t.items.push(item)
@@ -111,6 +183,8 @@ export function prependChunkWith(parse: LineParser, t: Transcript, text: string,
   // Replay the newer items' tool calls against the older parse so results stay linked.
   const merged: Transcript = { items: [...older.items], tools: new Map(older.tools), orphans: older.orphans, rev: t.rev + 1, state: t.state }
   if (t.sidechain) merged.sidechain = true
+  // The newer part's facts win; the older part fills what the newer part does not know.
+  if (older.meta || t.meta) merged.meta = mergeMeta(older.meta, t.meta)
   const offset = older.items.length
   merged.items.push(...t.items)
   t.tools.forEach((i, k) => merged.tools.set(k, i + offset))

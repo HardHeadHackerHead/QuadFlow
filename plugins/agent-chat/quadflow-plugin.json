@@ -23,7 +23,329 @@
         "modes": ["pane"]
       }
     ],
-    "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"] }]
+    "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"] }],
+    "settingsPages": [
+      {
+        "id": "appearance",
+        "title": "Agent Chat",
+        "icon": "assets/icon.svg"
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string",
+          "title": "Color theme",
+          "description": "Auto uses QuadFlow’s own colors. The others are Agent Chat palettes; each has a light and a dark variant that follows QuadFlow’s light/dark mode.",
+          "default": "studio",
+          "oneOf": [
+            {
+              "const": "studio",
+              "title": "Studio (neutral graphite / porcelain)"
+            },
+            {
+              "const": "auto",
+              "title": "Auto (QuadFlow theme)"
+            },
+            {
+              "const": "midnight",
+              "title": "Midnight (navy)"
+            },
+            {
+              "const": "paper",
+              "title": "Paper (warm)"
+            },
+            {
+              "const": "contrast",
+              "title": "High contrast"
+            }
+          ]
+        },
+        "accent": {
+          "type": "string",
+          "title": "Accent color",
+          "default": "auto",
+          "oneOf": [
+            {
+              "const": "auto",
+              "title": "Theme default"
+            },
+            {
+              "const": "blue",
+              "title": "Blue"
+            },
+            {
+              "const": "violet",
+              "title": "Violet"
+            },
+            {
+              "const": "teal",
+              "title": "Teal"
+            },
+            {
+              "const": "green",
+              "title": "Green"
+            },
+            {
+              "const": "amber",
+              "title": "Amber"
+            },
+            {
+              "const": "rose",
+              "title": "Rose"
+            },
+            {
+              "const": "custom",
+              "title": "Custom…"
+            }
+          ]
+        },
+        "accentCustom": {
+          "type": "string",
+          "title": "Custom accent",
+          "description": "Used when Accent color is Custom.",
+          "default": "#7c6cf2",
+          "x-widget": "color"
+        },
+        "fontFamily": {
+          "type": "string",
+          "title": "Font",
+          "default": "inter",
+          "oneOf": [
+            {
+              "const": "inter",
+              "title": "Inter / Segoe UI Variable (modern sans)"
+            },
+            {
+              "const": "system",
+              "title": "System UI"
+            },
+            {
+              "const": "humanist",
+              "title": "Humanist sans (Segoe UI, Helvetica)"
+            },
+            {
+              "const": "serif",
+              "title": "Serif (Charter, Georgia)"
+            },
+            {
+              "const": "host",
+              "title": "Same as QuadFlow"
+            },
+            {
+              "const": "custom",
+              "title": "Custom…"
+            }
+          ]
+        },
+        "fontFamilyCustom": {
+          "type": "string",
+          "title": "Custom font",
+          "description": "A CSS font-family list of fonts installed on this computer, e.g. \"IBM Plex Sans\", sans-serif.",
+          "default": "",
+          "x-placeholder": "\"IBM Plex Sans\", sans-serif"
+        },
+        "monoFamily": {
+          "type": "string",
+          "title": "Code font",
+          "default": "modern",
+          "oneOf": [
+            {
+              "const": "modern",
+              "title": "JetBrains Mono / Cascadia Code / SF Mono"
+            },
+            {
+              "const": "cascadia",
+              "title": "Cascadia Code"
+            },
+            {
+              "const": "host",
+              "title": "Same as QuadFlow"
+            },
+            {
+              "const": "system",
+              "title": "System monospace"
+            },
+            {
+              "const": "custom",
+              "title": "Custom…"
+            }
+          ]
+        },
+        "monoFamilyCustom": {
+          "type": "string",
+          "title": "Custom code font",
+          "default": "",
+          "x-placeholder": "\"Fira Code\", monospace"
+        },
+        "fontSize": {
+          "type": "number",
+          "title": "Font size (px)",
+          "default": 13.5,
+          "minimum": 10,
+          "maximum": 22,
+          "multipleOf": 0.5,
+          "x-widget": "slider"
+        },
+        "codeFontSize": {
+          "type": "number",
+          "title": "Code font size (px)",
+          "default": 12,
+          "minimum": 9,
+          "maximum": 20,
+          "multipleOf": 0.5,
+          "x-widget": "slider"
+        },
+        "lineHeight": {
+          "type": "number",
+          "title": "Line height",
+          "default": 1.6,
+          "minimum": 1.1,
+          "maximum": 2.2,
+          "multipleOf": 0.05,
+          "x-widget": "slider"
+        },
+        "density": {
+          "type": "string",
+          "title": "Density",
+          "default": "comfortable",
+          "oneOf": [
+            {
+              "const": "compact",
+              "title": "Compact"
+            },
+            {
+              "const": "comfortable",
+              "title": "Comfortable"
+            },
+            {
+              "const": "spacious",
+              "title": "Spacious"
+            }
+          ]
+        },
+        "contentWidth": {
+          "type": "string",
+          "title": "Content width",
+          "default": "readable",
+          "oneOf": [
+            {
+              "const": "readable",
+              "title": "Readable column (780px)"
+            },
+            {
+              "const": "narrow",
+              "title": "Narrow column (640px)"
+            },
+            {
+              "const": "full",
+              "title": "Full width"
+            }
+          ]
+        },
+        "userStyle": {
+          "type": "string",
+          "title": "Your messages",
+          "default": "bubble",
+          "oneOf": [
+            {
+              "const": "bubble",
+              "title": "Bubbles"
+            },
+            {
+              "const": "plain",
+              "title": "Plain (left-aligned, marked)"
+            }
+          ]
+        },
+        "thinking": {
+          "type": "string",
+          "title": "Agent thinking",
+          "default": "collapsed",
+          "oneOf": [
+            {
+              "const": "collapsed",
+              "title": "Collapsed"
+            },
+            {
+              "const": "expanded",
+              "title": "Expanded"
+            },
+            {
+              "const": "hidden",
+              "title": "Hidden"
+            }
+          ]
+        },
+        "timestamps": {
+          "type": "string",
+          "title": "Timestamps",
+          "default": "hover",
+          "oneOf": [
+            {
+              "const": "hover",
+              "title": "On hover"
+            },
+            {
+              "const": "always",
+              "title": "Always"
+            },
+            {
+              "const": "never",
+              "title": "Never"
+            }
+          ]
+        },
+        "toolCalls": {
+          "type": "string",
+          "title": "Tool calls",
+          "default": "grouped",
+          "oneOf": [
+            {
+              "const": "grouped",
+              "title": "Grouped (collapsed)"
+            },
+            {
+              "const": "expanded",
+              "title": "Grouped, expanded"
+            },
+            {
+              "const": "compact",
+              "title": "Compact"
+            }
+          ]
+        },
+        "codeTheme": {
+          "type": "string",
+          "title": "Code colors",
+          "default": "github",
+          "oneOf": [
+            {
+              "const": "github",
+              "title": "GitHub"
+            },
+            {
+              "const": "vivid",
+              "title": "Vivid (One)"
+            },
+            {
+              "const": "quiet",
+              "title": "Quiet"
+            },
+            {
+              "const": "terminal",
+              "title": "Terminal palette (QuadFlow)"
+            }
+          ]
+        },
+        "syntaxHighlight": {
+          "type": "boolean",
+          "title": "Syntax highlighting",
+          "default": true
+        }
+      }
+    }
   },
   "permissions": ["agents:read", "fs:read:home", "terminal:io"]
 }

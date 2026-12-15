@@ -3,11 +3,13 @@ import type { ChatItem } from '../parse'
 import { sameItems, summarizeWork, workState, type ToolItem } from './group'
 import { Images } from './Images'
 import { Item } from './Item'
+import { useChatSettings } from '../settings/useChatLook'
 
 /** A run of tool calls as one row: summary + status; expands to the individual tool rows. */
 export const Work = memo(
   function Work({ items, tools, cwd }: { items: ChatItem[]; tools: ToolItem[]; cwd: string }) {
-    const [open, setOpen] = useState(false)
+    const { toolCalls } = useChatSettings()
+    const [open, setOpen] = useState(toolCalls === 'expanded')
     const summary = useMemo(() => summarizeWork(tools), [tools])
     const { state, errors } = workState(tools)
     const images = useMemo(() => tools.flatMap((t) => t.result?.images ?? []), [tools])

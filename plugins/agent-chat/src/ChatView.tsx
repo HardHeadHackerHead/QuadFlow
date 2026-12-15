@@ -10,6 +10,8 @@ import { Composer } from './interaction/Composer'
 import { StatusBar } from './interaction/StatusBar'
 import { SessionFollower, type FollowState } from './session'
 import { chatProvider } from './providers'
+import { SessionHeader } from './header/SessionHeader'
+import { ChatSettingsContext, useChatLook } from './settings/useChatLook'
 
 export default function ChatView({ ctx, instance }: TileProps) {
   const term = terminalViewContext(instance)
@@ -31,6 +33,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; sessionId: string; cwd: string }) {
   const { ctx, terminalId, providerId, sessionId, cwd } = p
+  const look = useChatLook(ctx)
   const [state, setState] = useState<FollowState | null>(null)
   const follower = useRef<SessionFollower | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -79,7 +82,9 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
   const status = state?.status ?? { kind: 'resolving' }
   const items = state?.transcript.items ?? []
   return (
-    <div className="qf-ac" data-testid="agent-chat">
+    <div className="qf-ac" data-testid="agent-chat" style={look.style} {...look.attrs}>
+      <ChatSettingsContext.Provider value={look.settings}>
+      <SessionHeader meta={state?.transcript.meta} />
       <div className="qf-ac__scroll" ref={scroller} onScroll={onScroll}>
         {state?.hasEarlier && (
           <button className="qf-ac__earlier" onClick={() => void loadEarlier()} disabled={loadingEarlier}>
@@ -96,6 +101,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
       </div>
       {state && <StatusBar ctx={ctx} terminalId={terminalId} transcript={state.transcript} />}
       <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} transcript={state?.transcript} />
+      </ChatSettingsContext.Provider>
     </div>
   )
 }
