@@ -57,7 +57,8 @@
         "dir": "{home}/.claude/projects/{cwd|nonalnum-dash}",
         "glob": "*.jsonl",
         "idFrom": { "fileStem": true },
-        "cwdFrom": { "dir": true }
+        "cwdFrom": { "dir": true },
+        "processRegistry": { "dir": "{home}/.claude/sessions", "glob": "*.json", "sessionIdPath": "sessionId", "pidPath": "pid", "startedAtPath": "startedAt" }
       },
       "contextFile": "CLAUDE.md",
       "scaffold": { "from": "assets/claude-template", "into": ".claude", "jsonMerge": ["settings.local.json"] },

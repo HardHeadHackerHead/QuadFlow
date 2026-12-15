@@ -127,7 +127,20 @@
           ]
         },
         "headerLines": { "type": "integer", "minimum": 1, "maximum": 200, "default": 20 },
-        "maxFiles": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 2000 }
+        "maxFiles": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 2000 },
+        "processRegistry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dir", "glob", "sessionIdPath", "pidPath"],
+          "description": "Where the agent keeps one small JSON file per running process holding the session that process is in NOW. When that changes (the agent cleared or resumed into another session), the terminal is re-linked to it.",
+          "properties": {
+            "dir": { "type": "string", "description": "Template without {cwd…}, e.g. \"{home}/.agent/sessions\"" },
+            "glob": { "type": "string", "description": "Relative glob under dir, e.g. \"*.json\"" },
+            "sessionIdPath": { "type": "string", "description": "Dotted path of the current session id" },
+            "pidPath": { "type": "string", "description": "Dotted path of the process id" },
+            "startedAtPath": { "type": "string", "description": "Dotted path of the process start time (tells a reused pid apart)" }
+          }
+        }
       }
     },
 

@@ -438,6 +438,7 @@ No other fields are allowed.
 | `cwdFrom` | one of: [object](#ap-sessions-cwdfrom-0) / [object](#ap-sessions-cwdfrom-1) |  |  |
 | `headerLines` | integer |  | default `20`; max 200 |
 | `maxFiles` | integer |  | default `2000`; max 100000 |
+| `processRegistry` | [object](#ap-sessions-processregistry) |  | Where the agent keeps one small JSON file per running process holding the session that process is in NOW. When that changes (the agent cleared or resumed into another session), the terminal is re-linked to it |
 
 No other fields are allowed.
 
@@ -485,6 +486,21 @@ No other fields are allowed.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `jsonl` | [jsonlField](#ap-jsonlfield) | yes |  |
+
+No other fields are allowed.
+
+<a id="ap-sessions-processregistry"></a>
+### `sessions.processRegistry`
+
+Where the agent keeps one small JSON file per running process holding the session that process is in NOW. When that changes (the agent cleared or resumed into another session), the terminal is re-linked to it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `dir` | string | yes | Template without {cwd…}, e.g. "{home}/.agent/sessions" |
+| `glob` | string | yes | Relative glob under dir, e.g. "*.json" |
+| `sessionIdPath` | string | yes | Dotted path of the current session id |
+| `pidPath` | string | yes | Dotted path of the process id |
+| `startedAtPath` | string |  | Dotted path of the process start time (tells a reused pid apart) |
 
 No other fields are allowed.
 

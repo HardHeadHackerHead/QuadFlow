@@ -7,6 +7,7 @@
 //! - [`detect`] resolve the program + version · [`catalog`] / [`models`] model lists
 //! - [`launch`] argv builder · [`quote`] per-shell command lines
 //! - [`sessions`] session-file scanner · [`claims`] FIFO session discovery
+//! - [`registry`] follow an agent process into another session (per-process registry)
 //! - [`one_shot`] non-interactive runs (prompt via stdin) · [`scaffold`] provider template copy
 
 pub mod catalog;
@@ -17,6 +18,7 @@ pub mod models;
 pub mod one_shot;
 pub mod providers;
 pub mod quote;
+pub mod registry;
 pub mod scaffold;
 pub mod sessions;
 pub mod spec;

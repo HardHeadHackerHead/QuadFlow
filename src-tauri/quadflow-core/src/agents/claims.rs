@@ -109,6 +109,15 @@ impl SessionClaims {
         st.pending.retain(|_, g| !g.queue.is_empty());
     }
 
+    /// `(terminal, session)` of every claimed session of `provider_id`.
+    pub fn bound(&self, provider_id: &str) -> Vec<(String, String)> {
+        let st = self.state.lock();
+        let mut v: Vec<(String, String)> =
+            st.claimed.iter().filter(|((p, _), _)| p == provider_id).map(|((_, s), t)| (t.clone(), s.clone())).collect();
+        v.sort();
+        v
+    }
+
     pub fn is_claimed(&self, provider_id: &str, session_id: &str) -> Option<String> {
         self.state.lock().claimed.get(&(provider_id.to_string(), session_id.to_string())).cloned()
     }
@@ -294,6 +303,8 @@ mod tests {
         let c = SessionClaims::new();
         c.claim("beta", "s1", "t1").unwrap();
         assert_eq!(c.claim("beta", "s1", "t2"), Err("t1".to_string()));
+        assert_eq!(c.bound("beta"), vec![("t1".to_string(), "s1".to_string())]);
+        assert!(c.bound("alpha").is_empty());
         let cwd = Path::new("/p");
         c.register_pending("beta", cwd, "t2", 0);
         assert!(c.assign("beta", &root_key(cwd), &[sess("s1", 5)]).is_empty(), "restored claim respected");
