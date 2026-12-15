@@ -31,6 +31,7 @@ test('isShowCommand: the forms agents run', () => {
     '& "C:\\Program Files\\QuadFlow\\quadflow.exe" show C:\\t\\x.html',
     '/usr/local/bin/quadflow show x.html',
     'quadflow-cli show x.html',
+    '"$LOCALAPPDATA/QuadFlow/quadflow-tauri.exe" show x.html --json',
     'quadflow show --help',
   ]) assert.equal(isShowCommand(c), true, c)
   for (const c of [

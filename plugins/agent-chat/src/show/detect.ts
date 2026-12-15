@@ -132,7 +132,7 @@ export function fileStem(path: string): string {
  * `cd … &&` / `;`.
  */
 export function isShowCommand(command: string): boolean {
-  return /(?:^|[\s;&|("'`/\\])quadflow(?:-cli)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)/i.test(command)
+  return /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)/i.test(command)
 }
 
 interface ToolLike {
