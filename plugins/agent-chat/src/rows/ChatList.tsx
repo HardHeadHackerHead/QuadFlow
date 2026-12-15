@@ -106,6 +106,8 @@ function VirtualList(p: {
   const list = useRef<HTMLDivElement>(null)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const frame = useRef(0)
+  /** Scroll position after the last scroll event / own scroll (to tell the user's moves apart). */
+  const prev = useRef({ top: 0, height: 0 })
   const onStickChange = useRef(p.onStickChange)
   onStickChange.current = p.onStickChange
   const virtual = rows.length > VIRTUAL_MIN
@@ -116,13 +118,15 @@ function VirtualList(p: {
     if (!el) return
     if (stick.current) {
       if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight
-      return
+    } else {
+      const a = anchor.current
+      const row = a ? elems.get(a.id) : null
+      if (!a || !row) return
+      const d = row.getBoundingClientRect().top - el.getBoundingClientRect().top - a.offset
+      if (Math.abs(d) >= 1) el.scrollTop += d
     }
-    const a = anchor.current
-    const row = a ? elems.get(a.id) : null
-    if (!a || !row) return
-    const d = row.getBoundingClientRect().top - el.getBoundingClientRect().top - a.offset
-    if (Math.abs(d) >= 1) el.scrollTop += d
+    // Our own moves are not the user's: the scroll event they cause sees no change.
+    prev.current = { top: el.scrollTop, height: el.scrollHeight }
   }, [scroller, stick, elems])
 
   const ro = useRef<ResizeObserver | null>(null)
@@ -177,12 +181,11 @@ function VirtualList(p: {
     // Any move up by the user lets go of the bottom at once — also a small one inside
     // BOTTOM_SLACK, which the next render would otherwise snap back. (The content getting
     // shorter also lowers scrollTop; that is not the user.) Back at the bottom: stick again.
-    let prevTop = el.scrollTop
-    let prevHeight = el.scrollHeight
+    prev.current = { top: el.scrollTop, height: el.scrollHeight }
     const onScroll = () => {
-      const movedUp = el.scrollTop < prevTop - 0.5 && el.scrollHeight >= prevHeight - 0.5
-      prevTop = el.scrollTop
-      prevHeight = el.scrollHeight
+      const p0 = prev.current
+      const movedUp = el.scrollTop < p0.top - 0.5 && el.scrollHeight >= p0.height - 0.5
+      prev.current = { top: el.scrollTop, height: el.scrollHeight }
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK
       setStick(!movedUp && atBottom)
       viewH.current = el.clientHeight
