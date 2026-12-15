@@ -124,3 +124,20 @@ test('a background task finished mid-turn: its notification as a queued command 
   assert.equal(runs.shells[0].status, 'done')
   assert.equal(runs.runningShells, 0)
 })
+
+test('a teammate (agent teams) keeps running after its spawn returns', async () => {
+  const { emptyTranscript, applyChunk } = await import('../src/parse.ts')
+  const { chatProvider } = await import('../src/providers/index.ts')
+  const { deriveRuns } = await import('../src/subagents/model.ts')
+  const t = emptyTranscript()
+  const lines = [
+    { type: 'assistant', uuid: 'a1', timestamp: '2026-12-15T08:00:00Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Agent', input: { name: 'web-perf', description: 'Make it fast', prompt: 'go' } }] } },
+    { type: 'user', uuid: 'u1', timestamp: '2026-12-15T08:00:01Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: 'Spawned successfully.' }] }] }, toolUseResult: { status: 'teammate_spawned', agentId: 'aweb-perf-1', name: 'web-perf', team_name: 'session-x' } },
+  ]
+  applyChunk(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n', chatProvider('claude-code')!)
+  const runs = deriveRuns(t.items, null, t.meta)
+  const run = runs.byKey.get('tu1')!
+  assert.equal(run.status, 'running')
+  assert.equal(run.background, true)
+  assert.equal(runs.runningAgents, 1)
+})

@@ -95,12 +95,14 @@ const finite = (v: unknown): number | undefined => (typeof v === 'number' && Num
 
 /**
  * Subagent / background facts of a tool result's `toolUseResult`: the agent it ran, whether it was
- * launched in the background (`isAsync`, `status: "async_launched"`), a backgrounded command's
+ * launched in the background (`isAsync`, `status: "async_launched"`, or a teammate:
+ * `status: "teammate_spawned"`), a backgrounded command's
  * task id, and the totals of a finished agent run.
  */
 function backgroundFacts(r: ToolResult, u: Json) {
   if (str(u.agentId)) r.agentId = str(u.agentId)
-  if (u.isAsync === true || u.status === 'async_launched') r.async = true
+  // A teammate (agent teams) runs on after its spawn returns, like a background agent.
+  if (u.isAsync === true || u.status === 'async_launched' || u.status === 'teammate_spawned') r.async = true
   if (str(u.backgroundTaskId)) r.backgroundTaskId = str(u.backgroundTaskId)
   if (str(u.resolvedModel)) r.model = str(u.resolvedModel)
   const usage: TaskUsage = {}
