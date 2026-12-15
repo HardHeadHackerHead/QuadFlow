@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import type { Disposable, PluginContext } from '@quadflow/plugin-api'
 import { detectPermissionPrompt, type PermissionPrompt } from './prompt'
 import { renderScreen } from './screen'
-import { SUBMIT_DELAY_MS } from './input'
+import { PASTE_START, SUBMIT_DELAY_MS } from './input'
 
 /** Raw output kept for the screen model. */
 const KEEP_BYTES = 96 * 1024
@@ -154,7 +154,8 @@ export class TerminalWatch {
    */
   async send(chunks: readonly string[], o: { heavy?: boolean } = {}) {
     for (let i = 0; i < chunks.length; i++) {
-      if (i > 0 && i === chunks.length - 1) {
+      // Before the Enter, and after every paste (a pasted image path is attached asynchronously).
+      if (i > 0 && (i === chunks.length - 1 || chunks[i - 1].startsWith(PASTE_START))) {
         await this.settle(SUBMIT_DELAY_MS, o.heavy ? 350 : 150, o.heavy ? 4000 : 1500)
       }
       await this.write(chunks[i])

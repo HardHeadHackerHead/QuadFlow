@@ -46,6 +46,23 @@ function stripControls(s: string): string {
   return s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
 }
 
+/**
+ * The writes for a message with attached images, the way dragging image files into the terminal
+ * does it: each image path as its own bracketed paste first — Claude Code turns a pasted image
+ * path into an attachment (`[Image #1]`) stored in the session, so the image is in the prompt and
+ * the transcript, not just its path — then the text, then Enter. Should a path not be converted,
+ * it stays in the prompt as text and the agent can still read the file.
+ */
+export function encodeMessageWithImages(text: string, paths: readonly string[]): string[] {
+  if (paths.length === 0) return encodeMessage(text)
+  const pastes = paths.map((p) => PASTE_START + stripControls(p) + PASTE_END)
+  // `encodeMessage` gives [text, ENTER] or []: keep the text (typed, or a paste when multi-line,
+  // preceded by a space after the attachment), and send the single Enter last.
+  const [body] = encodeMessage(text.replace(/^\s+/, ''))
+  const textChunks = body === undefined ? [] : body.startsWith(PASTE_START) ? [' ', body] : [' ' + body]
+  return [...pastes, ...textChunks, ENTER]
+}
+
 /** Append attached image paths to the prompt (Claude Code reads image files referenced by path). */
 export function withImagePaths(text: string, paths: readonly string[]): string {
   if (paths.length === 0) return text

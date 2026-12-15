@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PluginContext } from '@quadflow/plugin-api'
 import type { Transcript } from '../parse'
 import { cleanupImages, saveImages, type PendingImage } from './images'
-import { ENTER, encodeMessage, withImagePaths } from './input'
+import { ENTER, encodeMessageWithImages } from './input'
 import { imageExt } from './paths'
 import { useTerminalWatch } from './terminal'
 
@@ -97,8 +97,7 @@ export function Composer({ ctx, terminalId, transcript }: ComposerProps) {
     try {
       const paths = await saveImages(ctx, terminalId, images)
       const before = userCount(transcriptRef.current)
-      const message = withImagePaths(text, paths)
-      await watch.send(encodeMessage(message), { heavy: paths.length > 0 || message.includes('\n') })
+      await watch.send(encodeMessageWithImages(text, paths), { heavy: paths.length > 0 || text.includes('\n') })
       // Not in the transcript after a while: the Enter was swallowed — press it once more. (On an
       // empty prompt, or for a message queued while the agent works, an extra Enter does nothing.)
       if (transcriptRef.current) {

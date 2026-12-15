@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatItem } from '../src/parse.ts'
 import { formatElapsed, inferActivity, pendingTurn, OUTPUT_FRESH_MS, STALE_MS } from '../src/interaction/activity.ts'
-import { encodeMessage, withImagePaths, PASTE_END, PASTE_START } from '../src/interaction/input.ts'
+import { encodeMessage, encodeMessageWithImages, withImagePaths, PASTE_END, PASTE_START } from '../src/interaction/input.ts'
 import { homeFrom, imageAbs, imageExt, joinPath, relToHome } from '../src/interaction/paths.ts'
 import { detectPermissionPrompt } from '../src/interaction/prompt.ts'
 import { renderScreen, stripAnsi } from '../src/interaction/screen.ts'
@@ -242,4 +242,12 @@ test('no false positives on ordinary output', () => {
   // A plain numbered list.
   assert.equal(detectPermissionPrompt(['Steps:', '1. Yes', '2. No']), null)
   assert.equal(detectPermissionPrompt([]), null)
+})
+
+test('images are pasted as their own paths first, then the text, then one Enter', () => {
+  const P = (s: string) => `${PASTE_START}${s}${PASTE_END}`
+  assert.deepEqual(encodeMessageWithImages('what is this?', ['C:\\p\\a.png']), [P('C:\\p\\a.png'), ' what is this?', '\r'])
+  assert.deepEqual(encodeMessageWithImages('', ['C:\\p\\a.png', 'C:\\p\\b.png']), [P('C:\\p\\a.png'), P('C:\\p\\b.png'), '\r'])
+  assert.deepEqual(encodeMessageWithImages('one\ntwo', ['/p/a.png']), [P('/p/a.png'), ' ', P('one\rtwo'), '\r'])
+  assert.deepEqual(encodeMessageWithImages('hi', []), ['hi', '\r'])
 })
