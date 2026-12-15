@@ -36,3 +36,29 @@ export function shortModel(model: string): string {
     .replace(/-\d{8}$/, '')
     .replace(/\[1m\]$/i, ' (1M)')
 }
+
+export type ModelFamily = 'opus' | 'sonnet' | 'haiku' | 'fable' | 'other'
+
+/**
+ * A model id or alias for people: "claude-sonnet-5-5" → Sonnet 5.5, "claude-opus-4-5-20251101" →
+ * Opus 4.5, "sonnet" → Sonnet, "…[1m]" → "… · 1M". Other providers' ids stay as they are.
+ */
+export function modelInfo(model: string): { family: ModelFamily; label: string } {
+  const big = /\[1m\]$/i.test(model)
+  const id = model.replace(/\[1m\]$/i, '').trim()
+  const m = /^(?:claude-)?(opus|sonnet|haiku|fable)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?$/i.exec(id)
+  if (!m) return { family: 'other', label: shortModel(model) }
+  const family = m[1].toLowerCase() as ModelFamily
+  const version = m[2] ? (m[3] ? `${m[2]}.${m[3]}` : m[2]) : ''
+  const name = family[0].toUpperCase() + family.slice(1)
+  return { family, label: `${name}${version ? ` ${version}` : ''}${big ? ' · 1M' : ''}` }
+}
+
+/** Whether `model` is the session's model (an alias like "opus" matches its family). */
+export function sameModel(model: string, session: string | undefined): boolean {
+  if (!session) return false
+  const a = modelInfo(model)
+  const b = modelInfo(session)
+  if (a.label === b.label) return true
+  return a.family !== 'other' && a.family === b.family && !/\d/.test(a.label)
+}

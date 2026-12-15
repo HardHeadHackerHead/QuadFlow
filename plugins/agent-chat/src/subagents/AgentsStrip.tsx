@@ -13,6 +13,7 @@ import type { SubagentThreadData } from '../providers/types'
 import { useAgentNav, useAgentRunsContext, useNow } from './context'
 import { deriveRuns, formatElapsed, runElapsed, type AgentRun, type AgentRuns, type ShellTask } from './model'
 import { StatusGlyph } from './StatusGlyph'
+import { ModelBadge } from './ModelBadge'
 import { panelTarget, usePanel } from './usePanel'
 
 /** Pills shown before "+N". */
@@ -103,9 +104,10 @@ export function AgentsStrip({ ctx, terminalId, transcript, threads }: AgentsStri
               className="qf-ac__strippill"
               style={{ marginLeft: x.depth > 1 ? (x.depth - 1) * 6 : undefined }}
               onClick={() => (nav && !x.codex ? nav.open(x.key) : setListOpen(true))}
-              title={`${x.agentType}${x.description ? `: ${x.description}` : ''}${x.lastTool ? `\n${x.lastTool}` : ''}`}
+              title={`${x.agentType}${x.description ? `: ${x.description}` : ''}${x.model ? `\nModel: ${x.model}` : ''}${x.lastTool ? `\n${x.lastTool}` : ''}`}
             >
               {x.depth > 1 && <span className="qf-ac__stripnest" aria-hidden>↳</span>}
+              <ModelBadge model={x.model} session={runs.sessionModel} dot />
               <span className="qf-ac__strippilltype">{x.name ? `@${x.name}` : x.agentType}</span>
               <span className="qf-ac__agenttime">{formatElapsed(runElapsed(x, now))}</span>
             </button>
@@ -181,6 +183,7 @@ function RunList(p: { runs: AgentRuns; all: AgentRun[]; now: number; panel: Retu
         <span className="qf-ac__agenttype">{r.agentType}</span>
         <span className="qf-ac__rundesc">{r.description || r.name}</span>
       </button>
+      <ModelBadge model={r.model} session={runs.sessionModel} />
       <span className="qf-ac__agenttime">{formatElapsed(runElapsed(r, now))}</span>
       {r.status === 'running' && panel.ready && !r.codex && (
         <button className="qf-ac__runstop" onClick={() => void stop(r)} title="Stop this agent (x in the terminal's agent panel)">

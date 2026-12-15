@@ -14,7 +14,8 @@ test('meta, dir and sidechain parsing; agentId on results', () => {
     parentAgentId: 'p1',
     spawnDepth: 2,
     background: true,
-    model: 'claude-opus-5-5',
+    // The requested model; `pickedEffortModel` is the parent's, not the agent's.
+    model: 'haiku',
   })
   assert.deepEqual(parseSubagentMeta(L({ finished: true })), { finished: true })
   assert.equal(parseSubagentMeta('{'), null)

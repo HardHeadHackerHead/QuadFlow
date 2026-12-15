@@ -707,3 +707,42 @@ button.qf-ac__strippill:hover {
 .qf-ac__runstop:hover {
   background: rgb(var(--qf-error, 239 68 68) / 0.1);
 }
+
+/* Model badge (ModelBadge.tsx): a dot colored by model family, then "Sonnet 5.5". */
+.qf-ac__model--opus { --ac-model: 217 119 6; }
+.qf-ac__model--sonnet { --ac-model: 79 110 230; }
+.qf-ac__model--haiku { --ac-model: 16 150 120; }
+.qf-ac__model--fable { --ac-model: 200 70 150; }
+.qf-ac__model--other { --ac-model: var(--qf-text-muted); }
+.qf-ac__modelbadge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--ac-model) / 0.35);
+  background: rgb(var(--ac-model) / 0.08);
+  color: rgb(var(--qf-text));
+  font-size: calc(var(--ac-font-size, 13px) * 0.77);
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: default;
+}
+.qf-ac__modelbadge--quiet {
+  border-color: rgb(var(--qf-border));
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ac__modeldot {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(var(--ac-model));
+}
+.qf-ac__modelbadge > .qf-ac__modeldot {
+  width: 6px;
+  height: 6px;
+}

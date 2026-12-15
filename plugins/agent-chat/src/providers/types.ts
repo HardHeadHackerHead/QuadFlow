@@ -50,8 +50,10 @@ export interface SubagentThreadData {
   parentAgentId?: string
   /** Launched in the background (meta `requestShape: "background"`). */
   background?: boolean
-  /** The model it runs on (meta `pickedEffortModel` / `model`). */
+  /** The model it runs on, from its own replies (unset until it replied). */
   model?: string
+  /** The model it was asked to run on (meta `model`: an id or an alias like "sonnet"). */
+  requestedModel?: string
 }
 
 /** Follows a session's subagents. A thread object is replaced (never mutated) when it changes. */

@@ -5,6 +5,7 @@ import { SubagentThreadsContext, Thread, type SubagentThread } from '../rows/Thr
 import { useAgentNav, useAgentRunsContext, useNow } from '../subagents/context'
 import { deriveRuns, formatElapsed, runElapsed, type AgentRun, type AgentRuns } from '../subagents/model'
 import { StatusGlyph } from '../subagents/StatusGlyph'
+import { ModelBadge } from '../subagents/ModelBadge'
 import type { ToolCardProps } from './index'
 
 /**
@@ -50,6 +51,7 @@ export function useRuns(items: readonly ToolCardProps['item'][]): AgentRun[] {
 
 export const AgentRow = memo(function AgentRow({ run, cwd, nested }: { run: AgentRun; cwd: string; nested?: boolean }) {
   const nav = useAgentNav()
+  const session = useAgentRunsContext()?.sessionModel
   const [details, setDetails] = useState(false)
   const now = useNow(run.status === 'running')
   const elapsed = formatElapsed(runElapsed(run, now))
@@ -77,6 +79,7 @@ export const AgentRow = memo(function AgentRow({ run, cwd, nested }: { run: Agen
         <StatusGlyph status={run.status} background={run.background} />
         <span className="qf-ac__agenttype">{run.agentType}</span>
         <span className="qf-ac__agentdesc">{run.description || run.name || 'Subagent'}</span>
+        <ModelBadge model={run.model} session={session} />
         {run.background && <span className="qf-ac__agentbg" title="Runs in the background">bg</span>}
         <span className="qf-ac__agentmeta">
           {elapsed && <span className="qf-ac__agenttime">{elapsed}</span>}

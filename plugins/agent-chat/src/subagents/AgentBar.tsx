@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { encodeMessage } from '../interaction/input'
-import { shortModel } from '../rows/specialFormat'
+import { modelInfo } from '../rows/specialFormat'
 import { useNow } from './context'
 import { formatElapsed, runElapsed, type AgentRun, type AgentRuns } from './model'
 import { panelTarget, usePanel } from './usePanel'
@@ -119,7 +119,7 @@ export function AgentBar(p: { ctx: PluginContext; terminalId: string; providerId
   }
 
   const elapsed = formatElapsed(runElapsed(run, now))
-  const facts = [run.status === 'running' ? (run.background ? 'Runs on its own in the background' : 'Runs on its own') : 'Finished', run.model && shortModel(run.model), elapsed].filter(Boolean).join(' · ')
+  const facts = [run.status === 'running' ? (run.background ? 'Runs on its own in the background' : 'Runs on its own') : 'Finished', run.model && modelInfo(run.model).label, elapsed].filter(Boolean).join(' · ')
   const canTalk = p.providerId === CLAUDE && !run.codex && run.status === 'running'
   const who = run.name ? `@${run.name}` : `${run.agentType}${run.description ? `: ${run.description}` : ''}`
 

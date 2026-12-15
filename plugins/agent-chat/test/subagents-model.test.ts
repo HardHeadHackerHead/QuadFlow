@@ -336,3 +336,27 @@ test('stopped background commands and idle teammates are not running', async () 
   runs = deriveRuns([...base, tool('m1', '2026-12-15T08:20:00Z', 'SendMessage', { to: 'lead-speed', message: 'one more thing' }, ok('{"success":true}'))], null)
   assert.equal(runs.byKey.get('a1')!.status, 'running')
 })
+
+test('model: what the agent ran on beats what it asked for; labels and the session match', async () => {
+  const { modelInfo, sameModel } = await import('../src/rows/specialFormat.ts')
+  const t = parse([agentCall('a', 'tu1', { model: 'sonnet' }), agentCall('b', 'tu2', {}), agentCall('c', 'tu3', {})])
+  const ran: SubagentThreadData = { items: [], running: true, agentId: 'x1', model: 'claude-sonnet-5-5', requestedModel: 'sonnet' }
+  const asked: SubagentThreadData = { items: [], running: true, agentId: 'x2', requestedModel: 'haiku' }
+  const runs = deriveRuns(t.items, new Map([['tu1', ran], ['tu2', asked]]))
+  assert.equal(runs.byKey.get('tu1')!.model, 'claude-sonnet-5-5')
+  assert.equal(runs.byKey.get('tu2')!.model, 'haiku')
+  assert.equal(runs.byKey.get('tu3')!.model, undefined)
+
+  assert.deepEqual(modelInfo('claude-sonnet-5-5'), { family: 'sonnet', label: 'Sonnet 5.5' })
+  assert.deepEqual(modelInfo('claude-opus-4-5-20251101'), { family: 'opus', label: 'Opus 4.5' })
+  assert.deepEqual(modelInfo('claude-opus-5-5[1m]'), { family: 'opus', label: 'Opus 5.5 · 1M' })
+  assert.deepEqual(modelInfo('haiku'), { family: 'haiku', label: 'Haiku' })
+  assert.deepEqual(modelInfo('claude-fable-5-2'), { family: 'fable', label: 'Fable 5.2' })
+  assert.equal(modelInfo('gpt-5.2-codex').family, 'other')
+
+  assert.equal(sameModel('claude-opus-5-5', 'claude-opus-5-5'), true)
+  assert.equal(sameModel('opus', 'claude-opus-5-5'), true)
+  assert.equal(sameModel('claude-sonnet-5-5', 'claude-opus-5-5'), false)
+  assert.equal(sameModel('claude-opus-4-5', 'claude-opus-5-5'), false)
+  assert.equal(sameModel('claude-opus-5-5', undefined), false)
+})

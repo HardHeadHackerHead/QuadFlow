@@ -86,6 +86,8 @@ export interface AgentRuns {
   runningShells: number
   /** A foreground agent or command is running (Ctrl+B can send it to the background). */
   foreground: boolean
+  /** The session's own model (its latest reply), to tell agents on another model apart. */
+  sessionModel?: string
 }
 
 export const AGENT_TOOLS = new Set(['Agent', 'Task'])
@@ -241,7 +243,10 @@ function runOf(item: ToolItem, thread: SubagentThreadData | null, facts: Facts, 
   }
   if (agentId) run.agentId = agentId
   if (thread?.name || s(item.input.name)) run.name = thread?.name || s(item.input.name)
-  const model = thread?.model ?? r?.model ?? (s(item.input.model) || undefined)
+  // What it ran on (its replies, the result's `resolvedModel`), else what it was asked for.
+  const asked = thread?.requestedModel ?? s(item.input.model)
+  // "inherit" (the session's model) says nothing until it replies.
+  const model = thread?.model ?? r?.model ?? (asked && asked !== 'inherit' ? asked : undefined)
   if (model) run.model = model
   if (parentKey) run.parentKey = parentKey
 
@@ -346,6 +351,7 @@ function shellOf(item: ToolItem, facts: Facts): ShellTask | null {
 export function deriveRuns(items: readonly ChatItem[], threads: ReadonlyMap<string, SubagentThreadData> | null | undefined, meta?: Transcript['meta']): AgentRuns {
   const facts = factsOf(items, meta)
   const out: AgentRuns = { byKey: new Map(), order: [], shells: [], linked: new Map(), runningAgents: 0, runningShells: 0, foreground: false }
+  if (meta?.model) out.sessionModel = meta.model
   const seen = new Set<string>()
 
   const walk = (list: readonly ChatItem[], depth: number, parentKey: string | undefined, top: boolean) => {

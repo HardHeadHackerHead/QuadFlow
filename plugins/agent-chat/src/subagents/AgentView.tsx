@@ -9,7 +9,7 @@ import type { PluginContext } from '@quadflow/plugin-api'
 import { ChatList, scrollToBottom } from '../rows/ChatList'
 import { Markdown } from '../rows/Markdown'
 import { PathContext, usePathEnv } from '../paths/context'
-import { shortModel } from '../rows/specialFormat'
+import { modelInfo } from '../rows/specialFormat'
 import { useNow, type AgentNav } from './context'
 import { formatElapsed, runElapsed, type AgentRun, type AgentRuns } from './model'
 import { StatusGlyph } from './StatusGlyph'
@@ -69,7 +69,7 @@ export function AgentView(p: { ctx: PluginContext; runs: AgentRuns; nav: AgentNa
             {formatElapsed(runElapsed(run, now)) && <span className="qf-ac__agenttime">{formatElapsed(runElapsed(run, now))}</span>}
             {run.toolCount > 0 && <span>{run.toolCount} tools</span>}
             {run.usage?.tokens !== undefined && <span>{Math.round(run.usage.tokens / 100) / 10}k tokens</span>}
-            {run.model && <span>{shortModel(run.model)}</span>}
+            {run.model && <span title={run.model}>{modelInfo(run.model).label}</span>}
           </span>
         </div>
       )}

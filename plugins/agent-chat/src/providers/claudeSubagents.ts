@@ -24,7 +24,10 @@ export interface SubagentMeta {
   parentAgentId?: string
   /** `requestShape: "background"`. */
   background?: boolean
-  /** `pickedEffortModel`, else `model`. */
+  /**
+   * The model it was asked to run on (`model`: an id, or an alias like "sonnet"). Not
+   * `pickedEffortModel`, which is the parent's model.
+   */
   model?: string
 }
 
@@ -45,20 +48,20 @@ export function parseSubagentMeta(text: string): SubagentMeta | null {
   if (typeof o.spawnDepth === 'number' && Number.isFinite(o.spawnDepth)) m.spawnDepth = o.spawnDepth
   if (str(o.parentAgentId)) m.parentAgentId = str(o.parentAgentId)
   if (o.requestShape === 'background') m.background = true
-  const model = str(o.pickedEffortModel) || str(o.model)
-  if (model) m.model = model
+  if (str(o.model)) m.model = str(o.model)
   return m
 }
 
 /** The thread facts of an agent (items aside). */
-function threadOf(id: string, meta: SubagentMeta, items: ChatItem[]): SubagentThreadData {
+function threadOf(id: string, meta: SubagentMeta, items: ChatItem[], ranOn?: string): SubagentThreadData {
   const t: SubagentThreadData = { items, agentType: meta.agentType, running: meta.finished !== true, agentId: id }
   if (meta.name) t.name = meta.name
   if (meta.description) t.description = meta.description
   if (meta.spawnDepth !== undefined) t.spawnDepth = meta.spawnDepth
   if (meta.parentAgentId) t.parentAgentId = meta.parentAgentId
   if (meta.background) t.background = true
-  if (meta.model) t.model = meta.model
+  if (ranOn) t.model = ranOn
+  if (meta.model) t.requestedModel = meta.model
   return t
 }
 
@@ -194,7 +197,7 @@ export class ClaudeSubagents implements SubagentSource {
       a.meta = meta
       a.size = sizes.get(`agent-${id}.jsonl`) ?? a.size
       if ((await this.read(a)) || metaChanged) {
-        a.thread = threadOf(id, meta, [...a.t.items])
+        a.thread = threadOf(id, meta, [...a.t.items], a.t.meta?.model)
         changed = true
       }
     }
