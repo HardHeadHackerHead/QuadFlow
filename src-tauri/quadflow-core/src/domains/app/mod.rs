@@ -10,6 +10,7 @@
 pub mod agent_definitions;
 pub mod projects;
 pub mod prompts;
+pub mod screenshot;
 pub mod secrets;
 pub mod settings;
 pub mod tool_configs;

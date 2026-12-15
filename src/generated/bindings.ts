@@ -181,6 +181,39 @@ export const commands = {
 	pluginsDevAdd: (path: string) => typedError<PluginInfo_Serialize, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_add", { path })),
 	/**  Stop loading an unpacked plugin folder (its bundled/installed copy, if any, takes over). */
 	pluginsDevRemove: (path: string) => typedError<boolean, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_remove", { path })),
+	/**  "Trust first-party dev plugins" (`plugins.devTrusted`). */
+	pluginsDevTrusted: () => typedError<boolean, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_trusted")),
+	/**
+	 *  Turn "Trust first-party dev plugins" on or off. Dev plugins at `plugins/<id>` in a QuadFlow
+	 *  checkout switch between sandboxed and trusted right away (the shell reloads them on the
+	 *  `plugins` change this writes).
+	 */
+	pluginsDevSetTrusted: (on: boolean) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_set_trusted", { on })),
+	/**  `devtools.allowCliScreenshot`. */
+	devtoolsScreenshotAllowed: () => typedError<boolean, CoreError_Serialize>(__TAURI_INVOKE("devtools_screenshot_allowed")),
+	/**  Settings → Plugins → "Allow command-line screenshots". */
+	devtoolsSetScreenshotAllowed: (on: boolean) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("devtools_set_screenshot_allowed", { on })),
+	/**  A pending, fresh request (`None` when it is gone, stale, or screenshots are off). */
+	devtoolsScreenshotRequest: (id: string) => typedError<{
+	id: string,
+	/**
+	 *  A terminal id or tool instance id (`data-terminal-id` / `data-tool-id`); `None` = the
+	 *  whole window.
+	 */
+	tile: string | null,
+	/**  When it was asked (ms since the epoch). */
+	at: number | null,
+} | null, CoreError_Serialize>(__TAURI_INVOKE("devtools_screenshot_request", { id })),
+	/**
+	 *  Answer request `id`: capture the main window (cropped to `rect`, CSS pixels of the client
+	 *  area) into `<cache>/screenshots/<id>.png`, or report `error` (e.g. no such tile).
+	 */
+	devtoolsScreenshotAnswer: (id: string, rect: {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+} | null, error: string | null) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("devtools_screenshot_answer", { id, rect, error })),
 	/**
 	 *  Before opening a project: a 1.x `.quadflow/` is moved aside and a fresh one
 	 *  created (release), or only reported (dev). `null` = nothing to do.
@@ -1275,6 +1308,14 @@ export type DefaultToolConfig_Serialize = {
 	color?: string | null,
 	order: number,
 	settings?: JsonValue | null,
+};
+
+/**  A rect in CSS pixels relative to the main window's client area (`getBoundingClientRect`). */
+export type DevtoolsRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
 };
 
 export type DiscoveryItem = DiscoveryItem_Serialize | DiscoveryItem_Deserialize;
@@ -3405,6 +3446,8 @@ export type PluginInfo_Deserialize = {
 	platforms: Platform[],
 	origin: PluginOrigin,
 	isolation: Isolation,
+	/**  Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)". */
+	isolationReason: string,
 	status: PluginStatus,
 	enabled: boolean,
 	root: string,
@@ -3431,6 +3474,8 @@ export type PluginInfo_Serialize = {
 	platforms: Platform[],
 	origin: PluginOrigin,
 	isolation: Isolation,
+	/**  Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)". */
+	isolationReason: string,
 	status: PluginStatus,
 	enabled: boolean,
 	root: string,
@@ -3694,6 +3739,18 @@ export type Risk = "low" | "medium" | "high" | "critical";
 export type SaveResult = {
 	/**  Tiles not saved because their tool config no longer exists. */
 	skippedTiles: string[],
+};
+
+/**  One capture request, as the CLI wrote it. */
+export type ScreenshotRequest = {
+	id: string,
+	/**
+	 *  A terminal id or tool instance id (`data-terminal-id` / `data-tool-id`); `None` = the
+	 *  whole window.
+	 */
+	tile: string | null,
+	/**  When it was asked (ms since the epoch). */
+	at: number | null,
 };
 
 export type Script = Script_Serialize | Script_Deserialize;

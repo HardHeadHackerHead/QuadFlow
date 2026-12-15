@@ -58,7 +58,7 @@ const ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*\.[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 // = quadflow_core::plugins::RESERVED_CLI_NAMES (core commands a plugin may not take).
 const RESERVED_CLI = new Set([
   'gui', 'init', 'doctor', 'docs', 'context', 'plugins', 'ideas', 'issues', 'labels', 'epics', 'plans',
-  'discovery', 'scripts', 'ship', 'chat', 'missions', 'help', 'version',
+  'discovery', 'scripts', 'ship', 'chat', 'missions', 'import-v1', 'screenshot', 'help', 'version',
 ])
 
 const USAGE = `usage: create-quadflow-plugin [dir] [options]

@@ -156,6 +156,35 @@ impl LoadedPlugin {
         permissions::missing(&self.requested(), &self.granted)
     }
 
+    /// Why the plugin runs trusted or sandboxed, in words (Settings → Plugins, `plugins info`).
+    pub fn isolation_reason(&self) -> String {
+        let trusted = self.isolation == Isolation::Trusted;
+        let mut reason = match (self.origin, trusted) {
+            (PluginOrigin::Bundled, true) => "trusted: bundled with QuadFlow".to_string(),
+            (PluginOrigin::Bundled, false) => "sandboxed: this bundled plugin is built to run sandboxed".to_string(),
+            (PluginOrigin::Installed, true) => "trusted: official plugin from the built-in source".to_string(),
+            (PluginOrigin::Installed, false) => "sandboxed: installed from a plugin source".to_string(),
+            (PluginOrigin::Dev, true) => format!(
+                "trusted: plugins/{} in a QuadFlow checkout and \"Trust first-party dev plugins\" is on",
+                self.id
+            ),
+            (PluginOrigin::Dev, false) if first_party_checkout_dir(&self.root, &self.id) => {
+                "sandboxed: turn on \"Trust first-party dev plugins\" to run this checkout plugin trusted".to_string()
+            }
+            (PluginOrigin::Dev, false) => {
+                format!("sandboxed: only plugins/{} inside a QuadFlow checkout can run trusted", self.id)
+            }
+        };
+        if !trusted {
+            let forbidden: Vec<String> =
+                self.requested().iter().filter(|p| p.forbidden_for_sandbox()).map(|p| p.to_string()).collect();
+            if !forbidden.is_empty() {
+                reason.push_str(&format!(" ({} needs trusted)", forbidden.join(", ")));
+            }
+        }
+        reason
+    }
+
     pub fn info(&self) -> PluginInfo {
         let m = self.manifest.as_ref();
         let requested = self.requested();
@@ -172,6 +201,7 @@ impl LoadedPlugin {
             platforms: m.map(|m| m.platforms.clone()).unwrap_or_default(),
             origin: self.origin,
             isolation: self.isolation,
+            isolation_reason: self.isolation_reason(),
             status: self.status.clone(),
             enabled: self.enabled,
             root: self.root.display().to_string(),
@@ -209,6 +239,8 @@ pub struct PluginInfo {
     pub platforms: Vec<Platform>,
     pub origin: PluginOrigin,
     pub isolation: Isolation,
+    /// Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)".
+    pub isolation_reason: String,
     pub status: PluginStatus,
     pub enabled: bool,
     pub root: String,

@@ -5,6 +5,7 @@
 
 pub mod agents;
 pub mod chat;
+pub mod devtools;
 pub mod discovery;
 pub mod ideas;
 pub mod import_v1;
