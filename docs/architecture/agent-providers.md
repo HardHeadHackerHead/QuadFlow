@@ -209,7 +209,13 @@ JSON Schema `packages/plugin-api/schema/agent-provider.schema.json` (`$id`
           ]
         },
         "headerLines": { "type": "integer", "default": 20, "maximum": 200 },
-        "maxFiles": { "type": "integer", "default": 2000 }
+        "maxFiles": { "type": "integer", "default": 2000 },
+        "processRegistry": {
+          "type": "object",
+          "required": ["dir", "glob", "sessionIdPath", "pidPath"],
+          "description": "one JSON file per running agent process naming the session it is in now (§8.4)",
+          "properties": { "dir": {}, "glob": {}, "sessionIdPath": {}, "pidPath": {}, "startedAtPath": {} }
+        }
       }
     },
 
@@ -643,6 +649,20 @@ files whose id/cwd cannot be derived are skipped (debug log); results cached per
 No discovery. On restore, `agents_session_exists` decides between "Resume" (session file exists)
 and "Relaunch" (it doesn't) — same UI as today's `TerminalTileContent.tsx` overlay, now generic.
 
+**Session switches** (`sessions.processRegistry`, any strategy). An agent may continue in another
+session without exiting (clearing the conversation, resuming an older one), leaving the terminal
+bound to the session it was launched with. A provider whose CLI keeps a per-process registry (one
+JSON file per running process under `dir`/`glob`, with the process id at `pidPath`, its current
+session id at `sessionIdPath` and optionally its start time at `startedAtPath`) declares it, and one
+GUI worker (`AgentsState::ensure_switch_worker`, started on the first launch or restore) polls it
+every 2 s while sessions are claimed: per claimed `(terminal, session)` it finds the single entry
+holding that session and remembers that process (`agents::registry::SwitchTracker`); when the
+process's entry names another session, the terminal's claim moves there and
+`agent-session-linked` is emitted, which updates the terminal's `AgentBinding.sessionId` (and
+`agents.onSessionLinked` for plugins). Keyed on the process, never on file times, so several
+terminals of one provider in one folder do not mix up; a pid reused by another process (start
+time differs) or a session held by another terminal is not followed.
+
 ### 8.5 Restore
 
 On workspace restore: (1) seed `SessionClaims.claimed` with every persisted binding that has a
@@ -869,3 +889,5 @@ Tool views that launch agents (Ideas, Plans, Scripts, Ship, Issues, Missions, Gi
   discovery); a launch's issue claim failing no longer fails the launch (logged). The §0.1 check
   is `scripts/check-agent-literals.mjs` (first step of `npm run check`). Shell-started unattended
   helpers (scripts auto-fix) use the provider's `auto` / `accept-edits` mode, never `bypass`.
+- 2026-12-15 — §8.4 `sessions.processRegistry`: re-link a terminal when its agent process continues
+  in another session (core `agents::registry`, `SessionClaims::bound`).

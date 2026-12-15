@@ -254,6 +254,22 @@ pub struct SessionsSpec {
     pub header_lines: usize,
     #[serde(default = "default_max_files")]
     pub max_files: usize,
+    /// Per-process registry of the session each running agent process is in
+    /// now (re-linking a terminal after the agent switched sessions).
+    #[serde(default)]
+    pub process_registry: Option<ProcessRegistrySpec>,
+}
+
+/// `sessions.processRegistry` (agent-providers.md §8.4).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessRegistrySpec {
+    pub dir: String,
+    pub glob: String,
+    pub session_id_path: String,
+    pub pid_path: String,
+    #[serde(default)]
+    pub started_at_path: Option<String>,
 }
 
 fn default_header_lines() -> usize {
@@ -380,6 +396,14 @@ pub fn parse_spec(v: &Value) -> std::result::Result<AgentProviderSpec, Vec<Manif
             }
         }
     }
+    if let Some(r) = &s.process_registry {
+        if r.dir.contains("{cwd") {
+            errs.push(issue("/sessions/processRegistry/dir", "must not depend on the cwd"));
+        }
+        if r.glob.contains("..") || r.glob.starts_with('/') || globset::Glob::new(&r.glob).is_err() {
+            errs.push(issue("/sessions/processRegistry/glob", "must be a valid relative glob without .."));
+        }
+    }
     if s.strategy == SessionStrategy::Discover && s.cwd_from.is_none() {
         errs.push(issue("/sessions/cwdFrom", "discover needs cwdFrom"));
     }
@@ -429,7 +453,8 @@ pub(crate) mod fixtures {
             "sessions": {
                 "strategy": "preassign", "idFormat": "uuid",
                 "dir": "{home}/.alpha/projects/{cwd|nonalnum-dash}", "glob": "*.jsonl",
-                "idFrom": { "fileStem": true }, "cwdFrom": { "dir": true }
+                "idFrom": { "fileStem": true }, "cwdFrom": { "dir": true },
+                "processRegistry": { "dir": "{home}/.alpha/procs", "glob": "*.json", "sessionIdPath": "sessionId", "pidPath": "pid", "startedAtPath": "startedAt" }
             },
             "contextFile": "ALPHA.md",
             "hooks": ["usage"]

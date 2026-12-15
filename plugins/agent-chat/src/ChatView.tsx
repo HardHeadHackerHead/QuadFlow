@@ -2,22 +2,21 @@
  * The Agent Chat terminal view: the agent session running in the terminal, as a chat.
  * Read-only: the terminal stays where you talk to the agent.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { terminalViewContext, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { ChatList } from './rows/ChatList'
+import { SubagentThreadsContext, type SubagentThreads } from './rows/Thread'
 import { Composer } from './interaction/Composer'
 import { StatusBar } from './interaction/StatusBar'
 import { SessionFollower, type FollowState } from './session'
-
-/** Providers whose transcripts this plugin can read. */
-const SUPPORTED = new Set(['claude-code'])
+import { chatProvider } from './providers'
 
 export default function ChatView({ ctx, instance }: TileProps) {
   const term = terminalViewContext(instance)
   const agent = term?.agent ?? null
   if (!term) return <Empty>Open Agent Chat from a terminal tile's toolbar.</Empty>
   if (!agent) return <Empty>This terminal is not running an agent.</Empty>
-  if (!SUPPORTED.has(agent.providerId)) return <Empty>Agent Chat does not read {agent.providerId} sessions yet.</Empty>
+  if (!chatProvider(agent.providerId)) return <Empty>Agent Chat does not read {agent.providerId} sessions yet.</Empty>
   if (!agent.sessionId) return <Empty>Waiting for the agent's session…</Empty>
   return <Chat key={agent.sessionId} ctx={ctx} terminalId={term.id} providerId={agent.providerId} sessionId={agent.sessionId} cwd={term.cwd} />
 }
@@ -72,6 +71,11 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
     }
   }
 
+  // A new lookup whenever a subagent thread changes (cards re-render on its identity).
+  const threadMap = state?.threads
+  const threadsRev = state?.threadsRev ?? 0
+  const threads = useMemo<SubagentThreads>(() => (id) => threadMap?.get(id) ?? null, [threadMap, threadsRev])
+
   const status = state?.status ?? { kind: 'resolving' }
   const items = state?.transcript.items ?? []
   return (
@@ -86,7 +90,9 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         {status.kind === 'waiting' && <p className="qf-ac__status">Waiting for the agent to start the session…</p>}
         {status.kind === 'error' && <p className="qf-ac__status qf-ac__status--error">{status.message}</p>}
         {status.kind === 'live' && items.length === 0 && <p className="qf-ac__status">No messages yet. Talk to the agent in the terminal.</p>}
-        <ChatList items={items} cwd={cwd} />
+        <SubagentThreadsContext.Provider value={threads}>
+          <ChatList items={items} cwd={cwd} />
+        </SubagentThreadsContext.Provider>
       </div>
       {state && <StatusBar ctx={ctx} terminalId={terminalId} transcript={state.transcript} />}
       <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} transcript={state?.transcript} />

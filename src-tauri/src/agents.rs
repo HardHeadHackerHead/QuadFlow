@@ -10,6 +10,7 @@ use quadflow_core::agents::catalog::{self, AgentCatalogStatus, Catalog};
 use quadflow_core::agents::claims::{run_discovery, DiscoveryEvent};
 use quadflow_core::agents::launch::bracketed_paste;
 use quadflow_core::agents::models::{self as models_mod, ModelSettings, SETTINGS_NS};
+use quadflow_core::agents::registry::{read_registry, SwitchTracker};
 use quadflow_core::agents::spec::SessionStrategy;
 use quadflow_core::agents::{
     build_launch, command_line, validate_session_id, AgentApprovalMode, AgentBinding, AgentDetection, AgentLaunchOptions,
@@ -26,6 +27,7 @@ use quadflow_core::{Actor, Core, CoreError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -85,6 +87,7 @@ pub struct AgentsState {
     catalog: Mutex<Catalog>,
     catalog_error: Mutex<Option<String>>,
     workers: Arc<Mutex<HashSet<(String, String)>>>,
+    switch_worker: AtomicBool,
 }
 
 impl AgentsState {
@@ -97,6 +100,7 @@ impl AgentsState {
             catalog: Mutex::new(catalog::load_cached_or_bundled(&core.paths)),
             catalog_error: Mutex::new(None),
             workers: Arc::new(Mutex::new(HashSet::new())),
+            switch_worker: AtomicBool::new(false),
         }
     }
 
@@ -260,8 +264,60 @@ impl AgentsState {
         });
     }
 
+    /// §8.4: re-link terminals whose agent process continued in another session
+    /// (providers with `sessions.processRegistry`). One worker per app, started
+    /// on the first launch or restore; it polls only while sessions are claimed.
+    pub fn ensure_switch_worker(self: &Arc<Self>, app: &AppHandle, core: &Arc<Core>) {
+        if self.switch_worker.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let (me, app, core) = (self.clone(), app.clone(), core.clone());
+        std::thread::spawn(move || {
+            let mut trackers: HashMap<String, SwitchTracker> = HashMap::new();
+            let mut providers = Vec::new();
+            let mut loaded: Option<Instant> = None;
+            loop {
+                std::thread::sleep(Duration::from_secs(2));
+                if loaded.map_or(true, |t| t.elapsed() > Duration::from_secs(30)) {
+                    providers = match me.providers(&core) {
+                        Ok(set) => set
+                            .list()
+                            .iter()
+                            .filter_map(|e| e.spec.sessions.process_registry.clone().map(|r| (e.spec.id.clone(), r, e.spec.sessions.id_format)))
+                            .collect(),
+                        Err(e) => {
+                            log::debug!("[agents] switch worker: {}", e.message);
+                            Vec::new()
+                        }
+                    };
+                    loaded = Some(Instant::now());
+                }
+                for (id, reg, fmt) in &providers {
+                    let bound = me.claims.bound(id);
+                    let tracker = trackers.entry(id.clone()).or_default();
+                    let entries = if bound.is_empty() { Vec::new() } else { read_registry(reg, *fmt, &me.env) };
+                    for l in tracker.tick(id, &bound, &entries) {
+                        tracker.applied(&l);
+                        match me.claims.claim(&l.provider_id, &l.session_id, &l.terminal_id) {
+                            Ok(()) => {
+                                log::info!("[agents] terminal {} continued in {} session {}", l.terminal_id, l.provider_id, l.session_id);
+                                let _ = AgentSessionLinked { terminal_id: l.terminal_id, provider_id: l.provider_id, session_id: l.session_id }.emit(&app);
+                            }
+                            Err(other) => log::warn!(
+                                "[agents] terminal {} continued in session {}, which terminal {other} holds; not re-linked",
+                                l.terminal_id,
+                                l.session_id
+                            ),
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /// §8.5: seed claims from persisted bindings; resume discovery for pending ones.
-    pub fn restore(self: &Arc<Self>, app: &AppHandle, core: &Core, entries: Vec<AgentRestoreEntry>) -> Result<()> {
+    pub fn restore(self: &Arc<Self>, app: &AppHandle, core: &Arc<Core>, entries: Vec<AgentRestoreEntry>) -> Result<()> {
+        self.ensure_switch_worker(app, core);
         let providers = self.providers(core)?;
         let entries: Vec<AgentRestoreEntry> = entries
             .into_iter()
@@ -311,6 +367,7 @@ impl AgentsState {
     ) -> Result<AgentLaunchResult> {
         let entry = self.provider(core, &opts.provider_id)?;
         let spec = &entry.spec;
+        self.ensure_switch_worker(app, core);
         let det = self.detect(&entry, false);
         let det = if det.installed { det } else { self.detect(&entry, true) };
         if !det.installed {

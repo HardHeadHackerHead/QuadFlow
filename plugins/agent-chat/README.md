@@ -19,7 +19,9 @@ The chat shows:
   edits, the diff. Images a tool returned (screenshots) stay visible,
 - "Conversation compacted" and API errors.
 
-Phase 1 is read-only and supports **Claude Code** sessions.
+Supports **Claude Code** and **Codex** sessions. Claude Code subagents (Agent / Task calls) show
+as nested threads under their call. After `/clear` or `/resume` in Claude Code the chat follows
+the agent into its new session.
 
 ## How it works
 
@@ -27,7 +29,10 @@ The view gets its terminal from `instance.state.terminal` (`contributes.terminal
 session's transcript with `agents.sessionFile`, shows the last ~1.5 MB (`fs.tail`) and then reads
 only the lines Claude appends (`fs.watch` + `fs.readRange` from the last offset). Older history
 loads in pages on demand, so a session file of hundreds of MB is never read whole. The transcript
-format is Claude Code's internal one: unknown records are skipped rather than shown wrong.
+format is each agent's internal one (parsers per provider in `src/providers/`): unknown records are
+skipped rather than shown wrong. Claude Code's `/clear` / `/resume` are followed through its
+per-process registry (`~/.claude/sessions/<pid>.json`), so several Claude terminals in one folder
+never mix up.
 
 ## Permissions
 
