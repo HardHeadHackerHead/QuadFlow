@@ -17,11 +17,15 @@ export interface StatusBarProps {
   transcript: Transcript
 }
 
+/** After Stop, ignore further clicks this long. */
+const STOP_LOCK_MS = 2000
+
 export function StatusBar({ ctx, terminalId, transcript }: StatusBarProps) {
   const { watch, state } = useTerminalWatch(ctx, terminalId)
   const [now, setNow] = useState(() => Date.now())
   const [error, setError] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
+  const lastStop = useRef(0)
 
   // When the transcript last changed.
   const changedAt = useRef<number | null>(null)
@@ -84,10 +88,13 @@ export function StatusBar({ ctx, terminalId, transcript }: StatusBarProps) {
     return error ? <div className="qf-ac__statusbar qf-ac__statusbar--error">{error}</div> : null
   }
 
+  // One Esc per click, then locked: two Esc in a row open Claude Code's rewind menu.
   const stop = () => {
-    if (!watch) return
+    if (!watch || stopping || Date.now() - lastStop.current < STOP_LOCK_MS) return
+    lastStop.current = Date.now()
     setStopping(true)
     void run(() => watch.write(ESC))
+    setTimeout(() => setStopping(false), STOP_LOCK_MS)
   }
   return (
     <div className="qf-ac__statusbar" data-testid="agent-chat-working" role="status">
@@ -97,7 +104,7 @@ export function StatusBar({ ctx, terminalId, transcript }: StatusBarProps) {
         {activity.since !== null && <span className="qf-ac__elapsed"> {formatElapsed(now - activity.since)}</span>}
       </span>
       {error && <span className="qf-ac__statuserr">{error}</span>}
-      <button className="qf-ac__stop" onClick={stop} disabled={!watch || !state.hasSignal} title="Interrupt the agent (sends Esc to the terminal)" data-testid="agent-chat-stop">
+      <button className="qf-ac__stop" onClick={stop} disabled={!watch || !state.hasSignal || stopping} title="Interrupt the agent (sends Esc to the terminal)" data-testid="agent-chat-stop">
         <span className="qf-ac__stopicon" aria-hidden />
         Stop
       </button>

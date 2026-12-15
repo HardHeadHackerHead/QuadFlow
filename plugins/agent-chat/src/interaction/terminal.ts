@@ -132,10 +132,31 @@ export class TerminalWatch {
     await this.ctx.terminals.write(this.terminalId, data)
   }
 
-  /** Write chunks in order, pausing before the last one (the Enter that submits). */
-  async send(chunks: readonly string[]) {
+  /**
+   * Resolve once the terminal has printed nothing for `quietMs` (the TUI finished handling the
+   * input), after at least `minMs` and at most `maxMs`. Without an output signal: after `minMs`.
+   */
+  async settle(minMs: number, quietMs: number, maxMs: number): Promise<void> {
+    const start = Date.now()
+    await sleep(minMs)
+    if (!this.state.hasSignal) return
+    while (Date.now() - start < maxMs) {
+      const last = this.state.lastOutputAt ?? 0
+      if (Date.now() - last >= quietMs) return
+      await sleep(40)
+    }
+  }
+
+  /**
+   * Write chunks in order; before the last one (the Enter that submits) wait for the terminal to
+   * settle. Claude Code processes a paste asynchronously — it reads pasted image paths and turns
+   * them into `[Image #1]`, collapses long pastes — and drops an Enter that arrives meanwhile.
+   */
+  async send(chunks: readonly string[], o: { heavy?: boolean } = {}) {
     for (let i = 0; i < chunks.length; i++) {
-      if (i > 0 && i === chunks.length - 1) await new Promise((r) => setTimeout(r, SUBMIT_DELAY_MS))
+      if (i > 0 && i === chunks.length - 1) {
+        await this.settle(SUBMIT_DELAY_MS, o.heavy ? 350 : 150, o.heavy ? 4000 : 1500)
+      }
       await this.write(chunks[i])
     }
   }
@@ -148,6 +169,8 @@ export class TerminalWatch {
     await this.write(key)
   }
 }
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 const shared = new Map<string, { watch: TerminalWatch; refs: number }>()
 

@@ -89,7 +89,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         <ChatList items={items} cwd={cwd} />
       </div>
       {state && <StatusBar ctx={ctx} terminalId={terminalId} transcript={state.transcript} />}
-      <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} />
+      <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} transcript={state?.transcript} />
     </div>
   )
 }

@@ -5,8 +5,9 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PluginContext } from '@quadflow/plugin-api'
+import type { Transcript } from '../parse'
 import { cleanupImages, saveImages, type PendingImage } from './images'
-import { encodeMessage, withImagePaths } from './input'
+import { ENTER, encodeMessage, withImagePaths } from './input'
 import { imageExt } from './paths'
 import { useTerminalWatch } from './terminal'
 
@@ -14,14 +15,23 @@ export interface ComposerProps {
   ctx: PluginContext
   terminalId: string
   cwd: string
+  /** The session transcript: tells whether a sent message actually arrived. */
+  transcript?: Transcript
 }
+
+/** How long to wait for a sent message to show up in the transcript before pressing Enter again. */
+const CONFIRM_MS = 3000
+
+const userCount = (t: Transcript | undefined) => (t ? t.items.reduce((n, i) => n + (i.kind === 'user' || i.kind === 'command' ? 1 : 0), 0) : 0)
 
 const MAX_HEIGHT = 220
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 let cleanedUp = false
 
-export function Composer({ ctx, terminalId }: ComposerProps) {
+export function Composer({ ctx, terminalId, transcript }: ComposerProps) {
+  const transcriptRef = useRef(transcript)
+  transcriptRef.current = transcript
   const { watch, state } = useTerminalWatch(ctx, terminalId)
   const [text, setText] = useState('')
   const [images, setImages] = useState<PendingImage[]>([])
@@ -86,7 +96,21 @@ export function Composer({ ctx, terminalId }: ComposerProps) {
     setError(null)
     try {
       const paths = await saveImages(ctx, terminalId, images)
-      await watch.send(encodeMessage(withImagePaths(text, paths)))
+      const before = userCount(transcriptRef.current)
+      const message = withImagePaths(text, paths)
+      await watch.send(encodeMessage(message), { heavy: paths.length > 0 || message.includes('\n') })
+      // Not in the transcript after a while: the Enter was swallowed — press it once more. (On an
+      // empty prompt, or for a message queued while the agent works, an extra Enter does nothing.)
+      if (transcriptRef.current) {
+        void (async () => {
+          const deadline = Date.now() + CONFIRM_MS
+          while (Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 250))
+            if (userCount(transcriptRef.current) > before) return
+          }
+          if (userCount(transcriptRef.current) <= before) await watch.write(ENTER).catch(() => {})
+        })()
+      }
       images.forEach((i) => URL.revokeObjectURL(i.url))
       setImages([])
       setText('')
