@@ -141,3 +141,22 @@ test('a teammate (agent teams) keeps running after its spawn returns', async () 
   assert.equal(run.background, true)
   assert.equal(runs.runningAgents, 1)
 })
+
+test('a compaction summary folds into the "Conversation compacted" notice', async () => {
+  const { emptyTranscript, applyChunk } = await import('../src/parse.ts')
+  const { chatProvider } = await import('../src/providers/index.ts')
+  const t = emptyTranscript()
+  const lines = [
+    { type: 'system', subtype: 'compact_boundary', uuid: 's1', timestamp: '2026-12-15T08:00:00Z' },
+    { type: 'user', uuid: 'u1', isCompactSummary: true, timestamp: '2026-12-15T08:00:01Z', message: { role: 'user', content: 'This session is being continued.\n\n## Summary\n- item' } },
+  ]
+  applyChunk(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n', chatProvider('claude-code')!)
+  assert.equal(t.items.length, 1)
+  const n = t.items[0]
+  assert.equal(n.kind, 'notice')
+  if (n.kind !== 'notice') return
+  assert.equal(n.text, 'Conversation compacted')
+  assert.equal(n.detailMarkdown, true)
+  assert.match(n.detail ?? '', /## Summary/)
+  assert.equal(t.items.some((it) => it.kind === 'user'), false)
+})

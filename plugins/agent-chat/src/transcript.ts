@@ -64,7 +64,7 @@ export type ChatItem =
   | { kind: 'thinking'; id: string; at: string | null; text: string }
   | { kind: 'tool'; id: string; at: string | null; toolUseId: string; name: string; input: Record<string, unknown>; result: ToolResult | null }
   /** `muted`: system text that is not a message (interrupt markers, unknown wrapper tags); `detail` expands. */
-  | { kind: 'notice'; id: string; at: string | null; tone: 'info' | 'error' | 'muted'; text: string; detail?: string }
+  | { kind: 'notice'; id: string; at: string | null; tone: 'info' | 'error' | 'muted'; text: string; detail?: string; /** `detail` is Markdown (e.g. a compaction summary). */ detailMarkdown?: boolean }
   /** A background task finished (Claude `<task-notification>`). */
   | {
       kind: 'task'

@@ -301,6 +301,25 @@ function queuedCommand(t: Transcript, a: Json, id: string, at: string | null): b
   return true
 }
 
+/**
+ * The summary Claude Code writes after compacting (a user record with `isCompactSummary`): not a
+ * message from the user, so it folds into the "Conversation compacted" notice just before it —
+ * collapsed, the summary as its expandable detail.
+ */
+function compactSummary(t: Transcript, msg: Json, id: string, at: string | null) {
+  const c = msg.content
+  const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (isObj(b) && b.type === 'text' ? str(b.text) : '')).join('\n\n') : ''
+  if (!text.trim()) return
+  for (let i = t.items.length - 1; i >= 0 && i >= t.items.length - 4; i--) {
+    const it = t.items[i]
+    if (it.kind === 'notice' && it.text === 'Conversation compacted' && !it.detail) {
+      t.items[i] = { ...it, detail: text.trim(), detailMarkdown: true }
+      return
+    }
+  }
+  pushItem(t, { kind: 'notice', id, at, tone: 'info', text: 'Conversation compacted', detail: text.trim(), detailMarkdown: true })
+}
+
 /** Apply one Claude Code transcript line. Returns false for lines that changed nothing. */
 export function applyClaudeLine(t: Transcript, line: string): boolean {
   if (!line.trim()) return false
@@ -336,7 +355,9 @@ function applyRecord(t: Transcript, o: Json): boolean {
   if (o.type === 'permission-mode') return permissionModeOf(t, o)
   const modeChanged = o.type === 'user' && permissionModeOf(t, o)
   if (o.type === 'attachment' && isObj(o.attachment) && o.attachment.type === 'queued_command') return queuedCommand(t, o.attachment, id, at)
-  if (o.type === 'user' && msg) {
+  if (o.type === 'user' && msg && o.isCompactSummary === true) {
+    compactSummary(t, msg, id, at)
+  } else if (o.type === 'user' && msg) {
     userRecord(t, o, msg, id, at)
     annotatePeer(t, o, before)
   } else if (o.type === 'assistant' && msg) {

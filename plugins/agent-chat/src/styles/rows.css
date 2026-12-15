@@ -1481,3 +1481,17 @@ summary.qf-ac__evhead:hover {
     transform: rotate(360deg);
   }
 }
+
+/* An expanded compaction summary: Markdown in a scrollable box. */
+.qf-ac__noticedetail--md {
+  max-height: 360px;
+  margin: 8px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 8px;
+  background: rgb(var(--qf-bg));
+  white-space: normal;
+  font-family: inherit;
+  font-size: calc(var(--ac-font-size, 13px) * 0.92);
+  color: rgb(var(--qf-text));
+}

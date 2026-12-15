@@ -24,7 +24,13 @@ export const Notice = memo(function Notice({ item }: { item: Of<'notice'> }) {
   return (
     <details className={`${cls} qf-ac__notice--details`} data-kind="notice">
       <summary>{item.text}</summary>
-      <pre className="qf-ac__noticedetail">{item.detail}</pre>
+      {item.detailMarkdown ? (
+        <div className="qf-ac__noticedetail qf-ac__noticedetail--md">
+          <Markdown text={item.detail} />
+        </div>
+      ) : (
+        <pre className="qf-ac__noticedetail">{item.detail}</pre>
+      )}
     </details>
   )
 })
