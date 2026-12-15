@@ -2,7 +2,7 @@
  * The scrolling transcript of one session (used by the terminal view and the session browser):
  * "load earlier", status lines, the virtualized rows (`rows/ChatList.tsx`), a "Jump to latest"
  * button with the number of new items while scrolled up, and an optimistic bubble for a message
- * just sent with images.
+ * just sent from the composer.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PluginContext } from '@quadflow/plugin-api'
@@ -80,7 +80,7 @@ export function ChatScroll(p: ChatScrollProps) {
   }
 
   const status = state?.status ?? { kind: 'resolving' }
-  const pending = p.pending && p.pending.images.length > 0 ? p.pending : null
+  const pending = p.pending && (p.pending.text || p.pending.images.length > 0) ? p.pending : null
   // Show the optimistic bubble at the bottom.
   useEffect(() => {
     if (pending) scrollToBottom(scroller.current, stick)
@@ -107,7 +107,7 @@ export function ChatScroll(p: ChatScrollProps) {
           <div className="qf-ac__row qf-ac__row--user qf-ac__row--pending" data-kind="pending" title="Sending…">
             <div className="qf-ac__bubble">
               {pending.text && <div className="qf-ac__usertext">{pending.text}</div>}
-              <Images urls={pending.images} pending />
+              {pending.images.length > 0 && <Images urls={pending.images} pending />}
             </div>
           </div>
         )}

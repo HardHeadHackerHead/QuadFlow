@@ -3,13 +3,13 @@
  * with a composer that types into the terminal. Opened on its own (Tools menu): the session
  * browser — recent sessions of the project, read-only, resumable in a terminal.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { terminalViewContext, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { ChatScroll, userCount, type PendingMessage } from './ChatScroll'
 import { SessionBrowser } from './browser/SessionBrowser'
-import { Composer } from './interaction/Composer'
-import { StatusBar } from './interaction/StatusBar'
-import { QueuedBar } from './interaction/QueuedBar'
+import { ComposerArea } from './composer/ComposerArea'
+import type { SentMessage } from './interaction/Composer'
+import { ApprovalRow } from './dock/ApprovalRow'
 import { chatProvider } from './providers'
 import { useFollower } from './useFollower'
 import { SessionHeader } from './header/SessionHeader'
@@ -42,12 +42,16 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 /** Drop an optimistic message the transcript never confirmed after this long. */
 const PENDING_MS = 20_000
+/** Drop a "Queuing…" row the transcript never confirmed after this long. */
+const QUEUING_MS = 6_000
 
 function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; sessionId: string; cwd: string }) {
   const { ctx, terminalId, providerId, sessionId, cwd } = p
   const { state, follower } = useFollower(ctx, providerId, sessionId, cwd)
   const look = useChatLook(ctx)
   const [pending, setPending] = useState<PendingMessage | null>(null)
+  /** Sent while the agent worked: shown as "Queuing…" in the dock until the transcript queues it. */
+  const [queuing, setQueuing] = useState<{ text: string; queued: number; at: number } | null>(null)
 
   const dropPending = useCallback(() => {
     setPending((cur) => {
@@ -55,12 +59,31 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
       return null
     })
   }, [])
-  const onSent = useCallback((m: PendingMessage) => {
+  const queuedNow = state?.transcript.queued?.length ?? 0
+  const queuedRef = useRef(queuedNow)
+  queuedRef.current = queuedNow
+  const onSent = useCallback((m: SentMessage) => {
+    if (m.queued) {
+      m.images.forEach((u) => URL.revokeObjectURL(u))
+      setQueuing({ text: m.text, queued: queuedRef.current, at: Date.now() })
+      return
+    }
+    // Every send gets an optimistic bubble until the transcript has the message.
     setPending((cur) => {
       cur?.images.forEach((u) => URL.revokeObjectURL(u))
-      return m.images.length ? m : null
+      return { text: m.text, images: m.images, base: m.base }
     })
   }, [])
+  // The queue lists it (or the agent read it right away): drop the "Queuing…" row.
+  useEffect(() => {
+    if (!queuing) return
+    if (queuedNow > queuing.queued) {
+      setQueuing(null)
+      return
+    }
+    const t = setTimeout(() => setQueuing(null), Math.max(0, queuing.at + QUEUING_MS - Date.now()))
+    return () => clearTimeout(t)
+  }, [queuing, queuedNow])
   // The transcript has the message: the real row shows its images.
   const users = userCount(state?.transcript.items)
   useEffect(() => {
@@ -87,9 +110,26 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         pending={pending}
         emptyText="No messages yet. Talk to the agent in the terminal."
       />
-      {state && <QueuedBar transcript={state.transcript} />}
-      {state && <StatusBar ctx={ctx} terminalId={terminalId} transcript={state.transcript} />}
-      <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} transcript={state?.transcript} onSent={onSent} />
+      <ComposerArea
+        ctx={ctx}
+        terminalId={terminalId}
+        providerId={providerId}
+        cwd={cwd}
+        transcript={state?.transcript}
+        onSent={onSent}
+        queuing={queuing?.text ?? null}
+        topRows={
+          state && (
+            <>
+              {/* Dock slot — agents strip (subagents work):
+                  <AgentsStrip ctx={ctx} terminalId={terminalId} transcript={state.transcript} threads={state.threads} /> */}
+              {/* Dock slot — approvals / questions. Swap for
+                  <ApprovalDock ctx={ctx} terminalId={terminalId} transcript={state.transcript} /> */}
+              <ApprovalRow ctx={ctx} terminalId={terminalId} transcript={state.transcript} />
+            </>
+          )
+        }
+      />
       </ChatSettingsContext.Provider>
     </div>
   )

@@ -1,28 +1,9 @@
-/* Interaction area: status bar, approval card, composer. */
+/* Interaction area: the working pulse and the approval card (shown in the dock).
+   The dock and the composer card: composer.css. */
 
-/* ---- status bar ---- */
-.qf-ac__statusbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 12px 6px;
-  padding: 5px 6px 5px 10px;
-  border: 1px solid rgb(var(--qf-border));
-  border-radius: 8px;
-  background: rgb(var(--qf-surface));
-  font-size: 12px;
-}
-.qf-ac__statusbar--muted {
-  color: rgb(var(--qf-text-muted));
-  padding: 5px 10px;
-}
-.qf-ac__statusbar--error {
-  color: rgb(var(--qf-danger, 239 68 68));
-  padding: 5px 10px;
-}
 .qf-ac__pulse {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
   background: rgb(var(--qf-primary));
@@ -39,46 +20,9 @@
     transform: scale(1);
   }
 }
-.qf-ac__statustext {
-  flex: 1;
-  min-width: 0;
-}
 .qf-ac__elapsed {
   color: rgb(var(--qf-text-muted));
   font-variant-numeric: tabular-nums;
-}
-.qf-ac__statuserr {
-  color: rgb(var(--qf-danger, 239 68 68));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 50%;
-}
-.qf-ac__stop {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 6px;
-  border: 1px solid rgb(var(--qf-border));
-  background: rgb(var(--qf-bg));
-  color: rgb(var(--qf-text));
-  font-size: 12px;
-  cursor: pointer;
-}
-.qf-ac__stop:hover:not(:disabled) {
-  border-color: rgb(var(--qf-danger, 239 68 68));
-  color: rgb(var(--qf-danger, 239 68 68));
-}
-.qf-ac__stop:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.qf-ac__stopicon {
-  width: 8px;
-  height: 8px;
-  border-radius: 1.5px;
-  background: currentColor;
 }
 
 /* ---- approval prompt ---- */
@@ -96,7 +40,7 @@
 }
 .qf-ac__permtitle {
   font-weight: 600;
-  font-size: 12px;
+  font-size: 0.92em;
 }
 .qf-ac__permdetail {
   margin: 0;
@@ -104,7 +48,8 @@
   border-radius: 6px;
   background: rgb(var(--qf-bg));
   border: 1px solid rgb(var(--qf-border));
-  font-size: 11.5px;
+  font-family: var(--qf-font-mono);
+  font-size: var(--ac-code-size, 12px);
   line-height: 1.4;
   white-space: pre-wrap;
   word-break: break-word;
@@ -112,7 +57,7 @@
   overflow-y: auto;
 }
 .qf-ac__permq {
-  font-size: 12.5px;
+  font-size: 0.95em;
 }
 .qf-ac__permopts {
   display: flex;
@@ -125,11 +70,12 @@
   gap: 8px;
   text-align: left;
   padding: 5px 10px;
-  border-radius: 6px;
+  border-radius: 8px;
   border: 1px solid rgb(var(--qf-border));
   background: rgb(var(--qf-bg));
   color: rgb(var(--qf-text));
-  font-size: 12px;
+  font: inherit;
+  font-size: 0.92em;
   cursor: pointer;
 }
 .qf-ac__permopt:hover {
@@ -139,166 +85,15 @@
   border-color: rgb(var(--qf-primary) / 0.7);
 }
 .qf-ac__permopt--no:hover {
-  border-color: rgb(var(--qf-danger, 239 68 68));
+  border-color: rgb(var(--qf-error, 239 68 68));
 }
 .qf-ac__permkey {
   flex: none;
   min-width: 16px;
   text-align: center;
-  font-size: 10.5px;
+  font-size: 0.8em;
   border-radius: 4px;
   padding: 0 4px;
   border: 1px solid rgb(var(--qf-border));
   color: rgb(var(--qf-text-muted));
-}
-
-/* ---- composer ---- */
-.qf-ac__composer {
-  flex: none;
-  margin: 0 12px 12px;
-  border: 1px solid rgb(var(--qf-border));
-  border-radius: 10px;
-  background: rgb(var(--qf-surface));
-  display: flex;
-  flex-direction: column;
-}
-.qf-ac__composer:focus-within {
-  border-color: rgb(var(--qf-primary) / 0.7);
-}
-.qf-ac__composer--drop {
-  border-style: dashed;
-  border-color: rgb(var(--qf-primary));
-}
-.qf-ac__composer--disabled {
-  opacity: 0.65;
-}
-.qf-ac__composererr {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 10px 0;
-  font-size: 12px;
-  color: rgb(var(--qf-danger, 239 68 68));
-}
-.qf-ac__x {
-  margin-left: auto;
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-}
-.qf-ac__atts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 10px 0;
-}
-.qf-ac__att {
-  position: relative;
-  width: 56px;
-  height: 56px;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 1px solid rgb(var(--qf-border));
-  background: rgb(var(--qf-bg));
-}
-.qf-ac__att img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.qf-ac__attx {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: none;
-  background: rgb(0 0 0 / 0.65);
-  color: #fff;
-  font-size: 13px;
-  line-height: 18px;
-  padding: 0;
-  cursor: pointer;
-}
-.qf-ac__inputrow {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  padding: 6px 6px 6px 10px;
-}
-.qf-ac__textarea {
-  flex: 1;
-  min-width: 0;
-  resize: none;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: rgb(var(--qf-text));
-  font: inherit;
-  line-height: 1.45;
-  padding: 4px 0;
-  max-height: 220px;
-}
-.qf-ac__textarea::placeholder {
-  color: rgb(var(--qf-text-muted));
-}
-.qf-ac__send {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgb(var(--qf-primary));
-  color: #fff;
-  cursor: pointer;
-}
-.qf-ac__send:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-/* Messages waiting in the agent's queue. */
-.qf-ac__queued {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 12px 0;
-  max-width: var(--ac-max-width, none);
-  margin: 0 auto;
-  width: 100%;
-  box-sizing: border-box;
-}
-.qf-ac__queueditem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  align-self: flex-end;
-  max-width: 85%;
-  padding: 5px 10px;
-  border-radius: 12px;
-  border: 1px dashed rgb(var(--qf-primary) / 0.45);
-  background: rgb(var(--qf-primary) / 0.07);
-  opacity: 0.85;
-}
-.qf-ac__queuedlabel {
-  flex-shrink: 0;
-  font-size: 0.75em;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: rgb(var(--qf-primary));
-}
-.qf-ac__queuedtext {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

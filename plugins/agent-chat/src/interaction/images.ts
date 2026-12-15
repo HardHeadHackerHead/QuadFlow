@@ -12,6 +12,8 @@ export interface PendingImage {
   bytes: Uint8Array
   /** Object URL for the thumbnail (revoke when removed). */
   url: string
+  /** Already on disk (picked with the + button): sent by this absolute path, not copied. */
+  path?: string
 }
 
 const SCOPE = 'projectPluginLocal' as const
@@ -57,16 +59,18 @@ async function dataDirOf(ctx: PluginContext, terminalId: string, root: string, p
 /** Write the images and return their absolute paths (in order). */
 export async function saveImages(ctx: PluginContext, terminalId: string, images: readonly PendingImage[]): Promise<string[]> {
   if (images.length === 0) return []
+  const toWrite = images.filter((i) => !i.path)
+  if (toWrite.length === 0) return images.map((i) => i.path!)
   const project = ctx.project.current()
   if (!project) throw new Error('Open a project to attach images (they are saved in its .quadflow/local folder).')
-  const names: string[] = []
-  for (const img of images) {
+  const names = new Map<PendingImage, string>()
+  for (const img of toWrite) {
     const name = imageName(img.mime, Date.now(), Math.random().toString(36).slice(2, 8))
     await ctx.fs.writeBytes(imageRel(name), img.bytes, SCOPE)
-    names.push(name)
+    names.set(img, name)
   }
-  const dir = await dataDirOf(ctx, terminalId, project.root, names[0])
-  return names.map((n) => imageAbs(project.root, dir, n))
+  const dir = await dataDirOf(ctx, terminalId, project.root, names.get(toWrite[0])!)
+  return images.map((i) => i.path ?? imageAbs(project.root, dir, names.get(i)!))
 }
 
 /** Remove attached images older than a day (best effort). */

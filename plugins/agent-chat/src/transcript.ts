@@ -71,6 +71,10 @@ export interface TranscriptMeta {
   contextTokens?: number
   /** Context window, only when it is known for certain. */
   contextWindow?: number
+  /** Composer: Claude Code's permission mode as last recorded (`permission-mode` records, `permissionMode` on prompts). */
+  permissionMode?: string
+  /** Composer: how often you took the queue back into the CLI's input (`queue-operation` `popAll`). */
+  queuePops?: number
 }
 
 /** Parser state across chunks: items so far plus the index of tool calls awaiting results. */

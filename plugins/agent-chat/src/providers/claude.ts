@@ -204,6 +204,7 @@ function queueOperation(t: Transcript, o: Json, at: string | null): boolean {
     if (rest.length === q.length) return false
     q.length = 0
     q.push(...rest)
+    countQueuePop(t)
   } else return false
   state.queue = q
   const mine = q.filter((x) => x.mine).map(({ text, at }) => ({ text, at }))
@@ -211,6 +212,19 @@ function queueOperation(t: Transcript, o: Json, at: string | null): boolean {
   if (mine.length === before.length && mine.every((m, i) => m.text === before[i].text)) return false
   t.queued = mine
   return true
+}
+
+// ---- composer state (mode pill, queue editing) ----
+
+/** The composer's queue editor waits for this to go up after pressing Up in the CLI. */
+function countQueuePop(t: Transcript) {
+  setMeta(t, { queuePops: (t.meta?.queuePops ?? 0) + 1 })
+}
+
+/** Permission mode: `permission-mode` records and `permissionMode` on user records. True when it changed. */
+function permissionModeOf(t: Transcript, o: Json): boolean {
+  const m = str(o.permissionMode)
+  return m ? setMeta(t, { permissionMode: m }) : false
 }
 
 /** A message you typed while Claude worked, read mid-turn: your bubble, at the point it was read. */
@@ -242,6 +256,8 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
   if (o.type === 'custom-title') return setTitle(t, str(o.customTitle) || str(o.title), 'custom')
   if (o.type === 'summary') return setTitle(t, str(o.summary), 'summary')
   if (o.type === 'queue-operation') return queueOperation(t, o, at)
+  if (o.type === 'permission-mode') return permissionModeOf(t, o)
+  const modeChanged = o.type === 'user' && permissionModeOf(t, o)
   if (o.type === 'attachment' && isObj(o.attachment) && o.attachment.type === 'queued_command') return queuedCommand(t, o.attachment, id, at)
   if (o.type === 'user' && msg) userRecord(t, o, msg, id, at)
   else if (o.type === 'assistant' && msg) {
@@ -251,6 +267,6 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
     if (metaChanged && t.items.length === before) return true
   } else if (o.type === 'system' && o.subtype === 'compact_boundary') pushItem(t, { kind: 'notice', id, at, tone: 'info', text: 'Conversation compacted' })
   else if (o.type === 'system' && o.subtype === 'local_command' && typeof o.content === 'string') return commandText(t, o.content, id, at)
-  else return false
+  else return modeChanged
   return true
 }
