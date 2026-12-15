@@ -46,17 +46,13 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
-/* Space before an answer that follows the user's message. */
-.qf-ac__row--user + .qf-ac__row--assistant {
-  margin-top: calc(var(--ac-gap, 8px) * 0.5);
-}
 
 /* user messages as plain text (setting) */
-.qf-ac[data-ac-user='plain'] .qf-ac__row--user {
+[data-ac-user='plain'] .qf-ac__row--user {
   align-items: stretch;
 }
-.qf-ac[data-ac-user='plain'] .qf-ac__bubble,
-.qf-ac[data-ac-user='plain'] .qf-ac__command {
+[data-ac-user='plain'] .qf-ac__bubble,
+[data-ac-user='plain'] .qf-ac__command {
   max-width: none;
   background: none;
   border: 0;
@@ -1158,7 +1154,7 @@ summary.qf-ac__evhead:hover {
   font-weight: 600;
 }
 /* highlighting off (setting) */
-.qf-ac[data-ac-hl='off'] [class*='hljs-'] {
+[data-ac-hl='off'] [class*='hljs-'] {
   color: inherit;
   font-style: inherit;
 }
@@ -1202,33 +1198,33 @@ summary.qf-ac__evhead:hover {
 .qf-ac__code {
   border-radius: 8px;
 }
-.qf-ac[data-ac-time='always'] .qf-ac__meta {
+[data-ac-time='always'] .qf-ac__meta {
   opacity: 1;
 }
-.qf-ac[data-ac-time='never'] .qf-ac__meta time {
+[data-ac-time='never'] .qf-ac__meta time {
   display: none;
 }
-.qf-ac[data-ac-tools='compact'] .qf-ac__tool,
-.qf-ac[data-ac-tools='compact'] .qf-ac__work {
+[data-ac-tools='compact'] .qf-ac__tool,
+[data-ac-tools='compact'] .qf-ac__work {
   border-color: transparent;
   background: transparent;
 }
-.qf-ac[data-ac-tools='compact'] .qf-ac__toolhead,
-.qf-ac[data-ac-tools='compact'] .qf-ac__workhead {
+[data-ac-tools='compact'] .qf-ac__toolhead,
+[data-ac-tools='compact'] .qf-ac__workhead {
   padding: 1px 4px;
   font-size: 0.92em;
   color: rgb(var(--qf-text-muted));
 }
-.qf-ac[data-ac-tools='compact'] .qf-ac__toolhead:hover,
-.qf-ac[data-ac-tools='compact'] .qf-ac__workhead:hover {
+[data-ac-tools='compact'] .qf-ac__toolhead:hover,
+[data-ac-tools='compact'] .qf-ac__workhead:hover {
   color: rgb(var(--qf-text));
 }
-.qf-ac[data-ac-density='compact'] .qf-ac__md p {
+[data-ac-density='compact'] .qf-ac__md p {
   margin-bottom: 0.45em;
 }
-.qf-ac[data-ac-density='compact'] .qf-ac__md :is(h1, h2, h3, h4, h5, h6) {
+[data-ac-density='compact'] .qf-ac__md :is(h1, h2, h3, h4, h5, h6) {
   margin-top: 0.8em;
 }
-.qf-ac[data-ac-density='spacious'] .qf-ac__md p {
+[data-ac-density='spacious'] .qf-ac__md p {
   margin-bottom: 0.95em;
 }
