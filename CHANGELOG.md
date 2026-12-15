@@ -2,6 +2,34 @@
 
 All notable changes to QuadFlow.
 
+## v2.2.0 — 2026-12-15
+
+- Agent Chat 0.3.0: timeline — turn folds, rewind / edit & resend, find, minimap, header, task cards (9348895)
+- All-projects context modules: user-wide agent instruction files (18589e8)
+- Native file drops onto tiles: ui.onFileDrop (plugin API 1.5), paths typed into terminals (8d50a1e)
+- Agent Chat: composer card + dock — @ / menus, mode/model pills, context ring, one send button, editable queue, OS file drops (998570d)
+- Agent Chat: answer approvals, plan approval and questions from the chat (769aeea)
+- Agent Chat: subagent rows, agents strip, agent view, talk to a subagent (f431a1e)
+- Agent Chat: composer card + dock (WIP) (576cb5f)
+- Lockfile: claude-code 1.1.1 (31d67af)
+- Agent Chat 0.2.0: `quadflow show` pages inline in the chat (38a9900)
+- agent-chat: mirror Claude Code's whole input queue (popAll from ↑, dequeue takes the real head) — no stuck Queued bubbles (3f22dd3)
+- quadflow screenshot: capture the running QuadFlow window (or one tile) from the CLI (55159ab)
+- agent-chat: image gallery + viewer (arrows, counter), queued messages (Queued bar, bubbles where Claude read them) (a08d0d7)
+- Context meter: current Claude models (1M windows) in the catalog; claude-code 1.1.1 uses the session's real model, never a window smaller than what's used, reads only the tail (6616bc5)
+- agent-chat: real-size images (composer previews no longer shrink chat images), Image size setting (06da4ff)
+- Agent Chat: Markdown styling, special message kinds, session header, appearance settings (f226146)
+- agent-chat: file paths, virtualized list, jump to latest, optimistic images, session browser (0cba0e6)
+- Settings + CLI switch "Trust first-party dev plugins" (plugins.devTrusted) (2e23fb9)
+- agent-chat: attach composer images like a drag-and-drop (pasted path → [Image #N]) (ea43b77)
+- agent-chat: submit after the TUI settles (+ one retry), lock Stop after one Esc (a28b1f7)
+- Agents: re-link a terminal when its agent process continues in another session (ecc752a)
+- agent-chat: subagent threads for Claude Code (441ccf9)
+- agent-chat: provider registry, Codex rollouts, follow Claude /clear and /resume (3fcf7a7)
+- agent-chat: richer rendering (work groups, tool cards, highlighting, diffs, subagent threads) (d4828bf)
+- agent-chat: composer, working indicator + Stop, image attachments, approval prompts (5a5ea1e)
+- agent-chat 0.1.0: agent session as a chat in terminal tiles (read-only, Claude Code) (9262cb9)
+
 ## v2.1.0 — 2026-12-15
 
 - Plugin API 1.5: incremental file reads, agent session files, terminal views (de2aad5)
