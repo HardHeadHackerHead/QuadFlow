@@ -9,7 +9,7 @@
  * `/resume` continue in ANOTHER session file: see `claudeProcess.ts`.
  */
 import { addResult, imageDataUrl, isObj, pushItem, pushTool, setMeta, setTitle, str, type DiffHunk, type Json, type TaskUsage, type ToolResult, type Transcript } from '../transcript.ts'
-import { classifyUserText, type SpecialText } from './claudeSpecial.ts'
+import { classifyUserText, parseTaskNotifications, type SpecialText } from './claudeSpecial.ts'
 import { afterRecord, branchOf, pruneRewound, taskFacts, timelineRecord } from './claudeTimeline.ts'
 
 function imageUrl(b: Json): string | null {
@@ -279,6 +279,18 @@ function permissionModeOf(t: Transcript, o: Json): boolean {
 
 /** A message you typed while Claude worked, read mid-turn: your bubble, at the point it was read. */
 function queuedCommand(t: Transcript, a: Json, id: string, at: string | null): boolean {
+  const text0 = str(a.prompt)
+  // A background task that finished mid-turn: its notification comes in as a queued command
+  // (absorbed into the running turn), not as a user message.
+  if (text0.includes('<task-notification>')) {
+    let added = false
+    for (const n of parseTaskNotifications(text0, id, str(a.timestamp) || at)) {
+      if (t.items.some((it) => it.kind === 'task' && it.taskId === n.taskId && it.status === n.status)) continue
+      pushItem(t, n)
+      added = true
+    }
+    return added
+  }
   const origin = isObj(a.origin) ? str(a.origin.kind) : ''
   if (origin !== 'human' && a.humanTurn !== true) return false
   const text = str(a.prompt)

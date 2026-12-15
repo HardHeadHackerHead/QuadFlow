@@ -107,3 +107,20 @@ test('slash commands as system local_command records (newer Claude Code)', () =>
   const c = t.items[0]
   assert.ok(c.kind === 'command' && c.name === '/model' && c.args === 'opus' && c.output === 'Set model to opus')
 })
+
+test('a background task finished mid-turn: its notification as a queued command ends the task', async () => {
+  const { emptyTranscript, applyChunk } = await import('../src/parse.ts')
+  const { chatProvider } = await import('../src/providers/index.ts')
+  const { deriveRuns } = await import('../src/subagents/model.ts')
+  const t = emptyTranscript()
+  const lines = [
+    { type: 'assistant', uuid: 'a1', timestamp: '2026-12-15T08:00:00Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'sleep 5', description: 'Wait', run_in_background: true } }] } },
+    { type: 'user', uuid: 'u1', timestamp: '2026-12-15T08:00:01Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'Command running in background with ID: bg1.' }] }, toolUseResult: { backgroundTaskId: 'bg1' } },
+    { type: 'attachment', uuid: 'q1', timestamp: '2026-12-15T08:00:06Z', attachment: { type: 'queued_command', prompt: '<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>tu1</tool-use-id>\n<status>completed</status>\n<summary>Background command "Wait" completed (exit code 0)</summary>\n</task-notification>' } },
+  ]
+  applyChunk(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n', chatProvider('claude-code')!)
+  const runs = deriveRuns(t.items, null, t.meta)
+  assert.equal(runs.shells.length, 1)
+  assert.equal(runs.shells[0].status, 'done')
+  assert.equal(runs.runningShells, 0)
+})
