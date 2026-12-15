@@ -251,3 +251,13 @@ test('images are pasted as their own paths first, then the text, then one Enter'
   assert.deepEqual(encodeMessageWithImages('one\ntwo', ['/p/a.png']), [P('/p/a.png'), ' ', P('one\rtwo'), '\r'])
   assert.deepEqual(encodeMessageWithImages('hi', []), ['hi', '\r'])
 })
+
+test('spinnerOnScreen: the spinner word and tokens from real lines', async () => {
+  const { spinnerOnScreen } = await import('../src/interaction/activity.ts')
+  assert.deepEqual(spinnerOnScreen(['● Done.', '✽ Whisking… (24s · ↓ 1.6k tokens)', '  ⎿  Tip: drag images in', '', '────', '❯', '────']), { verb: 'Whisking…', tokens: '↓ 1.6k tokens' })
+  assert.deepEqual(spinnerOnScreen(['· Herding… (5m 32s · ↓ 30.7k tokens)']), { verb: 'Herding…', tokens: '↓ 30.7k tokens' })
+  assert.deepEqual(spinnerOnScreen(['✻ Thinking…']), { verb: 'Thinking…' })
+  // Not a spinner: a bullet in the output, or a sentence that ends with an ellipsis.
+  assert.equal(spinnerOnScreen(['● Reading the file…', '  - item one', '❯']), null)
+  assert.equal(spinnerOnScreen(['· see the notes below for more details and context on this…']), null)
+})

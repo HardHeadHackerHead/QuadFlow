@@ -4,7 +4,7 @@
  * that could not complete, a write that failed). Nothing while idle without notices or once the terminal exited (the composer says so), and nothing
  * while an approval is on screen (its own row says it).
  */
-import { formatElapsed, type Activity } from '../interaction/activity'
+import { formatElapsed, type Activity, type Spinner } from '../interaction/activity'
 import { IconX } from '../composer/icons'
 
 export interface DockNotice {
@@ -25,6 +25,8 @@ export interface StatusRowProps {
   awaitingApproval: boolean
   notices: readonly DockNotice[]
   onDismiss: (id: number) => void
+  /** Claude Code's spinner word and token count, read from its screen (null: none shown). */
+  spinner?: Spinner | null
 }
 
 export function StatusRow(p: StatusRowProps) {
@@ -36,8 +38,9 @@ export function StatusRow(p: StatusRowProps) {
         <div className="qf-ac__dsline">
           <span className="qf-ac__pulse" aria-hidden />
           <span className="qf-ac__dstext">
-            {p.stopping ? 'Stopping…' : `${p.agent} is working`}
+            {p.stopping ? 'Stopping…' : p.spinner ? <span title={`${p.agent} is working`}>{p.spinner.verb}</span> : `${p.agent} is working`}
             {p.activity.since !== null && !p.stopping && <span className="qf-ac__elapsed"> · {formatElapsed(p.now - p.activity.since)}</span>}
+            {p.spinner?.tokens && !p.stopping && <span className="qf-ac__elapsed"> · {p.spinner.tokens}</span>}
           </span>
           <span className="qf-ac__dshint">
             <kbd>Esc</kbd> to stop

@@ -124,3 +124,28 @@ export function formatElapsed(msElapsed: number): string {
   if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
+
+/** Claude Code's spinner line: its word of the moment ("Whisking…") and the token count, if shown. */
+export interface Spinner {
+  verb: string
+  /** e.g. "↓ 1.6k tokens". */
+  tokens?: string
+}
+
+const SPINNER = /^\s*[·✢✳✶✻✽✺✹*•∗]\s+([A-Z][\p{L}'’-]*(?: [\p{L}'’-]+){0,3})…\s*(?:\(([^)]*)\))?\s*$/u
+
+/**
+ * The spinner line Claude Code draws while it works (`✽ Whisking… (24s · ↓ 1.6k tokens)`),
+ * from the last lines of the screen; null when none is shown. Pure.
+ */
+export function spinnerOnScreen(screen: readonly string[]): Spinner | null {
+  for (let i = screen.length - 1; i >= 0 && i >= screen.length - 30; i--) {
+    const m = SPINNER.exec(screen[i])
+    if (!m) continue
+    const out: Spinner = { verb: `${m[1]}…` }
+    const tokens = m[2]?.split('·').map((x) => x.trim()).find((x) => /tokens?$/.test(x))
+    if (tokens) out.tokens = tokens
+    return out
+  }
+  return null
+}

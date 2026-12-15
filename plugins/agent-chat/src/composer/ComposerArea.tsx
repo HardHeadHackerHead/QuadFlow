@@ -21,6 +21,7 @@ import { Composer, type ComposerHandle, type SentMessage } from '../interaction/
 import { encodeMessage, hasMention } from '../interaction/input'
 import { Dock } from '../dock/Dock'
 import { QueueRows } from '../dock/QueueRows'
+import { spinnerOnScreen } from '../interaction/activity'
 import { StatusRow, type DockNotice } from '../dock/StatusRow'
 import { useActivity } from '../dock/useActivity'
 import { ESC, SEND_NOW } from './keys'
@@ -214,7 +215,7 @@ export function ComposerArea(p: ComposerAreaProps) {
               </button>
             </div>
           )}
-          <StatusRow agent={agent} activity={activity} now={now} exited={state.exited} stopping={stopping} awaitingApproval={approvalOpen} notices={notices} onDismiss={dismiss} />
+          <StatusRow agent={agent} activity={activity} now={now} exited={state.exited} stopping={stopping} awaitingApproval={approvalOpen} notices={notices} onDismiss={dismiss} spinner={claude && activity.working && watch ? spinnerOnScreen(watch.screen()) : null} />
         </Dock>
         <Composer
           ref={composer}
