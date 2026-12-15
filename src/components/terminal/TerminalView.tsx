@@ -181,7 +181,7 @@ export default function TerminalView({ terminalId }: TerminalViewProps) {
   }, [terminalId])
 
   return (
-    <div className="h-full w-full relative">
+    <div className="h-full w-full relative" data-qf-terminal={terminalId}>
       <div
         ref={containerRef}
         className="h-full w-full terminal-container"

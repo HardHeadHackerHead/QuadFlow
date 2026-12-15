@@ -12,7 +12,7 @@
  * Feature-detect with `ctx.api.has('<group>.<method>')` (§6.8), e.g.
  * `ctx.api.has('agents.launch')`.
  */
-import { createContext, createElement, useContext, type ComponentType, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import type * as G from './generated/types'
 import type { Isolation, JsonValue, TileMode } from './generated/types'
 
@@ -875,10 +875,35 @@ export interface UiApi {
    * terminals / views and `invalid_input` when the view does not apply to the terminal.
    */
   showTerminalView(o: { terminalId: string; viewId: string | null; layout?: 'terminal' | 'replace' | 'split' }): Promise<void>
+  /**
+   * API 1.5 — files and folders dragged from the OS (Explorer, Finder, the desktop) over one of
+   * this plugin's tiles or terminal views. `enter` / `over` / `leave` while the user drags
+   * (`x`/`y` in CSS px, viewport coordinates), then `drop`. Only the plugin whose tile is under the
+   * cursor gets them; check `e.instanceId` against your tile's `instance.id` (and `e.terminalId`
+   * for a terminal view). On `drop` the paths have joined this plugin's fs `'absolute'` allowlist
+   * for the session (like {@link UiApi.pickFile}), so `fs.readBytes/readText/stat/list(p, 'absolute')`
+   * work without `fs:read:any`. While a plugin listens, its tiles are highlighted as drop targets.
+   * Feature-detect with `api.has('ui.onFileDrop')`; see also {@link useFileDrop}.
+   */
+  onFileDrop(cb: (e: FileDropEvent) => void): Disposable
   /** Picked paths join this plugin's fs `'absolute'` allowlist for the session. */
   pickFile(o?: { directory?: boolean; multiple?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<string[] | null>
   theme(): ThemeSnapshot
   onThemeChange(cb: (t: ThemeSnapshot) => void): Disposable
+}
+
+/** A native file drag over / drop onto one of the plugin's tiles (`ui.onFileDrop`, API 1.5). */
+export interface FileDropEvent {
+  kind: 'enter' | 'over' | 'drop' | 'leave'
+  /** Absolute paths of the dragged files / folders (the same on every event of one drag). */
+  paths: string[]
+  /** The tile under the cursor (`TileProps['instance'].id`). */
+  instanceId?: string
+  /** Set when that tile is a terminal view (`contributes.terminalViews`): its terminal. */
+  terminalId?: string
+  /** Cursor position, CSS px in viewport coordinates (absent on `leave`). */
+  x?: number
+  y?: number
 }
 
 export interface Rect {
@@ -998,4 +1023,46 @@ export function usePluginContext(): PluginContext {
     throw new Error('usePluginContext() must be used inside a QuadFlow plugin tile')
   }
   return ctx
+}
+
+function sameList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i])
+}
+
+/** {@link useFileDrop} state: a native file drag is over this tile. */
+export interface FileDropState {
+  /** True between `enter` and `drop` / `leave` over this tile. */
+  over: boolean
+  /** The dragged paths while `over`. */
+  paths: string[]
+}
+
+/**
+ * API 1.5 — files dropped from the OS onto the tile `instanceId` (`TileProps['instance'].id`).
+ * Calls `onDrop` with the dropped paths (already readable with the `'absolute'` fs scope) and
+ * returns whether a drag is over the tile, for a drop hint. A no-op on hosts without
+ * `ui.onFileDrop`. Must be rendered inside a plugin tile ({@link usePluginContext}).
+ */
+export function useFileDrop(instanceId: string, onDrop: (paths: string[], e: FileDropEvent) => void): FileDropState {
+  const ctx = usePluginContext()
+  const [state, setState] = useState<FileDropState>({ over: false, paths: [] })
+  const cb = useRef(onDrop)
+  cb.current = onDrop
+  useEffect(() => {
+    if (!ctx.api.has('ui.onFileDrop')) return
+    const off = ctx.ui.onFileDrop((e) => {
+      if (e.instanceId !== instanceId) {
+        if (e.kind !== 'drop') setState((s) => (s.over ? { over: false, paths: [] } : s))
+        return
+      }
+      if (e.kind === 'enter' || e.kind === 'over') {
+        setState((s) => (s.over && sameList(s.paths, e.paths) ? s : { over: true, paths: e.paths }))
+      } else {
+        setState({ over: false, paths: [] })
+        if (e.kind === 'drop') cb.current(e.paths, e)
+      }
+    })
+    return () => off()
+  }, [ctx, instanceId])
+  return state
 }

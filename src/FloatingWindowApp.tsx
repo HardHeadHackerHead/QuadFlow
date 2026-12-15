@@ -15,6 +15,7 @@ import TerminalView from './components/terminal/TerminalView'
 import ToolTileContent from './components/tools/ToolTileContent'
 import FloatingWindowToolbar from './components/layout/FloatingWindowToolbar'
 import { installLiveReload } from './plugins/liveReload'
+import { installNativeFileDrop } from './plugins/nativeFileDrop'
 
 // Minimal store providers for floating window
 import { useTerminalStore } from './stores/terminalStore'
@@ -70,6 +71,7 @@ export default function FloatingWindowApp() {
 
   // A popped-out plugin tile follows live plugin updates too (the main window shows the toasts).
   useEffect(() => installLiveReload({ notify: false }), [])
+  useEffect(() => installNativeFileDrop(), [])
 
   // Initialize on mount
   useEffect(() => {

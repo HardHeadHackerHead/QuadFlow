@@ -82,6 +82,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::plugins::plugins_enable,
             commands::plugins::plugins_get,
             commands::plugins::plugins_grant,
+            commands::plugins::plugins_allow_dropped_paths,
             commands::plugins::plugins_list,
             commands::plugins::plugins_install,
             commands::plugins::plugins_update,

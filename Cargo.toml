@@ -14,8 +14,8 @@ resolver = "2"
 members = ["src-tauri", "src-tauri/quadflow-core", "packages/sidecar-sdk-rust", "plugins/*/sidecar"]
 # The local-titles sidecar is a standalone crate (own [workspace], Cargo.lock, target/): it
 # links llama.cpp (native C++), which `cargo check/test --workspace` must never build.
-# discord-bot's sidecar is a Node script, not a crate.
-exclude = ["plugins/local-titles/sidecar", "plugins/discord-bot/sidecar"]
+# discord-bot's and agent-chat's sidecars are Node scripts, not crates.
+exclude = ["plugins/local-titles/sidecar", "plugins/discord-bot/sidecar", "plugins/agent-chat/sidecar"]
 default-members = ["src-tauri", "src-tauri/quadflow-core"]
 
 # === Build speed optimizations ===

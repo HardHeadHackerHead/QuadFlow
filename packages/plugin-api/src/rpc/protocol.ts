@@ -91,7 +91,7 @@ export const RPC_METHODS: Readonly<Record<string, RpcKind>> = Object.freeze(
     ['sidecar.notify', 'fire'], ['sidecar.onNotification', 'sub'], ['sidecar.onStatus', 'sub'],
     ['commands.register', 'sub'], ['commands.execute', 'call'],
     ...call(['ui.openTile', 'ui.confirm', 'ui.prompt', 'ui.pickFile', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView']),
-    ['ui.closeTile', 'fire'], ['ui.focusTile', 'fire'], ['ui.onTileClosed', 'sub'],
+    ['ui.closeTile', 'fire'], ['ui.focusTile', 'fire'], ['ui.onTileClosed', 'sub'], ['ui.onFileDrop', 'sub'],
     ['overlay.register', 'fire'],
   ]),
 )

@@ -49,10 +49,12 @@ import { attachTerminal } from './terminalAttach'
 import { getShellBridge } from './shellBridge'
 import { applyBinding, placeAgentTerminal } from '../../agents/launch'
 import { createSidecarApi } from './sidecar'
+import { onFileDrop } from './fileDrop'
 
 export { notifyTileClosed, registerTile, setTileVisible } from './tiles'
 export { emitHostEvent } from './events'
 export { setShellBridge } from './shellBridge'
+export { dispatchFileDrop, wantsFileDrops } from './fileDrop'
 export { loadHostMethods } from './transport'
 
 /** UI-local methods implemented in this document (no Rust dispatch). */
@@ -65,7 +67,7 @@ const LOCAL_METHODS = [
   'data.issues.displayRef',
   'terminals.attach',
   'commands.register', 'commands.execute',
-  'ui.openTile', 'ui.closeTile', 'ui.focusTile', 'ui.onTileClosed', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView', 'ui.confirm', 'ui.prompt', 'ui.theme', 'ui.onThemeChange',
+  'ui.openTile', 'ui.closeTile', 'ui.focusTile', 'ui.onTileClosed', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView', 'ui.onFileDrop', 'ui.confirm', 'ui.prompt', 'ui.theme', 'ui.onThemeChange',
   'overlay.isAnyOpen', 'overlay.onChange', 'overlay.register',
   'native.tileGeometry', 'native.onTileGeometry',
 ]
@@ -796,6 +798,7 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
           throw new HostError('invalid_input', e instanceof Error ? e.message : String(e))
         }
       },
+      onFileDrop: (cb) => onFileDrop(id, cb),
       pickFile: (o) => inv('ui.pickFile', { directory: o?.directory, multiple: o?.multiple, filters: o?.filters }),
       theme: () => getThemeSnapshot() as ThemeSnapshot,
       onThemeChange: (cb) => onThemeChange((th) => cb(th as ThemeSnapshot)),

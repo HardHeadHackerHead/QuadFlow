@@ -119,6 +119,12 @@ export const commands = {
 	 *  (each must be declared by its manifest).
 	 */
 	pluginsGrant: (id: string, permissions: string[]) => typedError<PluginInfo_Serialize, CoreError_Serialize>(__TAURI_INVOKE("plugins_grant", { id, permissions })),
+	/**
+	 *  `ui.onFileDrop` (API 1.5): the shell routed a native file drop to `plugin_id`'s tile. Those
+	 *  of `paths` that were part of the last native drop join the plugin's fs `absolute` allowlist
+	 *  for the session (like `ui.pickFile`); returns the paths granted.
+	 */
+	pluginsAllowDroppedPaths: (pluginId: string, paths: string[]) => typedError<string[], CoreError_Serialize>(__TAURI_INVOKE("plugins_allow_dropped_paths", { pluginId, paths })),
 	/**  All plugins; `includeUnsupported` adds those not built for this OS. */
 	pluginsList: (includeUnsupported: boolean) => typedError<PluginInfo_Serialize[], CoreError_Serialize>(__TAURI_INVOKE("plugins_list", { includeUnsupported })),
 	/**  Plan installing `pluginId` from `sourceId` (or any enabled source). Shows in the consent dialog. */

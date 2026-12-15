@@ -835,6 +835,9 @@ export interface UiApi {
   prompt(o: { title: string; label?: string; initial?: string }): Promise<string | null>
   pickFile(o?: { directory?: boolean; multiple?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<string[] | null>
   // picked paths are added to this plugin's session allowlist for fs 'absolute' access, no extra permission
+  onFileDrop(cb: (e: FileDropEvent) => void): Disposable // 1.5: OS file drags over / drops onto this plugin's tiles
+  // FileDropEvent { kind: 'enter'|'over'|'drop'|'leave'; paths: string[]; instanceId?; terminalId?; x?; y? }
+  // dropped paths join the same session allowlist as pickFile
   theme(): ThemeSnapshot                       // resolved tokens (§14.1)
   onThemeChange(cb: (t: ThemeSnapshot) => void): Disposable
 }
@@ -1652,8 +1655,8 @@ the wrapper into the built-in `core` plugin (§5.5).
     `absolute`. Relative paths reject `..`, roots, `:` and NUL; the deepest existing ancestor is
     canonicalized and must stay inside the canonical root (symlink/junction escapes and dangling
     links rejected). `fs:write:*` implies read; `fs:*:any` satisfies project/home. `absolute`
-    without `fs:*:any` works for paths picked via `ui.pickFile` (session allowlist in
-    `HostSession`). Bytes travel base64 (`readBytes`, `writeBytes.contentBase64`); `fs.remove`
+    without `fs:*:any` works for paths picked via `ui.pickFile` or dropped onto the plugin's
+    tiles (`ui.onFileDrop`) (session allowlist in `HostSession`). Bytes travel base64 (`readBytes`, `writeBytes.contentBase64`); `fs.remove`
     takes `{recursive}` and refuses a scope root; `fs.resolve` (internal helper used by
     `shell.revealInFileManager`).
   - **shell.exec/spawn**: program must be a bare `[A-Za-z0-9._-]+` name (checked before
@@ -2306,6 +2309,23 @@ the wrapper into the built-in `core` plugin (§5.5).
     (`terminalViewContext()`); the view's own state and the selection (`TerminalState.view`) are
     saved with the terminal in the workspace. **`ui.showTerminalView`** opens one of the plugin's
     own views from code.
+  - **`ui.onFileDrop`** (+ `useFileDrop(instanceId, onDrop)` in `@quadflow/plugin-api`): files /
+    folders dragged from the OS onto a QuadFlow window. Tauri's native drag-drop handler stays on
+    (`dragDropEnabled` default — on Windows OS drops then never reach the webview as HTML5 events,
+    but Tauri gives absolute paths, which an HTML5 drop cannot; in-app HTML5 drags are
+    unaffected). The shell (`src/plugins/nativeFileDrop.ts`, main and floating windows) listens to
+    `onDragDropEvent`, converts the physical position to CSS px, hit-tests the element under the
+    cursor (`src/lib/fileDrop.ts`: `[data-plugin-instance]` tiles incl. flyouts and terminal views
+    `[data-terminal-view]` → their plugin, with `terminalId`; `[data-qf-terminal]` panes /
+    `[data-qf-terminal-tile]` tiles → the terminal) and highlights the target. A plugin is a target
+    only while it has an `onFileDrop` listener; a terminal view without one falls through to its
+    terminal. Events go only to the plugin under the cursor (`enter` / `over` / `leave`, then
+    `drop`); sandboxed frames get them over RPC (`ui.onFileDrop` is a `sub`). Before `drop` the
+    shell calls `plugins_allow_dropped_paths`, which adds to the plugin's fs `absolute` allowlist
+    only paths of the last real native drop (recorded from `RunEvent::WindowEvent::DragDrop` in
+    `plugin_host`, 60 s window). A terminal gets the paths typed into its PTY, quoted when needed
+    and space-separated (agent-agnostic: agent CLIs recognize pasted paths themselves); the
+    in-app file-tree drag (`application/quadflow-file` → `@path`) is unchanged.
 - 2026-10-24 — API-gaps pass (the host methods the lite migrations MIG-ship, MIG-chat,
   MIG-missions, MIG-github, MIG-code-quality feature-detected). **`PLUGIN_API_VERSION` 1.3.0 →
   1.4.0** (additive minor; ship, chat, missions, github, code-quality, editor, tui, web-preview and
