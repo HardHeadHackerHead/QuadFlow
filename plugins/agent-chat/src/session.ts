@@ -6,10 +6,12 @@
  * The transcript is parsed by the provider's parser (`providers/`). When the provider can tell
  * that the agent process moved to another session (Claude Code `/clear`, `/resume`), the
  * follower switches to that session's file and says so at the top of the chat.
+ *
+ * Subagent threads (Claude Code Agent / Task calls) are followed beside it (`threads`).
  */
 import type { PluginContext } from '@quadflow/plugin-api'
 import { applyChunk, emptyTranscript, prependChunk, rebuildIndex, type ChatItem, type Transcript } from './parse'
-import { chatProvider, type ChatProvider, type SessionRef } from './providers'
+import { chatProvider, type ChatProvider, type SessionRef, type SubagentSource, type SubagentThreadData } from './providers'
 
 export type { SessionRef } from './providers'
 
@@ -35,6 +37,10 @@ export interface FollowState {
   hasEarlier: boolean
   /** The session shown now: differs from the terminal's binding after `/clear` / `/resume`. */
   sessionId: string
+  /** Subagent threads by the parent's tool call id. A changed thread is a new object. */
+  threads: ReadonlyMap<string, SubagentThreadData>
+  /** Bumped whenever `threads` changes. */
+  threadsRev: number
 }
 
 const utf8Len = (s: string) => new TextEncoder().encode(s).length
@@ -60,6 +66,9 @@ export class SessionFollower {
   private interval: ReturnType<typeof setInterval> | null = null
   private unwatch: (() => void) | null = null
   private unwatchSwitches: (() => void) | null = null
+  private subs: SubagentSource | null = null
+  private threads: ReadonlyMap<string, SubagentThreadData> = new Map()
+  private threadsRev = 0
 
   constructor(
     private ctx: PluginContext,
@@ -78,6 +87,37 @@ export class SessionFollower {
     this.release()
     this.unwatchSwitches?.()
     this.unwatchSwitches = null
+    this.stopSubagents()
+  }
+
+  private stopSubagents() {
+    this.subs?.stop()
+    this.subs = null
+    if (this.threads.size) {
+      this.threads = new Map()
+      this.threadsRev++
+    }
+  }
+
+  private startSubagents(homePath: string) {
+    if (this.subs || !this.provider.subagents) return
+    const epoch = this.epoch
+    const subs = this.provider.subagents(this.ctx, homePath, () => {
+      if (this.stopped || epoch !== this.epoch || !subs || this.subs !== subs) return
+      this.threads = subs.threads()
+      this.threadsRev++
+      this.emit()
+    })
+    this.subs = subs
+    this.syncSubagents()
+  }
+
+  /** Tell the subagents what the parent transcript learned, and look for new ones. */
+  private syncSubagents() {
+    const subs = this.subs
+    if (!subs) return
+    for (const it of this.t.items) if (it.kind === 'tool' && it.result?.agentId) subs.link(it.toolUseId, it.result.agentId)
+    void subs.refresh()
   }
 
   /** Stop following the current file (watch, poll, retries). */
@@ -92,7 +132,14 @@ export class SessionFollower {
 
   private emit() {
     if (this.stopped) return
-    this.onChange({ transcript: this.t, status: this.status, hasEarlier: this.path !== null && this.earliest > 0, sessionId: this.ref.sessionId })
+    this.onChange({
+      transcript: this.t,
+      status: this.status,
+      hasEarlier: this.path !== null && this.earliest > 0,
+      sessionId: this.ref.sessionId,
+      threads: this.threads,
+      threadsRev: this.threadsRev,
+    })
   }
 
   private fail(e: unknown) {
@@ -111,6 +158,7 @@ export class SessionFollower {
     if (this.stopped || sessionId === this.ref.sessionId) return
     this.epoch++
     this.release()
+    this.stopSubagents()
     this.ref = { ...this.ref, sessionId }
     this.path = null
     this.earliest = 0
@@ -151,6 +199,7 @@ export class SessionFollower {
       if (!f.homePath) throw new Error(`The session file is outside your home folder (${f.path}); Agent Chat can only read it there.`)
       this.path = f.homePath
       await this.start()
+      if (!this.stopped && epoch === this.epoch) this.startSubagents(f.homePath)
     } catch (e) {
       if (epoch === this.epoch) this.fail(e)
     }
@@ -167,6 +216,7 @@ export class SessionFollower {
     this.next = r.nextOffset
     this.status = { kind: 'live' }
     this.emit()
+    this.syncSubagents()
     if (!this.unwatch) {
       try {
         this.unwatch = this.ctx.fs.watch(path, 'home', () => void this.pump())
@@ -201,7 +251,10 @@ export class SessionFollower {
             return
           }
           this.next = r.nextOffset
-          if (r.text && applyChunk(this.t, r.text, this.provider)) this.emit()
+          if (r.text && applyChunk(this.t, r.text, this.provider)) {
+            this.emit()
+            this.syncSubagents()
+          }
           if (r.eof || !r.text) break
         }
       } while (this.again)
@@ -248,6 +301,7 @@ export class SessionFollower {
         }
       }
       this.emit()
+      this.syncSubagents()
       return true
     }
   }

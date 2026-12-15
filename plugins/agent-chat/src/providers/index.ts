@@ -2,9 +2,20 @@
  * The agent providers Agent Chat can read, by provider id (`contributes.agentProvider.id` of the
  * provider's plugin). Keep `contributes.terminalViews[0].providers` in the manifest in sync.
  */
-import { claudeProvider } from './claude.ts'
+import { applyClaudeLine } from './claude.ts'
+import { watchClaudeProcess } from './claudeProcess.ts'
+import { claudeSubagents } from './claudeSubagents.ts'
 import { codexProvider } from './codex.ts'
 import type { ChatProvider } from './types'
+
+export type { SubagentSource, SubagentThreadData } from './types'
+
+const claudeProvider: ChatProvider = {
+  id: 'claude-code',
+  parseLine: applyClaudeLine,
+  watchSessionSwitches: watchClaudeProcess,
+  subagents: claudeSubagents,
+}
 
 export type { ChatProvider, SessionRef, SessionSwitchWatcher } from './types'
 

@@ -2,9 +2,10 @@
  * The Agent Chat terminal view: the agent session running in the terminal, as a chat.
  * Read-only: the terminal stays where you talk to the agent.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { terminalViewContext, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { ChatList } from './rows/ChatList'
+import { SubagentThreadsContext, type SubagentThreads } from './rows/Thread'
 import { Composer } from './interaction/Composer'
 import { StatusBar } from './interaction/StatusBar'
 import { SessionFollower, type FollowState } from './session'
@@ -70,6 +71,11 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
     }
   }
 
+  // A new lookup whenever a subagent thread changes (cards re-render on its identity).
+  const threadMap = state?.threads
+  const threadsRev = state?.threadsRev ?? 0
+  const threads = useMemo<SubagentThreads>(() => (id) => threadMap?.get(id) ?? null, [threadMap, threadsRev])
+
   const status = state?.status ?? { kind: 'resolving' }
   const items = state?.transcript.items ?? []
   return (
@@ -84,7 +90,9 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         {status.kind === 'waiting' && <p className="qf-ac__status">Waiting for the agent to start the session…</p>}
         {status.kind === 'error' && <p className="qf-ac__status qf-ac__status--error">{status.message}</p>}
         {status.kind === 'live' && items.length === 0 && <p className="qf-ac__status">No messages yet. Talk to the agent in the terminal.</p>}
-        <ChatList items={items} cwd={cwd} />
+        <SubagentThreadsContext.Provider value={threads}>
+          <ChatList items={items} cwd={cwd} />
+        </SubagentThreadsContext.Provider>
       </div>
       {state && <StatusBar ctx={ctx} terminalId={terminalId} transcript={state.transcript} />}
       <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} />

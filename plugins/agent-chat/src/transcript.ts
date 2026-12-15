@@ -21,6 +21,8 @@ export interface ToolResult {
   images: string[]
   /** File edits: the change as hunks (Claude: the record's `toolUseResult`; Codex: the patch / file change). */
   patch?: DiffHunk[]
+  /** Claude: the subagent an Agent / Task call ran (`toolUseResult.agentId`). */
+  agentId?: string
 }
 
 export type ChatItem =
@@ -42,13 +44,17 @@ export interface Transcript {
   rev: number
   /** Provider parser's own state across chunks (opaque to everything else). */
   state?: Record<string, unknown>
+  /** A subagent's own transcript: its records are all sidechain records and are kept. */
+  sidechain?: boolean
 }
 
 /** Apply one transcript line. Returns false for lines that changed nothing. */
 export type LineParser = (t: Transcript, line: string) => boolean
 
-export function emptyTranscript(): Transcript {
-  return { items: [], tools: new Map(), orphans: new Map(), rev: 0 }
+export function emptyTranscript(o?: { sidechain?: boolean }): Transcript {
+  const t: Transcript = { items: [], tools: new Map(), orphans: new Map(), rev: 0 }
+  if (o?.sidechain) t.sidechain = true
+  return t
 }
 
 export type Json = Record<string, unknown>
@@ -99,11 +105,12 @@ export function applyChunkWith(parse: LineParser, t: Transcript, text: string): 
  * the older parse's provider state (e.g. a format detected in the newer part).
  */
 export function prependChunkWith(parse: LineParser, t: Transcript, text: string, olderState?: Record<string, unknown>): Transcript {
-  const older = emptyTranscript()
+  const older = emptyTranscript({ sidechain: t.sidechain })
   if (olderState) older.state = olderState
   applyChunkWith(parse, older, text)
   // Replay the newer items' tool calls against the older parse so results stay linked.
   const merged: Transcript = { items: [...older.items], tools: new Map(older.tools), orphans: older.orphans, rev: t.rev + 1, state: t.state }
+  if (t.sidechain) merged.sidechain = true
   const offset = older.items.length
   merged.items.push(...t.items)
   t.tools.forEach((i, k) => merged.tools.set(k, i + offset))

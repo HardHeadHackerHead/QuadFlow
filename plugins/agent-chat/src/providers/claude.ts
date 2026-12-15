@@ -9,8 +9,6 @@
  * `/resume` continue in ANOTHER session file: see `claudeProcess.ts`.
  */
 import { addResult, imageDataUrl, isObj, pushItem, pushTool, str, type DiffHunk, type Json, type ToolResult, type Transcript } from '../transcript.ts'
-import { watchClaudeProcess } from './claudeProcess.ts'
-import type { ChatProvider } from './types'
 
 function imageUrl(b: Json): string | null {
   const src = b.source
@@ -70,7 +68,9 @@ function resultOf(b: Json, toolUseResult: unknown): ToolResult {
       }
     }
   }
-  return { isError: b.is_error === true, text: texts.join('\n'), images, patch: patchOf(toolUseResult) }
+  const r: ToolResult = { isError: b.is_error === true, text: texts.join('\n'), images, patch: patchOf(toolUseResult) }
+  if (isObj(toolUseResult) && typeof toolUseResult.agentId === 'string' && toolUseResult.agentId) r.agentId = toolUseResult.agentId
+  return r
 }
 
 /**
@@ -145,7 +145,7 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
   } catch {
     return false
   }
-  if (!isObj(o) || o.isSidechain === true) return false
+  if (!isObj(o) || (o.isSidechain === true && !t.sidechain)) return false
   const before = t.items.length
   const id = str(o.uuid) || `line-${before}`
   const at = typeof o.timestamp === 'string' ? o.timestamp : null
@@ -156,10 +156,4 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
   else if (o.type === 'system' && o.subtype === 'local_command' && typeof o.content === 'string') return commandText(t, o.content, id, at)
   else return false
   return true
-}
-
-export const claudeProvider: ChatProvider = {
-  id: 'claude-code',
-  parseLine: applyClaudeLine,
-  watchSessionSwitches: watchClaudeProcess,
 }
