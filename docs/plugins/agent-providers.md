@@ -65,6 +65,8 @@ export default definePlugin({
     },
     async contextUsage(ctx, { sessionPath, model }) { return null },
     async sessionTitle(ctx, session) { return null },
+    // API 1.6: what the History list shows for a session. Read only the head/tail of the file.
+    async sessionInfo(ctx, session) { return { title: null, firstPrompt: null, empty: false } },
     async prepareWorktree(ctx, { worktreePath, scope, contextMarkdown }) {},
   },
 })
@@ -72,7 +74,8 @@ export default definePlugin({
 
 Errors are logged and treated as "no data"; the host rate-limits `usage` (≥ 60 s). Hooks can also
 be served by the sidecar as `agentProvider/usage`, `agentProvider/contextUsage {sessionId,
-sessionPath, model}`, `agentProvider/sessionTitle {session}`, `agentProvider/prepareWorktree
+sessionPath, model}`, `agentProvider/sessionTitle {session}`, `agentProvider/sessionInfo {session}` (API 1.6),
+`agentProvider/prepareWorktree
 {worktreePath, scope, contextMarkdown}` requests (report `capabilities.agentProvider = true` from
 `initialize`); a UI hook wins over a sidecar one.
 

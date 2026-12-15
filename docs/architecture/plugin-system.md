@@ -2293,6 +2293,13 @@ the wrapper into the built-in `core` plugin (§5.5).
   - `@quadflow/plugin-build` Node sidecars: `package.json` → `quadflow.sidecarExternal: string[]`
     leaves optional native add-ons as runtime imports, and bundled CommonJS uses
     `strictRequires: true` (require cycles in discord.js broke at load otherwise).
+- 2026-12-15 — **`PLUGIN_API_VERSION` 1.5.0 → 1.6.0** (additive): agent-provider hook
+  **`sessionInfo`** (`AgentHook::SessionInfo`, `AgentProviderImpl.sessionInfo`, sidecar
+  `agentProvider/sessionInfo {session}`) → `AgentSessionPreview { title, firstPrompt, empty }`,
+  what the History list shows for a session that is not open (its name, the first prompt, and
+  whether only commands like `/exit` were typed). `sessionTitle` stays the terminal-title source;
+  a first-prompt fallback there would replace generated terminal titles. Providers that declare
+  `sessionInfo` need `apiVersion` `^1.6.0`.
 - 2026-12-14 — **`PLUGIN_API_VERSION` 1.4.0 → 1.5.0** (additive): the host pieces for agent chat
   views, so they can be built as plugins without further app releases.
   - **`fs.readRange` / `fs.tail`** (`plugins/host/fs.rs`, same permission as `readText`): byte

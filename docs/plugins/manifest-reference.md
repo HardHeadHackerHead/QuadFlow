@@ -330,7 +330,7 @@ Declarative agent CLI provider interpreted by quadflow-core (docs/architecture/a
 | `contextFiles` | [object](#ap-contextfiles) |  | API 1.5: instruction files beyond the project's contextFile |
 | `scaffold` | [object](#ap-scaffold) |  |  |
 | `attention` | [object](#ap-attention) |  |  |
-| `hooks` | (`usage` \| `contextUsage` \| `sessionTitle` \| `prepareWorktree`)[] |  | Which procedural hooks the plugin implements (UI module agentProvider or sidecar agentProvider/*); unique |
+| `hooks` | (`usage` \| `contextUsage` \| `sessionTitle` \| `sessionInfo` \| `prepareWorktree`)[] |  | Which procedural hooks the plugin implements (UI module agentProvider or sidecar agentProvider/*); unique |
 
 No other fields are allowed.
 

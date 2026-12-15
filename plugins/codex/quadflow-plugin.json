@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "codex",
   "name": "Codex",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "OpenAI Codex CLI as a QuadFlow agent provider: launch, resume, approval modes, session discovery, AGENTS.md context, context-window and rate-limit usage from Codex rollout files.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "ai-agents",
-  "apiVersion": "^1.0.0",
+  "apiVersion": "^1.6.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js" },
   "activation": ["onAgentProvider"],
@@ -65,7 +65,7 @@
       },
       "contextFile": "AGENTS.md",
       "contextFiles": { "user": "{home}/.codex/AGENTS.md" },
-      "hooks": ["usage", "contextUsage", "prepareWorktree"]
+      "hooks": ["usage", "contextUsage", "sessionInfo", "prepareWorktree"]
     }
   },
   "permissions": ["agents:read", "fs:read:home", "fs:write:project"]

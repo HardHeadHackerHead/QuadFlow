@@ -173,8 +173,14 @@ export interface AgentProviderImpl {
   usage?(ctx: PluginContext): Promise<AgentUsageSnapshot | null>
   /** Context-window usage of a session (terminal header meter). */
   contextUsage?(ctx: PluginContext, s: { sessionId: string; sessionPath: string; model: string | null }): Promise<AgentContextUsage | null>
-  /** Human title/summary for a session (history lists, terminal titles). */
+  /** Human title/summary for a session (terminal titles). */
   sessionTitle?(ctx: PluginContext, s: G.AgentSessionInfo): Promise<string | null>
+  /**
+   * API 1.6 — what a history list shows for one session: the agent's own title, the first
+   * prompt a person typed, and whether the session is empty (nothing typed but commands such
+   * as `/exit`). Read cheaply: history asks for many sessions at once.
+   */
+  sessionInfo?(ctx: PluginContext, s: G.AgentSessionInfo): Promise<AgentSessionPreview | null>
   /** Prepare a git worktree before an agent is launched in it (Missions). */
   prepareWorktree?(ctx: PluginContext, w: { worktreePath: string; scope: AgentWorktreeScope; contextMarkdown: string }): Promise<void>
 }
@@ -619,6 +625,16 @@ export interface AgentsApi {
    */
   sessionFile(o: { providerId: string; sessionId: string; cwd: string }): Promise<AgentSessionFile | null>
 }
+/** {@link AgentProviderImpl.sessionInfo} (API 1.6). */
+export interface AgentSessionPreview {
+  /** The agent's own name for the session (a rename, an AI title, a summary); `null` = none. */
+  title: string | null
+  /** The first message a person typed, on one line; `null` = none. */
+  firstPrompt: string | null
+  /** Nothing a person typed (only commands like `/exit`): history hides it by default. */
+  empty: boolean
+}
+
 /** {@link AgentsApi.sessionFile} (API 1.5). */
 export interface AgentSessionFile {
   /** Absolute path. */

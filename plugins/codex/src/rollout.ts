@@ -217,3 +217,80 @@ export function applyWorktreeRegion(current: string, region: string): string {
   else if (current[after] === '\n') after += 1
   return current.slice(0, start) + region + current.slice(after)
 }
+
+// ---- sessionInfo (API 1.6): what the History list shows ----
+
+function* records(chunk: string): Generator<Json> {
+  for (const l of chunk.split('\n')) {
+    const s = l.trim()
+    if (!s.startsWith('{')) continue
+    try {
+      const v = JSON.parse(s) as unknown
+      if (v && typeof v === 'object' && !Array.isArray(v)) yield v as Json
+    } catch {
+      // A line cut by the head / tail read, or not JSON.
+    }
+  }
+}
+
+/** Text a person typed: not injected context (`<environment_context>`, `# AGENTS.md instructions for …`). */
+function typedText(content: unknown): string | null {
+  let text: string | null = null
+  if (typeof content === 'string') text = content
+  else if (Array.isArray(content)) {
+    for (const b of content) {
+      const o = b as { type?: unknown; text?: unknown } | null
+      if ((o?.type === 'input_text' || o?.type === 'text') && typeof o.text === 'string') {
+        text = o.text
+        break
+      }
+    }
+  }
+  const t = text?.trim()
+  return t && !t.startsWith('<') && !/^#\s*AGENTS\.md instructions\b/i.test(t) ? t : null
+}
+
+const oneLine = (s: string, max: number) => {
+  const t = s.replace(/\s+/g, ' ').trim()
+  return [...t].length <= max ? t : `${[...t].slice(0, max - 1).join('')}…`
+}
+
+/** Thread names from `~/.codex/session_index.jsonl` (`{ id, thread_name, updated_at }`); a later line wins. */
+export function threadNames(indexText: string): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const r of records(indexText)) {
+    if (typeof r.id === 'string' && typeof r.thread_name === 'string' && r.thread_name.trim()) names.set(r.id, r.thread_name.trim())
+  }
+  return names
+}
+
+/**
+ * The History entry of a Codex session from the start of its rollout file and its thread name.
+ * Empty: nobody typed anything and the agent never answered — claimed only when `complete` (the
+ * whole file was read).
+ */
+export function rolloutPreview(
+  head: string,
+  threadName: string | null,
+  complete: boolean,
+): { title: string | null; firstPrompt: string | null; empty: boolean } {
+  let firstPrompt: string | null = null
+  let answered = false
+  for (const r of records(head)) {
+    const p = r.payload as { type?: unknown; role?: unknown; message?: unknown; content?: unknown } | undefined
+    if (!p) continue
+    if (!firstPrompt && r.type === 'event_msg' && p.type === 'user_message') firstPrompt = typedText(p.message)
+    else if (!firstPrompt && r.type === 'response_item' && p.type === 'message' && p.role === 'user') firstPrompt = typedText(p.content)
+    else if (r.type === 'response_item' && p.type === 'message' && p.role === 'assistant') answered = true
+  }
+  return {
+    title: threadName ? oneLine(threadName, 120) : null,
+    firstPrompt: firstPrompt ? oneLine(firstPrompt, 160) : null,
+    empty: complete && !firstPrompt && !threadName && !answered,
+  }
+}
+
+/** `head` already holds the first typed prompt: reading further is pointless. */
+export function rolloutHasFirstPrompt(head: string): boolean {
+  return rolloutPreview(head, null, false).firstPrompt !== null
+}

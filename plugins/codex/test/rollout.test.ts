@@ -131,3 +131,45 @@ test('worktree region: render, append, replace idempotently, preserve outside co
   assert.equal(applyWorktreeRegion(twice, r2), twice)
   assert.throws(() => applyWorktreeRegion(WORKTREE_START + '\nbroken', r2), /without end marker/)
 })
+
+// ---- sessionInfo ----
+import { rolloutPreview, threadNames } from '../src/rollout.ts'
+
+const rec = (type: string, payload: object) => JSON.stringify({ type, payload })
+
+test('threadNames: last line for an id wins, blanks ignored', () => {
+  const m = threadNames(
+    [
+      JSON.stringify({ id: 'a', thread_name: 'update codex cli please' }),
+      JSON.stringify({ id: 'a', thread_name: 'Update Codex CLI' }),
+      JSON.stringify({ id: 'b', thread_name: '  ' }),
+      '{"id":"c","thread_na',
+    ].join('\n'),
+  )
+  assert.equal(m.get('a'), 'Update Codex CLI')
+  assert.equal(m.has('b'), false)
+  assert.equal(m.has('c'), false)
+})
+
+test('rolloutPreview: first typed prompt after injected context; answered; title', () => {
+  const head = [
+    rec('session_meta', { id: 'x', cwd: 'C:/p' }),
+    rec('response_item', { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'rules' }] }),
+    rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>cwd</environment_context>' }] }),
+    rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Fix the\nflaky test' }] }),
+    rec('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'On it' }] }),
+  ].join('\n')
+  assert.deepEqual(rolloutPreview(head, 'Flaky test fix', false), { title: 'Flaky test fix', firstPrompt: 'Fix the flaky test', empty: false })
+  assert.equal(rolloutPreview(rec('event_msg', { type: 'user_message', message: 'Hello there' }), null, false).firstPrompt, 'Hello there')
+})
+
+test('rolloutPreview: nothing typed and no answer is empty', () => {
+  const head = [rec('session_meta', { id: 'x' }), rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<user_instructions>x</user_instructions>' }] })].join('\n')
+  assert.deepEqual(rolloutPreview(head, null, true), { title: null, firstPrompt: null, empty: true })
+})
+
+test('rolloutPreview: prompts starting with # are kept, injected AGENTS.md is not; partial reads are never empty', () => {
+  const um = (t: string) => rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: t }] })
+  assert.equal(rolloutPreview([um('# AGENTS.md instructions for E:/x'), um('# Email illustration: creator')].join(String.fromCharCode(10)), null, false).firstPrompt, '# Email illustration: creator')
+  assert.equal(rolloutPreview(um('<environment_context/>'), null, false).empty, false)
+})

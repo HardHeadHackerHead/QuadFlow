@@ -77,3 +77,9 @@ export async function readTextOrNull(ctx: PluginContext, path: string, scope: 'p
 export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
+
+/** The home folder from Claude Code's session root (`<home>/.claude/projects`); `null` when it does not look like one. */
+export function homeFromSessionRoot(root: string): string | null {
+  const m = /^(.+?)[\\/]+\.claude[\\/]+projects[\\/]*$/.exec(root)
+  return m ? m[1] : null
+}

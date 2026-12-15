@@ -10,13 +10,16 @@
  *  - `prepareWorktree` scope rules + mission context in the worktree's AGENTS.md
  *                      (advisory: Codex has no hook mechanism to enforce them)
  */
-import { definePlugin, type FsEntry, type PluginContext } from '@quadflow/plugin-api'
+import { definePlugin, type AgentSessionInfo, type AgentSessionPreview, type FsEntry, type PluginContext } from '@quadflow/plugin-api'
 import {
   applyWorktreeRegion,
   contextUsageFromRollout,
   homeRelativeSessionPath,
   relativeToRoot,
   renderWorktreeRegion,
+  rolloutHasFirstPrompt,
+  rolloutPreview,
+  threadNames,
   usageFromRollout,
   type CodexContextUsage,
   type CodexUsageSnapshot,
@@ -97,6 +100,36 @@ async function prepareWorktree(
   if (next !== current) await ctx.fs.writeText(path, next, scope)
 }
 
+/** Bytes of a rollout's start read for the History list (session_meta, then the first prompt). */
+const PREVIEW_BYTES = 64 * 1024
+/** Most bytes read while looking for the first prompt (instructions and images come first). */
+const PREVIEW_HEAD_MAX = 1024 * 1024
+const SESSION_INDEX = '.codex/session_index.jsonl'
+let names: { key: string; map: Map<string, string> } | null = null
+
+/** Thread names, re-read only when `session_index.jsonl` changed (History asks for many sessions at once). */
+async function threadNameOf(ctx: PluginContext, id: string): Promise<string | null> {
+  const st = await ctx.fs.stat(SESSION_INDEX, 'home').catch(() => null)
+  const key = st && st.kind === 'file' ? `${st.size}:${st.modifiedAt}` : 'none'
+  if (!names || names.key !== key) {
+    const text = key === 'none' ? '' : await ctx.fs.readText(SESSION_INDEX, 'home').catch(() => '')
+    names = { key, map: threadNames(text) }
+  }
+  return names.map.get(id) ?? null
+}
+
+async function sessionInfo(ctx: PluginContext, s: AgentSessionInfo): Promise<AgentSessionPreview | null> {
+  const rel = homeRelativeSessionPath(s.path)
+  if (!rel) return null
+  let chunk = await ctx.fs.readRange(rel, 'home', { offset: 0, maxBytes: PREVIEW_BYTES })
+  let head = chunk.text
+  while (!chunk.eof && chunk.nextOffset < PREVIEW_HEAD_MAX && !rolloutHasFirstPrompt(head)) {
+    chunk = await ctx.fs.readRange(rel, 'home', { offset: chunk.nextOffset, maxBytes: 4 * PREVIEW_BYTES })
+    head += chunk.text
+  }
+  return rolloutPreview(head, await threadNameOf(ctx, s.id), chunk.eof)
+}
+
 export default definePlugin({
-  agentProvider: { usage, contextUsage, prepareWorktree },
+  agentProvider: { usage, contextUsage, sessionInfo, prepareWorktree },
 })

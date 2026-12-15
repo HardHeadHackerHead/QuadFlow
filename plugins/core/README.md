@@ -1,6 +1,6 @@
 # QuadFlow Core
 
-The shell's own contributions: the Terminal and AI Agent toolbar items and the session History flyout.
+The shell's own contributions: the Terminal and AI Agent toolbar items and the session History tile.
 
 *Built into QuadFlow — internal, always active, not installable or removable.*
 
@@ -13,7 +13,16 @@ modal treat them exactly like every other tool and the shell keeps a single cont
 - **Terminal** — open a new terminal in the project directory, with a configurable shell and
   working directory. Several Terminal tools can exist side by side (e.g. one per shell).
 - **AI Agent** — open the agent launch dialog, optionally with a provider preselected.
-- **History** — a flyout of open and past agent sessions.
+- **History** — a project's agent sessions, in a flyout or a pane:
+  - each session named: your rename, the title QuadFlow gave its terminal (kept after the terminal
+    closes), the agent's own title, or the first thing you typed (the provider's `sessionInfo`
+    hook, API 1.6);
+  - what the open ones are doing now: **Needs you**, **Running**, **Open**, **Ended**;
+  - grouped Open now / Today / Yesterday / This week / This month / Older, searchable, with a
+    project picker (the current project by default);
+  - empty sessions (nothing typed but commands like `/exit`) hidden, one click to show them;
+  - click to go to the terminal or resume; hover for **Read in Agent Chat** (when installed),
+    **Rename** and **Copy session ID**.
 
 ## Usage
 
@@ -23,7 +32,7 @@ All three are pinned to the toolbar by default.
 |---|---|---|
 | Terminal | toolbar item → command `core/new-terminal` | Creates a terminal; when invoked on an empty tile, fills that tile instead of splitting the active pane |
 | AI Agent | toolbar item → command `core/launch-agent` | Opens the launch dialog with the configured provider preselected |
-| History | tile `chat-history` (flyout only, 420 × 520) | Lists open and past agent sessions |
+| History | tile `chat-history` (flyout or pane, 460 × 600) | A project's agent sessions, named and with their live state |
 
 The commands are not shown in the command palette (`"palette": false`); they are invoked by the
 toolbar items with the item's tool config as arguments.
@@ -52,9 +61,10 @@ so it needs no host-API permissions.
 
 ## Data
 
-The plugin stores nothing of its own. Tool configs (shell, working directory, provider) live in
-the app database with every other tool config; agent sessions shown in History are the app's
-session records.
+Tool configs (shell, working directory, provider) live in the app database with every other tool
+config. History lists the agents' own session files (through the core session scanner) and keeps
+one value in the plugin's storage, `session-titles`: the title each agent session had in its
+terminal or got from a rename, so it survives the terminal (at most 5,000, oldest dropped).
 
 ## Development
 

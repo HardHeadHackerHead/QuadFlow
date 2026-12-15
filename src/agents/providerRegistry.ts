@@ -16,6 +16,7 @@
 import type {
   AgentContextUsage,
   AgentProviderImpl,
+  AgentSessionPreview,
   AgentUsageSnapshot,
   AgentWorktreeScope,
   JsonValue,
@@ -48,12 +49,14 @@ type HookArgs = {
   usage: []
   contextUsage: [{ sessionId: string; sessionPath: string; model: string | null }]
   sessionTitle: [AgentSessionInfo]
+  sessionInfo: [AgentSessionInfo]
   prepareWorktree: [{ worktreePath: string; scope: AgentWorktreeScope; contextMarkdown: string }]
 }
 type HookResult = {
   usage: AgentUsageSnapshot | null
   contextUsage: AgentContextUsage | null
   sessionTitle: string | null
+  sessionInfo: AgentSessionPreview | null
   prepareWorktree: void
 }
 
@@ -77,7 +80,7 @@ async function callHook<H extends AgentHook>(
     if (fn) return await fn.call(impl, loaded.ctx, ...args)
     if (loaded.ctx.api.has('sidecar.request')) {
       const params = (args[0] ?? {}) as JsonValue
-      const p = hook === 'sessionTitle' ? ({ session: params } as JsonValue) : params
+      const p = hook === 'sessionTitle' || hook === 'sessionInfo' ? ({ session: params } as JsonValue) : params
       // `agentProvider/*` is reserved for the host (plugin UIs cannot send it), so the shell
       // goes through its own command rather than `ctx.sidecar.request`.
       return (await call(commands.pluginSidecarAgentHook(provider.pluginId, hook, p))) as HookResult[H]
@@ -107,6 +110,8 @@ declare global {
      * so GUI tests never start a real agent CLI or read real agent files.
      */
     __QF_TEST_AGENT_USAGE__?: (providerId: string) => AgentUsageSnapshot | null | Promise<AgentUsageSnapshot | null>
+    /** E2E seam: answers `sessionInfo` instead of the provider's hook (History tile tests). */
+    __QF_TEST_AGENT_SESSION_INFO__?: (session: AgentSessionInfo) => AgentSessionPreview | null | Promise<AgentSessionPreview | null>
   }
 }
 
@@ -146,6 +151,13 @@ export async function providerContextUsage(
 export async function providerSessionTitle(session: AgentSessionInfo): Promise<string | null> {
   const p = await getProvider(session.providerId)
   return p ? ((await callHook(p, 'sessionTitle', session)) ?? null) : null
+}
+
+/** What the History list shows for a session (API 1.6 `sessionInfo`); `null` when the provider has no hook. */
+export async function providerSessionInfo(session: AgentSessionInfo): Promise<AgentSessionPreview | null> {
+  if (typeof window !== 'undefined' && window.__QF_TEST_AGENT_SESSION_INFO__) return (await window.__QF_TEST_AGENT_SESSION_INFO__(session)) ?? null
+  const p = await getProvider(session.providerId)
+  return p ? ((await callHook(p, 'sessionInfo', session)) ?? null) : null
 }
 
 /** Prepare a worktree for an agent of `providerId`; resolves `false` when the provider has no hook. */

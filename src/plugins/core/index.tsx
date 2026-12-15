@@ -9,7 +9,8 @@
  */
 import { definePlugin, type TileProps } from '@quadflow/plugin-api'
 import type { TerminalState, ToolConfig } from '../../types'
-import { ChatHistoryPanel } from '../../components/layout/ChatHistoryDropdown'
+import HistoryPanel from './HistoryPanel'
+import { startSessionTitles, stopSessionTitles } from './sessionTitles'
 import { useTerminalStore } from '../../stores/terminalStore'
 import { useAppSettingsStore } from '../../stores/appSettingsStore'
 import { useAgentPromptStore } from '../../stores/agentPromptStore'
@@ -33,11 +34,7 @@ function toolConfigOf(args: unknown): ToolConfig | undefined {
 }
 
 function ChatHistory(props: TileProps) {
-  return (
-    <div className="h-full overflow-auto [&>*]:!w-full [&>*]:!max-w-none [&>*]:!shadow-none [&>*]:!border-0">
-      <ChatHistoryPanel onClose={() => props.close()} />
-    </div>
-  )
+  return <HistoryPanel mode={props.mode} visible={props.visible} close={props.close} />
 }
 
 async function newTerminal(args: unknown) {
@@ -88,6 +85,13 @@ function launchAgent(args: unknown) {
 }
 
 export default definePlugin({
+  // Started with the app: records terminal titles per session even while History is closed.
+  activate(ctx) {
+    void startSessionTitles(ctx)
+  },
+  deactivate() {
+    stopSessionTitles()
+  },
   tiles: {
     'chat-history': ChatHistory,
   },

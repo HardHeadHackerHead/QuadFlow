@@ -177,7 +177,7 @@
     "hooks": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["usage", "contextUsage", "sessionTitle", "prepareWorktree"] },
+      "items": { "enum": ["usage", "contextUsage", "sessionTitle", "sessionInfo", "prepareWorktree"] },
       "description": "Which procedural hooks the plugin implements (UI module agentProvider or sidecar agentProvider/*)."
     }
   },

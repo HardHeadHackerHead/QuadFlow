@@ -2,9 +2,9 @@
  * Procedural provider hooks (agent-providers.md §4.2, §9): context usage,
  * session titles, worktree preparation. `usage` lives in ./usage.ts.
  */
-import { HostError, type AgentContextUsage, type AgentProviderImpl, type AgentSessionInfo, type AgentWorktreeScope, type PluginContext } from '@quadflow/plugin-api'
+import { HostError, type AgentContextUsage, type AgentProviderImpl, type AgentSessionInfo, type AgentSessionPreview, type AgentWorktreeScope, type PluginContext } from '@quadflow/plugin-api'
 import { CONTEXT_FILE, PROVIDER_ID, SETTINGS_FILE, homeRelative, readTextOrNull, relativeTo } from './paths'
-import { estimateContextTokens, tailText, titleFromIndex, titleFromSession } from './session'
+import { estimateContextTokens, headHasFirstPrompt, sessionPreview, tailText, titleFromIndex, titleFromSession } from './session'
 import { fetchUsage } from './usage'
 
 /** Bytes of a session file read for the context meter (§9: last 256 KiB). */
@@ -59,6 +59,42 @@ async function sessionTitle(ctx: PluginContext, s: AgentSessionInfo): Promise<st
   const st = await ctx.fs.stat(rel, 'home').catch(() => null)
   if (!st || st.kind !== 'file' || st.size > TITLE_MAX_BYTES) return null
   return titleFromSession(await ctx.fs.readText(rel, 'home'))
+}
+
+// ---- sessionInfo (API 1.6) ----
+
+/** Bytes read from each end of a transcript for the History list. */
+const PREVIEW_BYTES = 64 * 1024
+/** Most bytes read from the start while looking for the first prompt (pasted images come first). */
+const PREVIEW_HEAD_MAX = 1024 * 1024
+/** `sessions-index.json` per project dir, keyed by its size + mtime (History asks for many sessions at once). */
+const indexCache = new Map<string, { key: string; text: string | null }>()
+
+async function sessionIndex(ctx: PluginContext, dir: string): Promise<string | null> {
+  const path = `${dir}/sessions-index.json`
+  const st = await ctx.fs.stat(path, 'home').catch(() => null)
+  const key = st && st.kind === 'file' ? `${st.size}:${st.modifiedAt}` : 'none'
+  const hit = indexCache.get(dir)
+  if (hit && hit.key === key) return hit.text
+  const text = key === 'none' ? null : await readTextOrNull(ctx, path, 'home').catch(() => null)
+  indexCache.set(dir, { key, text })
+  return text
+}
+
+async function sessionInfo(ctx: PluginContext, s: AgentSessionInfo): Promise<AgentSessionPreview | null> {
+  const rel = homeRelative(s.path)
+  if (!rel) return null
+  let chunk = await ctx.fs.readRange(rel, 'home', { offset: 0, maxBytes: PREVIEW_BYTES })
+  let head = chunk.text
+  // The first prompt can sit behind large records: read on in bigger steps, up to a budget.
+  while (!chunk.eof && chunk.nextOffset < PREVIEW_HEAD_MAX && !headHasFirstPrompt(head)) {
+    chunk = await ctx.fs.readRange(rel, 'home', { offset: chunk.nextOffset, maxBytes: 4 * PREVIEW_BYTES })
+    head += chunk.text
+  }
+  // A file read to the end is all head: no tail read.
+  const tail = chunk.eof ? '' : (await ctx.fs.tail(rel, 'home', { maxBytes: PREVIEW_BYTES })).text
+  const index = await sessionIndex(ctx, rel.slice(0, rel.lastIndexOf('/')))
+  return sessionPreview(head, tail, index ? titleFromIndex(index, s.id) : null, chunk.eof)
 }
 
 // ---- prepareWorktree ----
@@ -169,5 +205,6 @@ export const agentProvider: AgentProviderImpl = {
   usage: fetchUsage,
   contextUsage,
   sessionTitle,
+  sessionInfo,
   prepareWorktree,
 }

@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 /// The `@quadflow/plugin-api` version this host implements (§6.8). Must equal
 /// `packages/plugin-api/src/version.ts` (asserted by `tests/plugin_api_version.rs`).
-pub const PLUGIN_API_VERSION: &str = "1.5.0";
+pub const PLUGIN_API_VERSION: &str = "1.6.0";
 
 /// Manifest file name at a plugin root.
 pub const MANIFEST_FILE: &str = "quadflow-plugin.json";

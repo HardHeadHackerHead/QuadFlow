@@ -234,3 +234,73 @@ export function tailText(bytes: Uint8Array, max: number): string {
   const nl = text.indexOf('\n')
   return nl < 0 ? '' : text.slice(nl + 1)
 }
+
+// ---- sessionInfo (API 1.6): what the History list shows ----
+
+/** Text a person typed: not a tool result, a command wrapper (`<command-name>/exit`) or injected context. */
+function typedPrompt(content: unknown): string | null {
+  let text: string | null = null
+  if (typeof content === 'string') text = content
+  else if (Array.isArray(content)) {
+    for (const item of content) {
+      const o = item as Record<string, unknown> | null
+      if (o?.type === 'tool_result') return null
+      if (o?.type === 'text' && typeof o.text === 'string') {
+        text = o.text
+        break
+      }
+    }
+  }
+  const t = text?.trim()
+  if (!t || t.startsWith('<') || t.startsWith('Caveat:') || isSystemText(t)) return null
+  return t
+}
+
+/** One line, at most `max` characters. */
+export function oneLine(s: string, max = 160): string {
+  return truncate(s, max)
+}
+
+/**
+ * The History entry of a session from the start (`head`) and end (`tail`) of its transcript,
+ * plus the `sessions-index.json` summary when there is one. Titles: a `/rename` (`custom-title`)
+ * wins, then the AI title, the index summary, an old-style `summary`. A session is empty when
+ * nobody typed anything (only commands such as `/exit`) and the agent never answered — claimed
+ * only when `complete` (the whole file was read); a large file read in part is never "empty".
+ */
+export function sessionPreview(
+  head: string,
+  tail: string,
+  indexTitle: string | null,
+  complete: boolean,
+): { title: string | null; firstPrompt: string | null; empty: boolean } {
+  let custom: string | null = null
+  let ai: string | null = null
+  let summary: string | null = null
+  let firstPrompt: string | null = null
+  let answered = false
+  for (const chunk of [head, tail]) {
+    for (const e of entries(chunk)) {
+      if (e.type === 'custom-title' && e.customTitle?.trim()) custom = e.customTitle
+      else if (e.type === 'ai-title' && e.aiTitle?.trim()) ai = e.aiTitle
+      else if (e.type === 'summary' && e.summary?.trim()) summary = e.summary
+      else if (e.type === 'assistant') answered = true
+      else if (chunk === head && !firstPrompt && e.type === 'user' && !e.isMeta) firstPrompt = typedPrompt(e.message?.content)
+    }
+  }
+  const title = custom ?? ai ?? indexTitle ?? summary
+  return {
+    title: title ? oneLine(title, 120) : null,
+    firstPrompt: firstPrompt ? oneLine(firstPrompt) : null,
+    empty: complete && !firstPrompt && !title && !answered,
+  }
+}
+
+/** `head` holds a first prompt or an agent reply: reading further for the History preview is pointless. */
+export function headHasFirstPrompt(head: string): boolean {
+  for (const e of entries(head)) {
+    if (e.type === 'assistant') return true
+    if (e.type === 'user' && !e.isMeta && typedPrompt(e.message?.content)) return true
+  }
+  return false
+}

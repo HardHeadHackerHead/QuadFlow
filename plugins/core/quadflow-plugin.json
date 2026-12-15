@@ -11,14 +11,14 @@
   "apiVersion": "^1.0.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "assets/internal.js" },
-  "activation": ["onTile", "onCommand"],
+  "activation": ["onStartup", "onTile", "onCommand"],
   "contributes": {
     "tiles": [
       {
         "id": "chat-history", "title": "History", "icon": "assets/chat-history.svg", "category": "ai-agents",
-        "description": "Open and past agent sessions.",
-        "modes": ["flyout"], "instanceMultiple": false,
-        "flyout": { "defaultSize": [420, 520] },
+        "description": "A project's agent sessions: named, searchable, and what the open ones are doing now.",
+        "modes": ["flyout", "pane"], "instanceMultiple": false,
+        "flyout": { "defaultSize": [460, 600] },
         "defaultToolConfig": { "order": 11, "color": "#f97316", "pinned": true, "openMode": "flyout" }
       }
     ],

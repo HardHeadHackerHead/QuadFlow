@@ -69,6 +69,8 @@ pub enum AgentHook {
     Usage,
     ContextUsage,
     SessionTitle,
+    /// API 1.6: title, first prompt and emptiness of one session (history lists).
+    SessionInfo,
     PrepareWorktree,
 }
 

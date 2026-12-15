@@ -238,7 +238,7 @@ JSON Schema `packages/plugin-api/schema/agent-provider.schema.json` (`$id`
 
     "hooks": {
       "type": "array", "uniqueItems": true,
-      "items": { "enum": ["usage", "contextUsage", "sessionTitle", "prepareWorktree"] },
+      "items": { "enum": ["usage", "contextUsage", "sessionTitle", "sessionInfo", "prepareWorktree"] },
       "description": "Which procedural hooks the plugin implements (UI module agentProvider or sidecar agentProvider/*)."
     }
   },
@@ -325,6 +325,8 @@ export interface AgentProviderImpl {
   contextUsage?(ctx: PluginContext, s: { sessionId: string; sessionPath: string; model: string | null }): Promise<ContextUsage | null>
   /** Human title/summary for a session (history lists, terminal titles). */
   sessionTitle?(ctx: PluginContext, s: SessionInfo): Promise<string | null>
+  // API 1.6: History list entry (title, first prompt, empty) — read only head/tail of the file
+  sessionInfo?(ctx: PluginContext, s: SessionInfo): Promise<{ title: string | null; firstPrompt: string | null; empty: boolean } | null>
   /** Prepare a git worktree before an agent is launched in it (Missions): scope rules, hooks, context. */
   prepareWorktree?(ctx: PluginContext, w: { worktreePath: string; scope: WorktreeScope; contextMarkdown: string }): Promise<void>
 }
@@ -343,7 +345,7 @@ trusted, RPC for sandboxed). Hook errors are logged and treated as "no data".
 
 A provider whose manifest `hooks` are implemented by its sidecar answers JSON-RPC requests
 `agentProvider/usage {}` → `UsageSnapshot | null`, `agentProvider/contextUsage {sessionId,
-sessionPath, model}`, `agentProvider/sessionTitle {session}`, `agentProvider/prepareWorktree
+sessionPath, model}`, `agentProvider/sessionTitle {session}`, `agentProvider/sessionInfo {session}`, `agentProvider/prepareWorktree
 {worktreePath, scope, contextMarkdown}` and reports `capabilities.agentProvider = true` in
 `initialize`. If both a UI hook and a sidecar exist, the UI hook wins.
 
@@ -358,7 +360,7 @@ export interface ProviderInfo {
   id: string; pluginId: string; displayName: string; shortName: string | null; icon: string | null; color: string | null
   contextFile: string; sessionStrategy: 'preassign' | 'discover' | 'none'
   approvalModes: ApprovalMode[]; efforts: { values: string[]; default: string } | null
-  hooks: ('usage' | 'contextUsage' | 'sessionTitle' | 'prepareWorktree')[]
+  hooks: ('usage' | 'contextUsage' | 'sessionTitle' | 'sessionInfo' | 'prepareWorktree')[]
   installHint: string | null; docsUrl: string | null
 }
 export interface DetectionResult {
@@ -630,7 +632,7 @@ module next to "This project".
 | `agents_scaffold(projectRoot, providerId)` | §7.3 |
 
 Plugins reach these through `ctx.agents.*` (`agents:read` / `agents:launch`).
-Hook-based data (`usage`, `contextUsage`, `sessionTitle`) is requested by the frontend directly
+Hook-based data (`usage`, `contextUsage`, `sessionTitle`, `sessionInfo`) is requested by the frontend directly
 from the provider plugin via `src/agents/providerRegistry.ts`.
 
 ### 8.2 Launch flow
@@ -775,7 +777,7 @@ exit → `CoreError::External` with stderr tail. Used by the GitHub plugin for c
       "contextFile": "CLAUDE.md",
       "scaffold": { "from": "assets/claude-template", "into": ".claude", "jsonMerge": ["settings.local.json"] },
       "attention": { "patterns": ["Type something", "^\\s*>\\s*1\\.", "\\[ \\]\\s"] },
-      "hooks": ["usage", "contextUsage", "sessionTitle", "prepareWorktree"]
+      "hooks": ["usage", "contextUsage", "sessionTitle", "sessionInfo", "prepareWorktree"]
     },
     "tiles": [{ "id": "config", "title": "Claude Config", "modes": ["pane", "flyout"], "requiresProject": true }],
     "settingsPages": [{ "id": "permissions", "title": "Claude Code", "custom": true }],

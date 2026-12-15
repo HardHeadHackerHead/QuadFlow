@@ -176,7 +176,9 @@ export type AgentGlobalContextState = {
 };
 
 /**  Procedural hooks a provider plugin implements (§4.2). */
-export type AgentHook = "usage" | "contextUsage" | "sessionTitle" | "prepareWorktree";
+export type AgentHook = "usage" | "contextUsage" | "sessionTitle" | 
+/**  API 1.6: title, first prompt and emptiness of one session (history lists). */
+"sessionInfo" | "prepareWorktree";
 
 /**  §5 `LaunchAgentOptions` (the project root is a separate argument). */
 export type AgentLaunchOptions = {
