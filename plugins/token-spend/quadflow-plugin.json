@@ -1,0 +1,126 @@
+{
+  "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
+  "id": "token-spend",
+  "name": "Token Spend",
+  "version": "0.2.0",
+  "description": "Monthly token usage and list-price cost of every AI coding agent on this machine (Claude Code, Codex, Gemini, Pi, OpenCode, OpenRouter), read by the reckon CLI, and the commits and changed lines behind it (git-reckon), as a tile and a toolbar mini widget.",
+  "author": {
+    "name": "QuadFlow"
+  },
+  "license": "AGPL-3.0-only",
+  "icon": "assets/icon.svg",
+  "category": "system",
+  "apiVersion": "^1.4.0",
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "ui": {
+    "entry": "dist/index.js",
+    "style": "dist/index.css"
+  },
+  "activation": [
+    "onStartup",
+    "onTile"
+  ],
+  "contributes": {
+    "tiles": [
+      {
+        "id": "token-spend",
+        "title": "Token Spend",
+        "description": "Tokens and list-price cost per month, source, model and project (via reckon).",
+        "icon": "assets/icon.svg",
+        "category": "system",
+        "modes": [
+          "pane",
+          "flyout"
+        ],
+        "miniWidget": true,
+        "templateable": true,
+        "instanceMultiple": false,
+        "flyout": {
+          "defaultSize": [
+            560,
+            520
+          ]
+        },
+        "defaultToolConfig": {
+          "order": 17,
+          "color": "#10b981",
+          "openMode": "flyout",
+          "pinned": true,
+          "pinDisplay": "mini"
+        }
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "refreshMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440,
+          "default": 720,
+          "title": "Background refresh (minutes)",
+          "description": "Re-run reckon at this interval so the mini widget stays current (720 = every 12 hours). Opening the tile and the refresh button always read fresh numbers. 0 = no background refresh."
+        },
+        "offline": {
+          "type": "boolean",
+          "default": false,
+          "title": "Offline pricing",
+          "description": "Pass --offline: never fetch the weekly LiteLLM price list; use reckon's cached or bundled prices."
+        },
+        "timezone": {
+          "type": "string",
+          "default": "local",
+          "title": "Month time zone",
+          "description": "Time zone used to split usage into months: local, utc, or an IANA name such as America/New_York."
+        },
+        "miniMetric": {
+          "type": "string",
+          "default": "cost",
+          "title": "Mini widget shows",
+          "description": "What the toolbar mini widget shows for the current month.",
+          "oneOf": [
+            {
+              "const": "cost",
+              "title": "Cost (USD)"
+            },
+            {
+              "const": "tokens",
+              "title": "Tokens"
+            },
+            {
+              "const": "both",
+              "title": "Cost and tokens"
+            }
+          ]
+        },
+        "outputAllAuthors": {
+          "type": "boolean",
+          "default": false,
+          "title": "Output: count every author",
+          "description": "Count everyone's commits in the Output view. Off: only yours (each repository's git user.email), which includes commits your agents make under your name."
+        },
+        "outputExcludeExtensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "uniqueItems": true,
+          "title": "Output: file types to leave out",
+          "description": "File extensions whose changed lines are not counted, such as lock, svg or min.js. Commits still count."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "permissions": [
+    "shell:exec:reckon",
+    "shell:exec:git-reckon",
+    "shell:open-external",
+    "clipboard:write"
+  ]
+}
