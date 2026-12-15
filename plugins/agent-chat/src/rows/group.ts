@@ -4,6 +4,7 @@
  */
 import type { ChatItem } from '../parse'
 import { isShowTool } from '../show/detect.ts'
+import type { Turn } from '../nav/turns.ts'
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -13,12 +14,18 @@ export type ChatRow =
   | { kind: 'work'; id: string; items: ChatItem[]; tools: ToolItem[] }
   /** Subagents launched together: consecutive Agent / Task calls (thinking between them is dropped). */
   | { kind: 'agents'; id: string; tools: ToolItem[] }
+  /** Main timeline only (`nav/timeline.ts`): a turn's fold — "Worked for 2m 13s · 4 files +45 −12". */
+  | { kind: 'fold'; id: string; turn: Turn; open: boolean }
+  /** A turn without work to fold: its duration / "You stopped after 12s" under the answer. */
+  | { kind: 'foot'; id: string; turn: Turn }
+  /** A time separator between turns far apart. */
+  | { kind: 'gap'; id: string; at: number }
 
 /**
  * Tools that always get their own row: rich cards and subagents carry content the user wants to
  * see without expanding a group. Shell calls running `quadflow show` (an inline page) too.
  */
-export const STANDALONE_TOOLS = new Set(['TodoWrite', 'ExitPlanMode', 'AskUserQuestion', 'Agent', 'Task', 'spawn_agent'])
+export const STANDALONE_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'ExitPlanMode', 'AskUserQuestion', 'Agent', 'Task', 'spawn_agent'])
 
 const groupable = (it: ChatItem): it is ToolItem => it.kind === 'tool' && !STANDALONE_TOOLS.has(it.name) && !isShowTool(it)
 

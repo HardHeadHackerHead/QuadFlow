@@ -11,6 +11,7 @@ import './styles/composer.css'
 import './styles/wave2.css'
 import './styles/show.css'
 import './styles/subagents.css'
+import './styles/timeline.css'
 
 export default definePlugin({
   tiles: { chat: ChatView },

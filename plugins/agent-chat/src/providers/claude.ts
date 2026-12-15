@@ -10,6 +10,7 @@
  */
 import { addResult, imageDataUrl, isObj, pushItem, pushTool, setMeta, setTitle, str, type DiffHunk, type Json, type TaskUsage, type ToolResult, type Transcript } from '../transcript.ts'
 import { classifyUserText, type SpecialText } from './claudeSpecial.ts'
+import { afterRecord, branchOf, pruneRewound, taskFacts, timelineRecord } from './claudeTimeline.ts'
 
 function imageUrl(b: Json): string | null {
   const src = b.source
@@ -83,7 +84,10 @@ function resultOf(b: Json, toolUseResult: unknown): ToolResult {
     }
   }
   const r: ToolResult = { isError: b.is_error === true, text: texts.join('\n'), images, patch: patchOf(toolUseResult) }
-  if (isObj(toolUseResult)) backgroundFacts(r, toolUseResult)
+  if (isObj(toolUseResult)) {
+    backgroundFacts(r, toolUseResult)
+    taskFacts(r, toolUseResult)
+  }
   return r
 }
 
@@ -293,6 +297,19 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
     return false
   }
   if (!isObj(o) || (o.isSidechain === true && !t.sidechain)) return false
+  // Timeline facts (claudeTimeline.ts): rewinds, branch, checkpoints, turn ends, cost, PR.
+  const pruned = pruneRewound(t, o)
+  const branched = branchOf(t, o)
+  const from = t.items.length
+  const at = typeof o.timestamp === 'string' ? o.timestamp : null
+  const timeline = timelineRecord(t, o, at)
+  // `turn_duration` is also read by `applyRecord` (background agents).
+  const changed = timeline !== null && o.type !== 'system' ? timeline : applyRecord(t, o) || timeline === true
+  const flagged = afterRecord(t, o, from)
+  return changed || pruned || branched || flagged
+}
+
+function applyRecord(t: Transcript, o: Json): boolean {
   const before = t.items.length
   const id = str(o.uuid) || `line-${before}`
   const at = typeof o.timestamp === 'string' ? o.timestamp : null

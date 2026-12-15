@@ -9,6 +9,7 @@ import { Images } from './Images'
 import { stripLineNumbers } from './toolData'
 import { HtmlCard } from '../show/HtmlCard'
 import { isShowTool } from '../show/detect.ts'
+import { useRevealed } from './reveal'
 
 /** A tool call: a shown page, its card when one is registered, else the generic collapsible row. */
 export const Tool = memo(function Tool({ item, cwd }: { item: ToolItem; cwd: string }) {
@@ -66,7 +67,9 @@ export function ToolFrame(p: {
 }
 
 function ToolRow({ item, cwd }: { item: ToolItem; cwd: string }) {
-  const [open, setOpen] = useState(false)
+  const revealed = useRevealed(item.id)
+  const [own, setOpen] = useState(false)
+  const open = own || revealed
   const r = item.result
   const summary = toolSummary(item.name, item.input, cwd)
   const hunks = EDIT_TOOLS.has(item.name) ? (r?.patch ?? inputHunks(item.name, item.input)) : null

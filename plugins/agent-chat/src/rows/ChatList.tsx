@@ -15,6 +15,10 @@ import { groupItems, type ChatRow } from './group'
 import { Item } from './Item'
 import { Work } from './Work'
 import { AgentGroup } from '../subagents/AgentGroup'
+import { TimeGap, TurnFoot, TurnFold } from './TurnFold'
+import { RevealContext } from './reveal'
+import { TasksContext } from '../cards/Tasks'
+import { taskModel } from '../cards/taskModel'
 
 /** Assumed height of a row not measured yet (px). */
 const EST_ROW = 90
@@ -27,6 +31,9 @@ export const BOTTOM_SLACK = 40
 
 function Row({ r, cwd }: { r: ChatRow; cwd: string }) {
   if (r.kind === 'agents') return <AgentGroup tools={r.tools} cwd={cwd} />
+  if (r.kind === 'fold') return <TurnFold turn={r.turn} open={r.open} cwd={cwd} />
+  if (r.kind === 'foot') return <TurnFoot turn={r.turn} />
+  if (r.kind === 'gap') return <TimeGap at={r.at} />
   return r.kind === 'work' ? <Work items={r.items} tools={r.tools} cwd={cwd} /> : <Item item={r.item} cwd={cwd} />
 }
 
@@ -39,15 +46,40 @@ export interface ChatListProps {
   stick?: MutableRefObject<boolean>
   /** Called when the bottom comes into / goes out of view. */
   onStickChange?: (atBottom: boolean) => void
+  /** Rows computed by the caller (the main timeline's turns, `nav/timeline.ts`); default: `groupItems(items)`. */
+  rows?: ChatRow[]
+  /** Scrolling and layout for find / minimap (virtualized lists only). */
+  api?: MutableRefObject<ChatListApi | null>
+  /** Open the collapsed rows that hold this item (find in thread). */
+  reveal?: string | null
+}
+
+/** Imperative access to a virtualized list. */
+export interface ChatListApi {
+  /** Scroll so row `index` is in view (`center`: in the middle; `start`: near the top). */
+  scrollToRow(index: number, block?: 'center' | 'start'): void
+  /** Row tops (list coordinates, measured or estimated) and the total height. */
+  layout(): { offs: Float64Array; total: number }
+  /** The visible part of the list (list coordinates). */
+  viewport(): { top: number; height: number }
+  /** The rendered element of a row, if it is rendered. */
+  element(id: string): HTMLElement | null
 }
 
 export function ChatList(p: ChatListProps) {
   // Grouped on every render, not memoized by `items`: the session's transcript array is mutated in
   // place (appends, tool results), so its identity does not change. Grouping is one O(n) pass;
   // the rows themselves are memoized by item identity.
-  const rows = groupItems(p.items)
-  if (!p.scroller || !p.stick) return <>{rows.map((r) => <Row key={r.id} r={r} cwd={p.cwd} />)}</>
-  return <VirtualList rows={rows} cwd={p.cwd} scroller={p.scroller} stick={p.stick} onStickChange={p.onStickChange} />
+  const rows = p.rows ?? groupItems(p.items)
+  const list =
+    !p.scroller || !p.stick ? (
+      <>{rows.map((r) => <Row key={r.id} r={r} cwd={p.cwd} />)}</>
+    ) : (
+      <VirtualList rows={rows} cwd={p.cwd} scroller={p.scroller} stick={p.stick} onStickChange={p.onStickChange} api={p.api} />
+    )
+  // A subagent's thread / view: its own task list (the main timeline provides one from ChatScroll).
+  const withTasks = p.rows ? list : <TasksContext.Provider value={taskModel(p.items)}>{list}</TasksContext.Provider>
+  return p.reveal !== undefined ? <RevealContext.Provider value={p.reveal}>{withTasks}</RevealContext.Provider> : withTasks
 }
 
 interface Anchor {
@@ -56,7 +88,14 @@ interface Anchor {
   offset: number
 }
 
-function VirtualList(p: { rows: ChatRow[]; cwd: string; scroller: RefObject<HTMLDivElement | null>; stick: MutableRefObject<boolean>; onStickChange?: (b: boolean) => void }) {
+function VirtualList(p: {
+  rows: ChatRow[]
+  cwd: string
+  scroller: RefObject<HTMLDivElement | null>
+  stick: MutableRefObject<boolean>
+  onStickChange?: (b: boolean) => void
+  api?: MutableRefObject<ChatListApi | null>
+}) {
   const { rows, cwd, scroller, stick } = p
   const heights = useRef(new Map<string, number>()).current
   const elems = useRef(new Map<string, HTMLElement>()).current
@@ -177,6 +216,43 @@ function VirtualList(p: { rows: ChatRow[]; cwd: string; scroller: RefObject<HTML
 
   // After every render: rows came, went or were prepended.
   useLayoutEffect(settle)
+
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  if (p.api) {
+    p.api.current = {
+      layout: () => {
+        const rs = rowsRef.current
+        const offs = new Float64Array(rs.length + 1)
+        for (let i = 0; i < rs.length; i++) offs[i + 1] = offs[i] + (heights.get(rs[i].id) ?? EST_ROW)
+        return { offs, total: offs[rs.length] }
+      },
+      element: (id) => elems.get(id) ?? null,
+      viewport: () => {
+        const el = scroller.current
+        const box = list.current
+        if (!el || !box) return { top: 0, height: 0 }
+        return { top: el.getBoundingClientRect().top - box.getBoundingClientRect().top, height: el.clientHeight }
+      },
+      scrollToRow: (index, block = 'center') => {
+        const rs = rowsRef.current
+        const r = rs[Math.max(0, Math.min(index, rs.length - 1))]
+        const el = scroller.current
+        if (!r || !el) return
+        const h = heights.get(r.id) ?? EST_ROW
+        const vh = el.clientHeight
+        // The anchor mechanism puts the row there (rendering it first when it is virtualized away).
+        const offset = block === 'start' ? Math.min(48, vh / 4) : Math.max(16, (vh - Math.min(h, vh * 0.8)) / 2)
+        if (stick.current) {
+          stick.current = false
+          onStickChange.current?.(false)
+        }
+        anchor.current = { id: r.id, offset }
+        if (elems.has(r.id)) settle()
+        rerender()
+      },
+    }
+  }
 
   // Forget rows that are gone (a new session, regrouped work rows).
   useEffect(() => {

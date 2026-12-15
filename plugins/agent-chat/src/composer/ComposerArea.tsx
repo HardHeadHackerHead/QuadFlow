@@ -26,6 +26,7 @@ import { useActivity } from '../dock/useActivity'
 import { ESC, SEND_NOW } from './keys'
 import { useQueueEditor } from './useQueueEditor'
 import { pulledText } from './queueEdit'
+import { composerBus } from './bus'
 
 /** After Stop, ignore further presses this long. */
 const STOP_LOCK_MS = 2000
@@ -166,6 +167,17 @@ export function ComposerArea(p: ComposerAreaProps) {
   )
 
   const approvalOpen = !!approvals.view
+
+  // Edit & resend / rewind (src/nav/): text put back into the composer.
+  useEffect(
+    () =>
+      composerBus.onPrefill(terminalId, (text) => {
+        setEditing(null)
+        composer.current?.setText(text)
+        composer.current?.focus()
+      }),
+    [terminalId],
+  )
 
   return (
     <div className="qf-ac__bottom" data-testid="agent-chat-bottom">
