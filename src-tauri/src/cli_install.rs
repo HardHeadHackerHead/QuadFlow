@@ -301,6 +301,19 @@ mod platform {
         }
     }
 
+    /// The install folder is on PATH but a shim is missing — an app update replaces the
+    /// install folder and drops the shims written next to the exe. Write them again.
+    /// Returns whether it repaired anything.
+    pub fn repair_shims() -> Result<bool, String> {
+        let s = status()?;
+        if !s.bin_on_path || s.shim_present {
+            return Ok(false);
+        }
+        let (exe, dir) = current_exe_dir()?;
+        write_shim(&dir, &exe)?;
+        Ok(true)
+    }
+
     pub fn install() -> Result<CliInstallStatus, String> {
         let (exe, dir) = current_exe_dir()?;
         let dir_str = dir.to_string_lossy().to_string();
@@ -402,6 +415,10 @@ mod platform {
         })
     }
 
+    pub fn repair_shims() -> Result<bool, String> {
+        Ok(false)
+    }
+
     pub fn install() -> Result<CliInstallStatus, String> {
         Err("Automatic PATH install is not supported on this platform yet.".to_string())
     }
@@ -413,6 +430,16 @@ mod platform {
     pub fn uninstall() -> Result<CliInstallStatus, String> {
         Err("Automatic PATH install is not supported on this platform yet.".to_string())
     }
+}
+
+/// At startup, off the main thread: put back the `quadflow` shims an update removed while the
+/// install folder is still on PATH (the CLI was installed; the update must not uninstall it).
+pub fn spawn_shim_repair() {
+    std::thread::spawn(|| match platform::repair_shims() {
+        Ok(true) => log::info!("cli: wrote the quadflow shims again (removed by an update)"),
+        Ok(false) => {}
+        Err(e) => log::warn!("cli: could not repair the quadflow shims: {e}"),
+    });
 }
 
 /// These touch PATH / the registry and run `quadflow --version`: keep them off

@@ -756,6 +756,9 @@ pub fn run() {
                 }
             }
 
+            // The `quadflow` CLI shims live next to the exe; an update removes them.
+            cli_install::spawn_shim_repair();
+
             startup.mark("setup hook");
             startup.flush();
             Ok(())
