@@ -27,7 +27,7 @@ The chat shows:
 - "Conversation compacted", API errors, and a notice when Claude Code continued in another
   session after `/clear` or `/resume` (the chat follows it there),
 - what you did not type as compact rows instead of your own bubbles: background task
-  notifications, messages from other Claude sessions, `!` shell runs, `#` memory notes, interrupts,
+  notifications, messages from other Claude sessions, `!` shell runs, memory notes (older Claude Code versions), interrupts,
 - a header with the session title, the model and the context used by the latest request.
 
 **File paths** in replies are live: `src/foo.ts` / `src/foo.ts:42` in inline code and links to
@@ -37,15 +37,34 @@ line like `out/shot.png` — show inline as thumbnails (loaded when scrolled int
 click for full size). Paths resolve against the agent's directory; only files inside the project or
 your home folder are read, anything else stays text.
 
-**Talk to the agent** from the composer at the bottom: Enter sends, Shift+Enter is a new line,
-`/` commands and `!` / `#` prefixes work as in the terminal. The text is typed into the terminal
-exactly as if you typed it there. Paste or drop images to attach them (saved in the project's
-`.quadflow/local` folder for a day; they show at once, greyed out, until the agent has the
-message). Above the composer:
+**Talk to the agent** from the composer at the bottom — one card in the message column, with a
+dock of thin rows fused onto its top. Everything is typed into the terminal exactly as if you
+typed it there, so the CLI does the work:
 
-- **Working… / Stop**: the agent is busy; Stop presses Esc in the terminal.
+- **Enter** sends, **Shift+Enter** is a new line. While the agent works, Enter **queues** the
+  message (the CLI reads it at its next step); **Ctrl+Enter** sends the queue now (Claude Code's
+  `Ctrl+X Ctrl+S`). The one round button is Send, Queue, or — while the agent works and nothing is
+  typed — **Stop** (Esc; Esc in the empty composer does the same).
+- **+** attaches files: images (also pasted, or dropped from the file manager) attach as images;
+  any other file or folder becomes an `@path` mention chip. Images are saved in the project's
+  `.quadflow/local` folder for a day when they were pasted.
+- **`@`** anywhere opens a fuzzy file search over the project (files the session touched first);
+  **`/`** at the start lists built-in commands, project and personal skills and custom commands
+  (`.claude/skills`, `.claude/commands`; Codex: its commands and `~/.codex/prompts`). Anything the
+  menu does not know is still sent as typed.
+- The footer shows Claude Code's **permission mode** (read from the terminal; picking one presses
+  Shift+Tab until the terminal shows it), the **model** (picking one sends `/model <id>`) and a
+  **context ring** for the latest request.
+- **Up** in the empty composer takes Claude Code's queued messages back for editing, like Up in the
+  CLI (Enter queues them again, **Put back** / Esc restores them); without a queue, Up / Down browse
+  your earlier prompts.
+
+Every message shows at once, greyed out, until the agent has it. The dock above the composer holds:
+
+- **Queued** messages, with **Send now** and, on hover, **Edit** / **Remove** (Claude Code).
 - **Approval prompts**: when Claude Code asks to run a command or edit a file, the question and its
   options appear as a card; a button presses that option in the terminal.
+- **Working · 1m 05s**, and notices (for example when the terminal could not be written).
 
 Long sessions stay fast: only the rows near the viewport are rendered, the first view is the last
 ~1.5 MB of the transcript and **Load earlier messages** pages in older history. While you read
@@ -116,8 +135,11 @@ terminals in one folder never mix up. Subagent transcripts (`<session>/subagents
 are followed beside the session.
 
 The composer writes to the terminal (`terminals.write`): single-line text as typed, multi-line
-text as one bracketed paste, then Enter (`src/interaction/input.ts`); if the message does not
-reach the transcript, Enter is pressed once more. The working state and approval prompts are read
+text or text with `@path` mentions as one bracketed paste, then Enter (`src/interaction/input.ts`;
+other keys in `src/composer/keys.ts`); if the message does not reach the transcript, Enter is
+pressed once more. Taking the queue back presses Up, waits for the transcript's `popAll` record,
+then clears the CLI's input with `Ctrl+U`s — never Esc Esc (rewind) or Ctrl+C (interrupt).
+The working state and approval prompts are read
 from the terminal's screen (`src/interaction/`).
 
 The session browser finds the session folders with `agents.sessionRoots()` and lists them through

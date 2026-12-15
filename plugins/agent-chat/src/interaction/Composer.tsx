@@ -87,10 +87,22 @@ const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg
 
 interface FileChip {
   id: string
-  /** Absolute path (picked). */
+  /** Absolute path (picked or dropped). */
   path: string
   name: string
+  dir?: boolean
 }
+
+/** `ui.onFileDrop` (plugin API 1.5, newer hosts): OS file drags over a tile. Typed here until plugin-api has it. */
+interface FileDropEvent {
+  paths: string[]
+  instanceId?: string
+  terminalId?: string
+  kind: 'enter' | 'over' | 'drop' | 'leave'
+  x?: number
+  y?: number
+}
+type FileDropUi = { onFileDrop?: (cb: (e: FileDropEvent) => void) => () => void }
 
 type MenuKind = 'slash' | 'mention' | 'plus'
 
@@ -124,6 +136,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [menuOff, setMenuOff] = useState<string | null>(null)
+  const [focused, setFocused] = useState(false)
   const [plusOpen, setPlusOpen] = useState(false)
   const [active, setActive] = useState(0)
   const [history, setHistory] = useState<HistoryCursor>(NOT_BROWSING)
@@ -212,7 +225,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const sq = slashQuery(text, caret)
   const mq = sq === null ? mentionQuery(text, caret) : null
   const menuKey = sq !== null ? `slash:${text.split(/\s/)[0]}` : mq ? `mention:${mq.start}:${mq.query}` : null
-  const menuKind: MenuKind | null = plusOpen ? 'plus' : menuKey && menuKey !== menuOff && !disabled ? (sq !== null ? 'slash' : 'mention') : null
+  const menuKind: MenuKind | null = plusOpen ? 'plus' : menuKey && menuKey !== menuOff && focused && !disabled ? (sq !== null ? 'slash' : 'mention') : null
 
   // Load what the menus list the first time they open.
   useEffect(() => {
@@ -330,10 +343,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       notify(`Could not open the file picker: ${e instanceof Error ? e.message : String(e)}`, 'error')
       return
     }
-    if (!picked?.length) return
+    if (picked?.length) await addPaths(picked)
+  }
+
+  /**
+   * Attach files by absolute path (picked, or dropped from the OS): images as thumbnails (sent
+   * by path, Claude Code attaches them), anything else — folders too — as `@path` chips.
+   */
+  async function addPaths(paths: readonly string[]) {
     const imgs: PendingImage[] = []
     const chips: FileChip[] = []
-    for (const path of picked) {
+    for (const path of paths) {
       const ext = extOf(path)
       if (IMAGE_EXTS.has(ext)) {
         try {
@@ -349,7 +369,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           // Not readable here: mention it instead (the agent reads it by path).
         }
       }
-      chips.push({ id: uid(), path, name: baseName(path) })
+      let dir = false
+      try {
+        dir = (await ctx.fs.stat(path, 'absolute'))?.kind === 'dir'
+      } catch {
+        // unknown: a file
+      }
+      chips.push({ id: uid(), path, name: baseName(path), dir })
     }
     if (imgs.length) setImages((cur) => [...cur, ...imgs])
     if (chips.length) setFiles((cur) => [...cur, ...chips])
@@ -519,6 +545,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     })
   }
 
+  // OS file drops (Explorer, desktop) arrive through the host, not as HTML5 drops.
+  const dropTarget = useRef({ addPaths, disabled })
+  dropTarget.current = { addPaths, disabled }
+  useEffect(() => {
+    const ui = ctx.ui as unknown as FileDropUi
+    if (!ctx.api.has('ui.onFileDrop') || typeof ui.onFileDrop !== 'function') return
+    const off = ui.onFileDrop((e) => {
+      if (e.terminalId !== terminalId) return setDragging(false)
+      if (e.kind === 'enter' || e.kind === 'over') setDragging(!dropTarget.current.disabled)
+      else if (e.kind === 'leave') setDragging(false)
+      else {
+        setDragging(false)
+        if (!dropTarget.current.disabled && e.paths.length) void dropTarget.current.addPaths(e.paths)
+      }
+    })
+    return () => off()
+  }, [ctx, terminalId])
+
   const syncCaret = () => setCaret(area.current?.selectionStart ?? 0)
 
   // ---- render ------------------------------------------------------------------------------------
@@ -582,7 +626,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   return (
     <div
       ref={card}
-      className={`qf-ac__card${dragging ? ' qf-ac__card--drop' : ''}${disabled ? ' qf-ac__card--disabled' : ''}${editing ? ' qf-ac__card--editing' : ''}`}
+      className={`qf-ac__cbox${dragging ? ' qf-ac__cbox--drop' : ''}${disabled ? ' qf-ac__cbox--disabled' : ''}${editing ? ' qf-ac__cbox--editing' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
@@ -609,7 +653,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ))}
           {files.map((f) => (
             <span key={f.id} className="qf-ac__chip" title={f.path}>
-              <IconFile />
+              {f.dir ? <IconFolder /> : <IconFile />}
               <span className="qf-ac__chipname">{f.name}</span>
               <button className="qf-ac__chipx" onClick={() => setFiles((cur) => cur.filter((x) => x.id !== f.id))} aria-label={`Remove ${f.name}`}>
                 <IconX />
@@ -635,6 +679,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             if (history.index !== null) setHistory(NOT_BROWSING)
           }}
           onSelect={syncCaret}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onClick={syncCaret}
           onKeyUp={(e) => {
             if (!['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) syncCaret()
@@ -683,7 +729,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           {action === 'stop' ? <IconStop /> : action === 'queue' ? <IconQueue /> : <IconArrowUp />}
         </button>
       </div>
-      {dragging && <div className="qf-ac__dropmask">Drop images to attach</div>}
+      {dragging && <div className="qf-ac__dropmask">Drop to attach — images attach, other files become @mentions</div>}
     </div>
   )
 })

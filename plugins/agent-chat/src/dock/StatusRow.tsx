@@ -1,7 +1,7 @@
 /**
  * Dock row: one line about the agent — working (elapsed, "Esc to stop"; Stop itself is the
- * composer's send button), the terminal exited — plus notices from the composer (a queue edit
- * that could not complete, a write that failed). Nothing while idle without notices, and nothing
+ * composer's send button) — plus notices from the composer (a queue edit
+ * that could not complete, a write that failed). Nothing while idle without notices or once the terminal exited (the composer says so), and nothing
  * while an approval is on screen (its own row says it).
  */
 import { formatElapsed, type Activity } from '../interaction/activity'
@@ -29,10 +29,9 @@ export interface StatusRowProps {
 
 export function StatusRow(p: StatusRowProps) {
   const working = p.activity.working && !p.awaitingApproval && !p.exited
-  if (!working && !p.exited && p.notices.length === 0) return null
+  if (!working && p.notices.length === 0) return null
   return (
-    <div className="qf-ac__dockrow qf-ac__dstatus" role="status" data-testid={p.exited ? 'agent-chat-exited' : working ? 'agent-chat-working' : 'agent-chat-notices'}>
-      {p.exited && <div className="qf-ac__dsline qf-ac__dsline--muted">The agent's terminal has exited.</div>}
+    <div className="qf-ac__dockrow qf-ac__dstatus" role="status" data-testid={working ? 'agent-chat-working' : 'agent-chat-notices'}>
       {working && (
         <div className="qf-ac__dsline">
           <span className="qf-ac__pulse" aria-hidden />

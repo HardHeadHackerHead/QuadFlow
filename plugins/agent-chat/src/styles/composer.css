@@ -224,7 +224,7 @@
 }
 
 /* ---- card ---------------------------------------------------------------------------------- */
-.qf-ac__card {
+.qf-ac__cbox {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -239,22 +239,22 @@
     border-color 0.15s,
     box-shadow 0.15s;
 }
-.qf-ac__unit:focus-within .qf-ac__card {
+.qf-ac__unit:focus-within .qf-ac__cbox {
   border-color: var(--ac-line-focus);
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.1),
     0 10px 28px -14px rgb(0 0 0 / 0.45);
 }
-.qf-ac__card--editing,
-.qf-ac__unit:focus-within .qf-ac__card--editing {
+.qf-ac__cbox--editing,
+.qf-ac__unit:focus-within .qf-ac__cbox--editing {
   border-color: rgb(var(--qf-primary) / 0.55);
 }
-.qf-ac__card--disabled {
+.qf-ac__cbox--disabled {
   background: rgb(var(--qf-bg));
   box-shadow: none;
   cursor: default;
 }
-.qf-ac__card--drop {
+.qf-ac__cbox--drop {
   border-style: dashed;
   border-color: rgb(var(--qf-primary));
   background: linear-gradient(rgb(var(--qf-primary) / 0.06), rgb(var(--qf-primary) / 0.06)), var(--ac-card-bg);
@@ -708,4 +708,13 @@
   border-top: 1px solid rgb(var(--qf-border) / 0.7);
   font-size: 0.85em;
   color: rgb(var(--qf-text-muted));
+}
+
+/* a terminal that is gone: everything in the footer is inert */
+.qf-ac__pill:disabled,
+.qf-ac__cbox--disabled .qf-ac__ring {
+  color: rgb(var(--qf-text-muted) / 0.6);
+}
+.qf-ac__cbox--disabled .qf-ac__ringfill {
+  stroke: rgb(var(--qf-text-muted) / 0.5);
 }
