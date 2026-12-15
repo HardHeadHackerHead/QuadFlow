@@ -146,3 +146,19 @@ test('gitReckonArgs', () => {
     'svg',
   ])
 })
+
+test('projectHistory lines up every month per project; pace projection', async () => {
+  const { projectHistory, monthElapsed, projectToMonthEnd } = await import('../src/output.ts')
+  const months = [
+    { month: '2026-12', repos: [{ repo: 'E:/hq', commits: 2, files: 1, insertions: 10, deletions: 2, changedLines: 12 }], skipped: [] },
+    { month: '2026-11', repos: [{ repo: 'E:/hq', commits: 1, files: 1, insertions: 5, deletions: 0, changedLines: 5 }, { repo: 'E:/x', commits: 1, files: 1, insertions: 1, deletions: 0, changedLines: 1 }], skipped: [] },
+  ]
+  const h = projectHistory(months, [spend('E//hq', 4, '2026-12'), spend('E//hq', 1, '2026-11')])
+  assert.deepEqual(h.get('e/hq')?.map((p) => [p.month, p.changedLines, p.costUsd]), [['2026-11', 5, 1], ['2026-12', 12, 4]])
+  assert.deepEqual(h.get('e/x')?.map((p) => p.changedLines), [1, 0])
+  assert.equal(monthElapsed('2026-11', new Date(2026, 11, 16)), null)
+  const half = monthElapsed('2026-12', new Date(2026, 11, 16, 12))
+  assert.ok(half !== null && half > 0.45 && half < 0.55)
+  assert.equal(projectToMonthEnd(100, 0.5), 200)
+  assert.equal(projectToMonthEnd(100, 0.05), null)
+})

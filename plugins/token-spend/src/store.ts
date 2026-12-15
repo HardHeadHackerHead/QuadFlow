@@ -8,7 +8,7 @@
  * background refresh (setting `refreshMinutes`) keeps the mini widget current.
  */
 import { create } from 'zustand'
-import type { Disposable, PluginContext } from '@quadflow/plugin-api'
+import type { Disposable, JsonValue, PluginContext } from '@quadflow/plugin-api'
 import {
   DEFAULT_SETTINGS,
   currentMonth,
@@ -22,14 +22,19 @@ import {
   type TokenSpendSettings,
 } from './model'
 import { gitReckonArgs, parseGitReckonJson, type GitMonth } from './output'
+import { cacheKey, cachedMonths, coverMonths, filtersSig, loadCache, mergeMonth, planFetch, pruneCache, type GitCache } from './gitCache'
 
 export type SpendStatus = 'idle' | 'loading' | 'ok' | 'missing' | 'error'
 
 /** git-reckon results for the Output view, fetched only once that view is opened. */
 interface OutputState {
   status: SpendStatus
-  /** Per month (`YYYY-MM`); past months stay cached for the session. */
+  /** Per month (`YYYY-MM`), from the saved cache (./gitCache.ts). */
   months: Record<string, GitMonth>
+  /** When the oldest shown month was read (the saved history goes back to then). */
+  cachedAt: number | null
+  /** git-reckon runs of the current refresh, while it runs. */
+  progress: { done: number; total: number } | null
   error: string | null
   /** The month being read right now, for the progress line. */
   reading: string | null
@@ -38,7 +43,7 @@ interface OutputState {
   projectCount: number
 }
 
-const EMPTY_OUTPUT: OutputState = { status: 'idle', months: {}, error: null, reading: null, checkedAt: null, projectCount: 0 }
+const EMPTY_OUTPUT: OutputState = { status: 'idle', months: {}, cachedAt: null, progress: null, error: null, reading: null, checkedAt: null, projectCount: 0 }
 
 interface SpendState {
   output: OutputState
@@ -65,8 +70,6 @@ export const useSpendStore = create<SpendState>(() => ({
 
 const RUN_TIMEOUT_MS = 180_000
 const GIT_TIMEOUT_MS = 120_000
-/** Months the Output view reads, newest first (each is one git-reckon run). */
-const OUTPUT_MONTHS = 12
 
 let ctxRef: PluginContext | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -98,9 +101,11 @@ export function bind(ctx: PluginContext): void {
       next.outputAllAuthors !== before.outputAllAuthors ||
       next.outputExcludeExtensions.join(',') !== before.outputExcludeExtensions.join(',')
     ) {
-      // Cached months were counted with the old filters.
-      useSpendStore.setState((s) => ({ output: { ...s.output, months: {} } }))
-      if (outputWanted) void refreshOutput()
+      // Another filter set has its own saved history.
+      useSpendStore.setState((s) => ({ output: { ...s.output, months: {}, cachedAt: null } }))
+      // A run in flight notices the dropped cache and stops; then read with the new filters.
+      cache = null
+      if (outputWanted) void (outputInflight ?? Promise.resolve()).then(() => refreshOutput())
     }
   })
   restartPoll()
@@ -155,16 +160,33 @@ export function refresh(): Promise<void> {
   return inflight
 }
 
-/** The months the Output view covers: every month with spend plus this one, newest first. */
-function outputMonths(): string[] {
-  const rows = useSpendStore.getState().report?.rows ?? []
-  return [...new Set([currentMonth(), ...monthsOf(rows)])].sort().reverse().slice(0, OUTPUT_MONTHS)
+let cache: GitCache | null = null
+
+function outputFilters() {
+  const { settings } = useSpendStore.getState()
+  return { allAuthors: settings.outputAllAuthors, excludeExtensions: settings.outputExcludeExtensions }
+}
+
+/** The saved cache for the current filter set (loaded once per filter set). */
+async function loadOutputCache(ctx: PluginContext): Promise<GitCache> {
+  const sig = filtersSig(outputFilters())
+  if (cache?.filters === sig) return cache
+  cache = loadCache(await ctx.storage.get(cacheKey(sig)).catch(() => undefined), sig)
+  return cache
+}
+
+async function saveOutputCache(ctx: PluginContext, c: GitCache) {
+  try {
+    await ctx.storage.set(cacheKey(c.filters), pruneCache(c) as unknown as JsonValue)
+  } catch (e) {
+    ctx.log.warn('could not save the git-reckon cache:', errorMessage(e))
+  }
 }
 
 /**
- * Run git-reckon once per month over every QuadFlow project. Past months are
- * read once per session (or after an Output setting changes); the current
- * month is read again on every call. Concurrent callers share the run.
+ * Bring the Output view up to date: show the saved history at once, then read
+ * only what it lacks with git-reckon — the open month(s), months never read,
+ * and projects added since. Newest first. Concurrent callers share the run.
  */
 export function refreshOutput(): Promise<void> {
   const ctx = ctxRef
@@ -173,28 +195,38 @@ export function refreshOutput(): Promise<void> {
   if (outputInflight) return outputInflight
   outputInflight = (async () => {
     const set = (patch: Partial<OutputState>) => useSpendStore.setState((s) => ({ output: { ...s.output, ...patch } }))
-    const { settings, output } = useSpendStore.getState()
-    set({ status: Object.keys(output.months).length ? 'ok' : 'loading', error: null })
+    const show = (c: GitCache, repos: string[]) =>
+      set({ months: Object.fromEntries(cachedMonths(c, repos).map((m) => [m.month, m])), cachedAt: oldestFetch(c) })
     try {
       const repos = [...new Set((await ctx.project.list()).map((p) => p.root).filter(Boolean))]
-      set({ projectCount: repos.length })
-      const now = currentMonth()
-      for (const month of outputMonths()) {
-        if (month !== now && useSpendStore.getState().output.months[month]) continue
-        set({ reading: month })
-        const res = await ctx.shell.exec({
-          program: 'git-reckon',
-          args: gitReckonArgs(month, repos, { allAuthors: settings.outputAllAuthors, excludeExtensions: settings.outputExcludeExtensions }),
-          timeoutMs: GIT_TIMEOUT_MS,
-        })
+      let c = await loadOutputCache(ctx)
+      const covered = coverMonths(currentMonth(), monthsOf(useSpendStore.getState().report?.rows ?? []))
+      show(c, repos)
+      const jobs = planFetch(c, covered, repos)
+      set({
+        projectCount: repos.length,
+        status: Object.keys(c.months).length ? 'ok' : 'loading',
+        error: null,
+        progress: { done: 0, total: jobs.length },
+      })
+      const filters = outputFilters()
+      for (const [i, job] of jobs.entries()) {
+        set({ reading: job.month, progress: { done: i, total: jobs.length } })
+        const res = await ctx.shell.exec({ program: 'git-reckon', args: gitReckonArgs(job.month, job.repos, filters), timeoutMs: GIT_TIMEOUT_MS })
         // Exit 1 just means some repository failed (e.g. not a git repository); the JSON still has the rest.
         let parsed: GitMonth
         try {
-          parsed = parseGitReckonJson(res.stdout, month)
+          parsed = parseGitReckonJson(res.stdout, job.month)
         } catch {
           throw new Error(res.stderr.trim() || res.stdout.trim() || `git-reckon exited with code ${res.code ?? 'unknown (timed out?)'}`)
         }
-        useSpendStore.setState((s) => ({ output: { ...s.output, months: { ...s.output.months, [month]: parsed } } }))
+        // A filter changed mid-run: the next refresh starts over with the right cache.
+        if (cache?.filters !== c.filters) return
+        c = mergeMonth(c, job.month, job.repos, parsed)
+        cache = c
+        show(c, repos)
+        // Save as it goes: a long first read survives a restart halfway.
+        if (i % 4 === 3 || i === jobs.length - 1) await saveOutputCache(ctx, c)
       }
       set({ status: 'ok', checkedAt: Date.now() })
     } catch (e) {
@@ -210,9 +242,25 @@ export function refreshOutput(): Promise<void> {
         },
       }))
     } finally {
-      set({ reading: null })
+      set({ reading: null, progress: null })
       outputInflight = null
     }
   })()
   return outputInflight
+}
+
+/** When the oldest month on screen was read (for "history saved since …"). */
+function oldestFetch(c: GitCache): number | null {
+  const times = Object.values(c.months).map((m) => m.fetchedAt)
+  return times.length ? Math.min(...times) : null
+}
+
+/** Forget the saved git history for every filter set; the next refresh reads it all again. */
+export async function clearOutputCache(): Promise<void> {
+  const ctx = ctxRef
+  if (!ctx) return
+  cache = null
+  for (const k of await ctx.storage.keys('git-cache-v1:').catch(() => [] as string[])) await ctx.storage.delete(k).catch(() => undefined)
+  useSpendStore.setState((s) => ({ output: { ...s.output, months: {}, cachedAt: null } }))
+  await refreshOutput()
 }

@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "token-spend",
   "name": "Token Spend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Monthly token usage and list-price cost of every AI coding agent on this machine (Claude Code, Codex, Gemini, Pi, OpenCode, OpenRouter), read by the reckon CLI, and the commits and changed lines behind it (git-reckon), as a tile and a toolbar mini widget.",
   "author": {
     "name": "QuadFlow"

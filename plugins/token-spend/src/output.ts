@@ -195,3 +195,48 @@ export function skippedRepos(months: GitMonth[]): { repo: string; reason: string
   for (const m of months) for (const s of m.skipped) if (!seen.has(s.repo)) seen.set(s.repo, s.reason)
   return [...seen.entries()].map(([repo, reason]) => ({ repo, reason })).sort((a, b) => a.repo.localeCompare(b.repo))
 }
+
+export interface ProjectMonth {
+  month: string
+  commits: number
+  changedLines: number
+  insertions: number
+  deletions: number
+  costUsd: number
+}
+
+/**
+ * Each project's numbers month by month (the same matching as
+ * `projectOutput`), oldest first, every month in `months` present (zeros
+ * included) so trends line up.
+ */
+export function projectHistory(months: GitMonth[], spend: SpendRow[]): Map<string, ProjectMonth[]> {
+  const order = [...months].sort((a, b) => a.month.localeCompare(b.month))
+  const out = new Map<string, ProjectMonth[]>()
+  order.forEach((m, i) => {
+    for (const r of projectOutput([m], spend.filter((s) => s.month === m.month))) {
+      let list = out.get(r.key)
+      if (!list) {
+        list = order.map((o) => ({ month: o.month, commits: 0, changedLines: 0, insertions: 0, deletions: 0, costUsd: 0 }))
+        out.set(r.key, list)
+      }
+      list[i] = { month: m.month, commits: r.commits, changedLines: r.changedLines, insertions: r.insertions, deletions: r.deletions, costUsd: r.costUsd }
+    }
+  })
+  return out
+}
+
+/** Share of `month` that has passed at `now` (0..1), or null when `month` is not the current one. */
+export function monthElapsed(month: string, now: Date = new Date()): number | null {
+  const [y, m] = month.split('-').map(Number)
+  if (y !== now.getFullYear() || m !== now.getMonth() + 1) return null
+  const start = new Date(y, m - 1, 1).getTime()
+  const end = new Date(y, m, 1).getTime()
+  return Math.min(1, Math.max(0, (now.getTime() - start) / (end - start)))
+}
+
+/** Month-end projection of `value` given the elapsed share; null early in the month (too noisy). */
+export function projectToMonthEnd(value: number, elapsed: number | null): number | null {
+  if (elapsed === null || elapsed < 0.1 || elapsed >= 1) return null
+  return value / elapsed
+}

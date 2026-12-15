@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: TokenSpendSettings = {
   outputExcludeExtensions: [],
 }
 
-export const INSTALL_COMMAND = 'cargo install --git https://github.com/bobisme/reckon reckon-cli'
+export const INSTALL_COMMAND = 'cargo install reckon-cli'
 export const RECKON_URL = 'https://github.com/bobisme/reckon'
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)

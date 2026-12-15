@@ -1,13 +1,13 @@
 {
   "name": "@quadflow-plugins/token-spend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "build": "quadflow-plugin build --no-sidecar",
     "dev": "quadflow-plugin dev",
-    "test": "node --test --experimental-strip-types --no-warnings test/model.test.ts test/output.test.ts"
+    "test": "node --test --experimental-strip-types --no-warnings test/model.test.ts test/output.test.ts test/gitCache.test.ts"
   },
   "devDependencies": {
     "@quadflow/plugin-build": "*"

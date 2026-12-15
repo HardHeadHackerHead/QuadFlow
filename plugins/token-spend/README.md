@@ -23,10 +23,13 @@ if you paid per token.
   no price for) in a collapsible section.
 - An **Output** view (switch at the top of the tile) that sets the cost against the work it bought:
   commits and changed lines per month and project, counted by git-reckon across every QuadFlow
-  project, and the **cost per 1,000 changed lines**. Agent spend is matched to the git repository
-  it happened in (agent worktrees inside a repository count for it); spend in folders that are not
-  one of your git projects is shown separately. Projects that are not git repositories are listed
-  as skipped.
+  project, with **cost per 1,000 changed lines** and **cost per commit**. It covers every month
+  back to your oldest agent spend (at least 6, at most 36), with a month-by-month chart, a trend
+  column per project and, on click, a project's own months. In the current month it shows the pace
+  toward the month's end. **Mine / Everyone** switches whose commits count. Agent spend is matched
+  to the git repository it happened in (agent worktrees inside a repository count for it); spend
+  in folders that are not one of your git projects is shown separately. Projects that are not git
+  repositories are listed as skipped.
 - A toolbar **mini widget** with this month's cost, tokens or both; its tooltip lists the cost per
   source.
 - A background refresh (every 12 hours by default) that also runs while no tile is open. Opening
@@ -38,18 +41,11 @@ if you configured a key, the OpenRouter API.
 
 ## Install reckon
 
-reckon is not on crates.io under that name (the `reckon` crate there is an unrelated library).
-Install it from GitHub with Rust's cargo:
+Install it from crates.io with Rust's cargo (version 0.1.1 or later builds on Windows and names
+projects by their real folder):
 
 ```bash
-cargo install --git https://github.com/bobisme/reckon reckon-cli
-```
-
-On Windows, reckon does not build until [bobisme/reckon#1](https://github.com/bobisme/reckon/pull/1)
-is merged; until then install from that pull request's branch:
-
-```bash
-cargo install --git https://github.com/HardHeadHackerHead/reckon --branch fix/windows-build reckon-cli
+cargo install reckon-cli
 ```
 
 It must be on your `PATH` (cargo puts it in `~/.cargo/bin`). The tile shows this command, with a
@@ -62,11 +58,13 @@ two; later runs take about a second.
 cargo install --git https://github.com/bobisme/git-reckon
 ```
 
-The Output view shows this command while git-reckon is missing. It runs once per month shown
-(about two seconds for 70 projects); past months are read once per session, the current month on
-every refresh. On Windows, project names read correctly once
-[bobisme/git-reckon#1](https://github.com/bobisme/git-reckon/pull/1) is merged; the plugin itself
-works either way.
+The Output view shows this command while git-reckon is missing. History is saved in the plugin's
+storage, one entry per project per month: a closed month is read once and never again, the current
+month is read on each refresh (about a second for 70 projects), and a project added later is read
+only for the months it lacks. The first read walks back through your history, newest month first,
+saving as it goes. **Saved history → Read all history again** starts over. On Windows, project
+paths read correctly once [bobisme/git-reckon#1](https://github.com/bobisme/git-reckon/pull/1) is
+merged; the plugin itself works either way.
 
 ## Usage
 

@@ -399,3 +399,72 @@
   font-weight: 600;
   color: rgb(var(--qf-text));
 }
+
+/* Output view: author toggle + progress line */
+.qf-ts__subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+/* Dense chart (more than 12 months): no value labels, initials only */
+.qf-ts__bars--dense {
+  gap: 2px;
+}
+.qf-ts__bars--dense .qf-ts__bar-track--pair {
+  width: 90%;
+  gap: 1px;
+}
+/* Per-project trend */
+.qf-ts__trend-col {
+  width: 66px;
+  text-align: right;
+}
+.qf-ts__trend {
+  display: inline-block;
+  vertical-align: middle;
+}
+.qf-ts__trend-bar {
+  fill: rgb(var(--qf-primary) / 0.45);
+}
+.qf-ts__trend-bar--on {
+  fill: rgb(var(--qf-primary));
+}
+.qf-ts__row--click {
+  cursor: pointer;
+}
+.qf-ts__row--click:hover td {
+  background: rgb(var(--qf-text) / 0.04);
+}
+.qf-ts__row--open td {
+  background: rgb(var(--qf-primary) / 0.06);
+}
+.qf-ts__row--detail td {
+  padding: 2px 0 8px 18px;
+  background: rgb(var(--qf-primary) / 0.03);
+}
+.qf-ts__chev {
+  width: 11px;
+  height: 11px;
+  margin-right: 3px;
+  vertical-align: -1px;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ts__table--sub td {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.qf-ts__table--sub td:not(:first-child) {
+  width: 64px;
+}
+.qf-ts__link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: rgb(var(--qf-primary));
+  cursor: pointer;
+}
+.qf-ts__link:hover {
+  text-decoration: underline;
+}
