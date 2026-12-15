@@ -24,6 +24,7 @@ import { renameCommand } from './header/data'
 import { useRewind } from './nav/RewindDialog'
 import { ChatActionsContext } from './nav/actions'
 import { encodeMessage } from './interaction/input'
+import { collectArtifacts } from './artifacts/model'
 
 export default function ChatView(props: TileProps) {
   const { ctx, instance } = props
@@ -108,6 +109,11 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
   // Subagents: the runs of the session, and the agent drilled into (its path from the top).
   const runs = useAgentRuns(state?.transcript, state?.threads, state?.threadsRev)
   const [stack, setStack] = useState<string[]>([])
+  // The Artifacts panel: what the session produced (files, pages, images, published links).
+  const [artsOpen, setArtsOpen] = useState(false)
+  const artItems = state?.transcript.items
+  const artRev = state?.transcript.rev ?? 0
+  const artifacts = useMemo(() => collectArtifacts(artItems ?? []), [artItems, artRev])
   const runsRef = useRef(runs)
   runsRef.current = runs
   const nav = useMemo<AgentNav>(() => ({ stack, open: (key) => setStack(runPath(runsRef.current, key)), to: (d) => setStack((s) => s.slice(0, d)) }), [stack])
@@ -160,6 +166,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         homePath={() => follower?.homePath ?? null}
         status={live.status}
         onRename={providerId === 'claude-code' && live.idleTyping ? rename : null}
+        artifacts={{ count: artifacts.total, open: artsOpen, onToggle: () => setArtsOpen((v) => !v) }}
       />
       {rewind.dialog}
       <div className={`qf-ac__stage${drilled ? ' qf-ac__stage--drilled' : ''}`}>
@@ -173,6 +180,8 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
           pending={pending}
           working={live.status === 'unknown' ? null : live.working || live.status === 'waiting'}
           emptyText="No messages yet — type below to talk to the agent."
+          artifacts={artsOpen ? artifacts : null}
+          onCloseArtifacts={() => setArtsOpen(false)}
         />
         {drilled && <AgentView ctx={ctx} runs={runs} nav={nav} cwd={cwd} providerId={providerId} sessionId={state?.sessionId ?? sessionId} />}
       </div>

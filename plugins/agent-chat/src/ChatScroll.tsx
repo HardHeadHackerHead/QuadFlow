@@ -6,6 +6,8 @@
  * and an optimistic bubble for a message just sent from the composer.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArtifactsPanel } from './artifacts/ArtifactsPanel'
+import type { Artifacts } from './artifacts/model'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { ChatList, scrollToBottom, type ChatListApi } from './rows/ChatList'
 import { Images } from './rows/Images'
@@ -53,6 +55,9 @@ export interface ChatScrollProps {
   /** Whether the agent is working now (terminal view); unknown (null) in the session browser. */
   working?: boolean | null
   children?: ReactNode
+  /** The Artifacts panel, when open. */
+  artifacts?: Artifacts | null
+  onCloseArtifacts?: () => void
 }
 
 /** Pages "Search older" loads at most. */
@@ -141,6 +146,41 @@ export function ChatScroll(p: ChatScrollProps) {
     },
     [items, turns, keep],
   )
+  // Jump to an item (Artifacts panel): open what hides it, scroll it to the middle, flash it.
+  const pendingJump = useRef<string | null>(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>()
+  const goTo = useCallback(
+    (itemId: string) => {
+      const i = itemIndex.get(itemId)
+      if (i === undefined) return
+      setReveal(itemId)
+      if (showItem(i)) {
+        pendingJump.current = itemId // its turn opens: jump once the rows are there
+        return
+      }
+      const row = rowFor(i)
+      if (row < 0) return
+      api.current?.scrollToRow(row, 'center')
+      const rowId = rows[row]?.id
+      clearTimeout(flashTimer.current)
+      flashTimer.current = setTimeout(() => {
+        const el = rowId ? api.current?.element(rowId) : null
+        if (!el) return
+        el.classList.remove('qf-ac__artsflash')
+        void el.offsetWidth
+        el.classList.add('qf-ac__artsflash')
+      }, 180)
+    },
+    [itemIndex, showItem, rowFor, rows],
+  )
+  useEffect(() => {
+    const id = pendingJump.current
+    if (!id) return
+    pendingJump.current = null
+    goTo(id)
+  }, [rows, goTo])
+  useEffect(() => () => clearTimeout(flashTimer.current), [])
+
   const firstVisibleItem = useCallback(() => {
     const a = api.current
     if (!a) return 0
@@ -289,6 +329,7 @@ export function ChatScroll(p: ChatScrollProps) {
           }}
         />
       )}
+      {p.artifacts && <ArtifactsPanel artifacts={p.artifacts} ctx={ctx} env={paths.env} onJump={goTo} onClose={() => p.onCloseArtifacts?.()} />}
       {!atBottom && (
         <button
           className="qf-ac__jump"

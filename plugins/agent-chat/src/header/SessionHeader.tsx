@@ -27,6 +27,8 @@ export interface SessionHeaderProps {
   status?: LiveStatus
   /** `/rename` can be typed now (Claude Code, idle); renaming sends it. */
   onRename?: ((name: string) => Promise<boolean>) | null
+  /** The Artifacts panel button: how many there are, whether the panel is open. */
+  artifacts?: { count: number; open: boolean; onToggle: () => void }
 }
 
 export const SessionHeader = memo(function SessionHeader(p: SessionHeaderProps) {
@@ -103,6 +105,20 @@ export const SessionHeader = memo(function SessionHeader(p: SessionHeaderProps) 
           )}
           {ctxText}
         </span>
+      )}
+      {p.artifacts && (
+        <button
+          className={`qf-ac__hartsbtn${p.artifacts.open ? ' qf-ac__hartsbtn--open' : ''}`}
+          onClick={p.artifacts.onToggle}
+          aria-expanded={p.artifacts.open}
+          title="Artifacts: files, pages, images and links this session produced"
+          data-testid="agent-chat-artifacts-button"
+        >
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden>
+            <path d="M2.5 4.5 8 2l5.5 2.5v7L8 14l-5.5-2.5zM2.5 4.5 8 7l5.5-2.5M8 7v7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          </svg>
+          {p.artifacts.count}
+        </button>
       )}
       {live && <HeaderMenu {...p} onRenameStart={p.onRename ? () => setEditing(true) : null} say={say} />}
     </div>

@@ -178,16 +178,23 @@ function VirtualList(p: {
       stick.current = on
       onStickChange.current?.(on)
     }
-    // Any move up by the user lets go of the bottom at once — also a small one inside
-    // BOTTOM_SLACK, which the next render would otherwise snap back. (The content getting
-    // shorter also lowers scrollTop; that is not the user.) Back at the bottom: stick again.
+    // Let go of the bottom on the user's own moves up — also a small one inside BOTTOM_SLACK,
+    // which the next render would otherwise snap back — judged from input, not from scrollTop
+    // (the browser's scroll anchoring and our own corrections move scrollTop too). At the
+    // bottom again: stick again, unless the user's last move was up.
+    let lastUp = false
+    let dragging = false
     prev.current = { top: el.scrollTop, height: el.scrollHeight }
     const onScroll = () => {
       const p0 = prev.current
-      const movedUp = el.scrollTop < p0.top - 0.5 && el.scrollHeight >= p0.height - 0.5
+      // Dragging the scrollbar / touch: a move up while the pointer is down is the user's.
+      const dragUp = dragging && el.scrollTop < p0.top - 0.5
+      if (dragging && Math.abs(el.scrollTop - p0.top) > 0.5) lastUp = dragUp
       prev.current = { top: el.scrollTop, height: el.scrollHeight }
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK
-      setStick(!movedUp && atBottom)
+      // Already following (e.g. Jump to latest) and at the bottom: keep following.
+      if (atBottom && stick.current && !dragUp) lastUp = false
+      setStick(atBottom && !lastUp)
       viewH.current = el.clientHeight
       const top = el.getBoundingClientRect().top
       anchor.current = null
@@ -213,10 +220,30 @@ function VirtualList(p: {
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     // A wheel turn up lets go before the (smooth) scroll starts, so no render pulls it back.
+    const up = () => {
+      lastUp = true
+      setStick(false)
+    }
     const onWheel = (e: WheelEvent) => {
-      if (e.deltaY < 0) setStick(false)
+      if (e.deltaY < 0) up()
+      else if (e.deltaY > 0) lastUp = false
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home' || (e.key === ' ' && e.shiftKey)) up()
+      else if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'End' || e.key === ' ') lastUp = false
+    }
+    const onDown = () => {
+      dragging = true
+    }
+    const onUp = () => {
+      dragging = false
     }
     el.addEventListener('wheel', onWheel, { passive: true })
+    el.addEventListener('keydown', onKey)
+    el.addEventListener('pointerdown', onDown)
+    el.addEventListener('touchstart', onDown, { passive: true })
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('touchend', onUp)
     const size = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
       viewH.current = el.clientHeight
       settle()
@@ -227,6 +254,11 @@ function VirtualList(p: {
     return () => {
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('keydown', onKey)
+      el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('touchstart', onDown)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('touchend', onUp)
       size?.disconnect()
       if (frame.current) cancelAnimationFrame(frame.current)
       frame.current = 0
