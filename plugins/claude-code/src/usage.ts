@@ -3,9 +3,16 @@
  * plugin terminal, open `/usage`, replay the terminal output onto a virtual
  * screen (./screen.ts), read every rate-limit window off it (./usageParse.ts),
  * `/exit`. No prompt is sent.
+ *
+ * Every run leaves a small session file (`/usage`, `/exit`) in Claude Code's
+ * folder for the directory it ran in. It runs in the home folder, so those
+ * files collect in one place instead of in the user's project histories
+ * (thousands a month with a 5-minute background refresh). If Claude Code asks
+ * to trust the home folder, the check falls back to the active project's
+ * folder, as before, for the rest of the app session.
  */
 import type { AgentUsageSnapshot, PluginContext } from '@quadflow/plugin-api'
-import { PROVIDER_ID, isWindows } from './paths'
+import { PROVIDER_ID, homeFromSessionRoot, isWindows } from './paths'
 import { renderScreen } from './screen'
 import { USAGE_LOADING, parseUsageScreen } from './usageParse'
 
@@ -17,6 +24,15 @@ const TRUST_PROMPT = /trust this folder/i
 const PCT = /\d+(?:\.\d+)?\s*%\s*used\b/i
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Set once Claude Code asked to trust the home folder: use the project folder until restart. */
+let homeNeedsTrust = false
+
+async function homeDir(ctx: PluginContext): Promise<string | null> {
+  const roots = await ctx.agents.sessionRoots().catch(() => [])
+  const r = roots.find((x) => x.providerId === PROVIDER_ID)
+  return r ? homeFromSessionRoot(r.root) : null
+}
 
 /** Resolves once no output arrived for `idleMs` (or after `maxMs`), or `until()` holds. */
 async function waitIdle(lastData: () => number, idleMs: number, maxMs: number, until?: () => boolean) {
@@ -31,6 +47,19 @@ async function waitIdle(lastData: () => number, idleMs: number, maxMs: number, u
 export async function fetchUsage(ctx: PluginContext): Promise<AgentUsageSnapshot | null> {
   const det = await ctx.agents.detect(PROVIDER_ID)
   if (!det.installed || !det.path) return null
+  const home = homeNeedsTrust ? null : await homeDir(ctx)
+  if (home) {
+    const r = await runUsage(ctx, det.path, home)
+    if (r !== 'trust') return r
+    homeNeedsTrust = true
+    ctx.log.info('usage: Claude Code asks whether to trust the home folder; checking usage from the project folder instead')
+  }
+  const r = await runUsage(ctx, det.path, undefined)
+  return r === 'trust' ? null : r
+}
+
+/** One `/usage` read with `claude` started in `cwd` (default: the active project). `'trust'`: the trust dialog came up (and was cancelled). */
+async function runUsage(ctx: PluginContext, claudePath: string, cwd: string | undefined): Promise<AgentUsageSnapshot | null | 'trust'> {
   const win = isWindows()
   // cmd runs npm `.cmd` shims and native exes alike; the path comes from the
   // core's detection, which rejects quotes and shell metacharacters.
@@ -41,6 +70,7 @@ export async function fetchUsage(ctx: PluginContext): Promise<AgentUsageSnapshot
     rows: ROWS,
     env: { TERM: 'dumb', NO_COLOR: '1' },
     title: 'Claude usage',
+    ...(cwd ? { cwd } : {}),
   })
   let out = ''
   let last = Date.now()
@@ -51,7 +81,7 @@ export async function fetchUsage(ctx: PluginContext): Promise<AgentUsageSnapshot
   const screenText = () => renderScreen(out, COLS, ROWS)
   try {
     await waitIdle(() => last, 600, 3000)
-    const cmd = win ? `"${det.path}"` : `'${det.path}'`
+    const cmd = win ? `"${claudePath}"` : `'${claudePath}'`
     await ctx.terminals.write(term.id, `${cmd}\r`)
     // Startup: wait for the TUI to settle.
     await sleep(2500)
@@ -59,10 +89,10 @@ export async function fetchUsage(ctx: PluginContext): Promise<AgentUsageSnapshot
     // Never answer Claude Code's folder-trust dialog on the user's behalf:
     // cancel it (= exit) and report "no data".
     if (TRUST_PROMPT.test(screenText().join('\n'))) {
-      ctx.log.warn('usage: Claude Code asks whether to trust this folder; open a Claude session here once to enable usage')
+      if (!cwd) ctx.log.warn('usage: Claude Code asks whether to trust this folder; open a Claude session here once to enable usage')
       await ctx.terminals.write(term.id, '\x1b')
       await sleep(500)
-      return null
+      return 'trust'
     }
     await ctx.terminals.write(term.id, '/usage\r')
     await sleep(1500)
