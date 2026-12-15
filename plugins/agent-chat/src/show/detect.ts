@@ -132,8 +132,24 @@ export function fileStem(path: string): string {
  * `cd … &&` / `;`.
  */
 export function isShowCommand(command: string): boolean {
-  return /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)/i.test(command)
+  return SHOW_RE.test(codeOnly(command))
 }
+
+/**
+ * The command without what is only data to it: heredoc bodies (`<<EOF … EOF`) and quoted
+ * strings — except a quoted program path (`"C:\…\quadflow.exe"`). A command that writes a file
+ * mentioning `quadflow show` must not count as showing a page.
+ */
+function codeOnly(command: string): string {
+  // Heredoc bodies: from the line after `<<[-]['"]?WORD['"]?` to the line that is just WORD.
+  let c = command.replace(/<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1([^\n]*)\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, ' $3')
+  // A quoted argument stays one word (`--project "C:\p" show` still parses), its text is gone.
+  c = c.replace(/'[^']*'|"[^"]*"/g, (q) => (/quadflow(?:-cli|-tauri)?(?:\.exe)?["']$/i.test(q) ? q : 'Q'))
+  return c
+}
+
+const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)/i
+
 
 interface ToolLike {
   kind: string

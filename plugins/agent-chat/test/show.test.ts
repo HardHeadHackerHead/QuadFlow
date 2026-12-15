@@ -33,6 +33,8 @@ test('isShowCommand: the forms agents run', () => {
     'quadflow-cli show x.html',
     '"$LOCALAPPDATA/QuadFlow/quadflow-tauri.exe" show x.html --json',
     'quadflow show --help',
+    'quadflow --project "C:\\My Project" show x.html',
+    "cat > x.html <<'EOF'\n<p>quadflow show inside</p>\nEOF\nquadflow show x.html",
   ]) assert.equal(isShowCommand(c), true, c)
   for (const c of [
     'quadflow issues list',
@@ -41,6 +43,10 @@ test('isShowCommand: the forms agents run', () => {
     'git show HEAD',
     'myquadflow show x.html',
     'grep "quadflow" show.txt',
+    // Only mentioned: in a heredoc body (a file being written) or a quoted string.
+    "cat > t.test.ts <<'EOF'\nconst c = 'quadflow show chart.html'\nEOF\nnpm test",
+    'git commit -m "docs: explain quadflow show"',
+    "grep -n 'quadflow show' docs/show.md",
   ]) assert.equal(isShowCommand(c), false, c)
 })
 
