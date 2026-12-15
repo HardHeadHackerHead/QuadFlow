@@ -1,0 +1,201 @@
+/* Scrolling (virtualized list, jump to latest), file paths, optimistic images, session browser. */
+
+/* The list keeps its own scroll anchor (rows/ChatList.tsx); the browser's would fight it. */
+.qf-ac__scrollwrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.qf-ac__scrollwrap > .qf-ac__scroll {
+  overflow-anchor: none;
+}
+.qf-ac__vlist {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.qf-ac__vrow {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+.qf-ac__vrow:last-child {
+  padding-bottom: 0;
+}
+.qf-ac__vpad {
+  flex-shrink: 0;
+}
+
+.qf-ac__jump {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--qf-border));
+  background: rgb(var(--qf-surface));
+  color: rgb(var(--qf-text));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+  z-index: 5;
+}
+.qf-ac__jump:hover {
+  border-color: rgb(var(--qf-primary));
+}
+.qf-ac__jumpcount {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgb(var(--qf-primary));
+  color: rgb(var(--qf-bg));
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* File paths in messages. */
+.qf-ac__pathlink {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.qf-ac__pathlink > code,
+.qf-ac__pathlink {
+  text-decoration: underline dotted rgb(var(--qf-text-muted));
+  text-underline-offset: 2px;
+}
+.qf-ac__pathlink:hover > code,
+.qf-ac__pathlink:hover {
+  text-decoration-color: rgb(var(--qf-primary));
+  color: rgb(var(--qf-primary));
+}
+.qf-ac__pathimg {
+  display: inline-block;
+  vertical-align: top;
+  max-width: 100%;
+  margin: 2px 0;
+}
+.qf-ac__pathimg--text {
+  display: inline;
+  margin: 0;
+}
+.qf-ac__pathimg-ph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 120px;
+  min-height: 64px;
+  padding: 0 10px;
+  border: 1px dashed rgb(var(--qf-border));
+  border-radius: 4px;
+  color: rgb(var(--qf-text-muted));
+  font-size: 11px;
+}
+
+/* A message sent with images, before the transcript has it. */
+.qf-ac__row--pending {
+  opacity: 0.6;
+}
+.qf-ac__images--pending .qf-ac__thumb {
+  cursor: default;
+}
+
+/* Session browser. */
+.qf-ac__bhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgb(var(--qf-border));
+  min-width: 0;
+}
+.qf-ac__btitle {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.qf-ac__bsub {
+  flex: 1;
+  min-width: 0;
+  color: rgb(var(--qf-text-muted));
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qf-ac__bhead > .qf-ac__btitle:nth-child(2) {
+  flex: 1;
+}
+.qf-ac__bbtn {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 4px;
+  border: 1px solid rgb(var(--qf-border));
+  background: transparent;
+  color: rgb(var(--qf-text));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.qf-ac__bbtn:hover:not(:disabled) {
+  border-color: rgb(var(--qf-primary));
+}
+.qf-ac__bbtn--primary {
+  background: rgb(var(--qf-primary));
+  border-color: rgb(var(--qf-primary));
+  color: rgb(var(--qf-bg));
+}
+.qf-ac__bbtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.qf-ac__slist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.qf-ac__sitem {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--qf-text));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qf-ac__sitem:hover {
+  background: rgb(var(--qf-surface));
+  border-color: rgb(var(--qf-border));
+}
+.qf-ac__sname {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qf-ac__smeta {
+  display: flex;
+  gap: 10px;
+  color: rgb(var(--qf-text-muted));
+  font-size: 11px;
+}
+.qf-ac__sprov {
+  color: rgb(var(--qf-primary));
+}

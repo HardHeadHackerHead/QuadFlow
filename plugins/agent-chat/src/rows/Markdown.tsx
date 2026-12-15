@@ -7,15 +7,16 @@ import { memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Code } from './Code'
+import { PathImage } from '../paths/PathImage'
+import { PathLink } from '../paths/PathLink'
+import { remarkPaths } from '../paths/remark'
 
-const remarkPlugins = [remarkGfm]
+const remarkPlugins = [remarkGfm, remarkPaths]
 
 const components: Components = {
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer noopener">
-      {children}
-    </a>
-  ),
+  // File paths (`paths/`): links open in the Editor, images load inline; web links open externally.
+  a: ({ children, href }) => <PathLink href={href}>{children}</PathLink>,
+  img: ({ src, alt }) => <PathImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
   code: ({ className, children }) => {
     const lang = /language-([\w+#.-]+)/.exec(className ?? '')?.[1]
     const text = String(children ?? '')

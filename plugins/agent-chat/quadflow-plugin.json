@@ -3,7 +3,7 @@
   "id": "agent-chat",
   "name": "Agent Chat",
   "version": "0.1.0",
-  "description": "See the agent session running in a terminal as a chat — Markdown, tool calls, diffs and images — instead of or beside the CLI. Follows the session live; you keep talking to the agent in the terminal.",
+  "description": "See the agent session running in a terminal as a chat — Markdown, tool calls, diffs and images — instead of or beside the CLI. Follows the session live; type to the agent from the chat or the terminal, and browse or resume the project's past sessions.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
@@ -17,7 +17,7 @@
       {
         "id": "chat",
         "title": "Agent Chat",
-        "description": "The agent session of a terminal as a chat (opened from the terminal tile's toolbar).",
+        "description": "From a terminal tile's toolbar: its agent session as a chat. From the Tools menu: browse the project's recent Claude Code and Codex sessions, read them and resume them in a terminal.",
         "icon": "assets/icon.svg",
         "category": "ai-agents",
         "modes": ["pane"]
@@ -25,5 +25,5 @@
     ],
     "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"] }]
   },
-  "permissions": ["agents:read", "fs:read:home", "terminal:io"]
+  "permissions": ["agents:read", "agents:launch", "fs:read:home", "fs:read:project", "terminal:io"]
 }

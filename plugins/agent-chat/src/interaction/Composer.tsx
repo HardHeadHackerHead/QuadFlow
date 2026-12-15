@@ -17,6 +17,11 @@ export interface ComposerProps {
   cwd: string
   /** The session transcript: tells whether a sent message actually arrived. */
   transcript?: Transcript
+  /**
+   * After a message went out: its text, the thumbnails (object URLs, now owned by the callee, which
+   * revokes them) and the user-message count before it, for an optimistic bubble.
+   */
+  onSent?: (m: { text: string; images: string[]; base: number }) => void
 }
 
 /** How long to wait for a sent message to show up in the transcript before pressing Enter again. */
@@ -29,7 +34,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 let cleanedUp = false
 
-export function Composer({ ctx, terminalId, transcript }: ComposerProps) {
+export function Composer({ ctx, terminalId, transcript, onSent }: ComposerProps) {
   const transcriptRef = useRef(transcript)
   transcriptRef.current = transcript
   const { watch, state } = useTerminalWatch(ctx, terminalId)
@@ -110,7 +115,8 @@ export function Composer({ ctx, terminalId, transcript }: ComposerProps) {
           if (userCount(transcriptRef.current) <= before) await watch.write(ENTER).catch(() => {})
         })()
       }
-      images.forEach((i) => URL.revokeObjectURL(i.url))
+      if (onSent) onSent({ text, images: images.map((i) => i.url), base: before })
+      else images.forEach((i) => URL.revokeObjectURL(i.url))
       setImages([])
       setText('')
     } catch (e) {
