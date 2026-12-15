@@ -3,6 +3,7 @@
  * commands"). Pure and DOM-free (unit-tested in `test/rendering.test.ts`).
  */
 import type { ChatItem } from '../parse'
+import { isShowTool } from '../show/detect.ts'
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -13,11 +14,11 @@ export type ChatRow =
 
 /**
  * Tools that always get their own row: rich cards and subagents carry content the user wants to
- * see without expanding a group.
+ * see without expanding a group. Shell calls running `quadflow show` (an inline page) too.
  */
 export const STANDALONE_TOOLS = new Set(['TodoWrite', 'ExitPlanMode', 'AskUserQuestion', 'Agent', 'Task'])
 
-const groupable = (it: ChatItem): it is ToolItem => it.kind === 'tool' && !STANDALONE_TOOLS.has(it.name)
+const groupable = (it: ChatItem): it is ToolItem => it.kind === 'tool' && !STANDALONE_TOOLS.has(it.name) && !isShowTool(it)
 
 /**
  * Rows for `items`: two or more groupable tool calls with nothing but thinking between them become

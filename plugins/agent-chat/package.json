@@ -1,11 +1,11 @@
 {
   "name": "@quadflow-plugins/agent-chat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "build": "quadflow-plugin build --no-sidecar",
+    "build": "quadflow-plugin build",
     "dev": "quadflow-plugin dev",
     "test": "node --test --experimental-strip-types --no-warnings test/*.test.ts"
   },
@@ -15,7 +15,8 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@quadflow/plugin-build": "*"
+    "@quadflow/plugin-build": "*",
+    "@quadflow/sidecar-sdk-node": "*"
   },
   "peerDependencies": {
     "@quadflow/plugin-api": "*",

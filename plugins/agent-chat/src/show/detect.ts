@@ -1,0 +1,227 @@
+/**
+ * `quadflow show <file.html>`: the shared rules of the CLI command (sidecar) and of the chat that
+ * renders its result. Pure and DOM-free (unit-tested in `test/show.test.ts`).
+ *
+ * The command copies the page to `<project>/<data dir>/local/plugins/agent-chat/renders/<id>.html`
+ * (the plugin's `projectPluginLocal` fs scope) and prints
+ *
+ *     Shown in Agent Chat: <title> (<id>)
+ *     File: <absolute path of the copy>
+ *
+ * (or `{"ok":true,"data":{"id","title","file",…}}` with `--json`). The chat finds the agent's shell
+ * call that ran it and shows the copy inline instead of the tool row.
+ */
+
+/** Largest page the command accepts. */
+export const MAX_PAGE_BYTES = 2 * 1024 * 1024
+/** Folder of the copies inside the `projectPluginLocal` scope. */
+export const RENDERS_DIR = 'renders'
+/** First line of the command's human output. */
+export const SHOWN_PREFIX = 'Shown in Agent Chat: '
+
+const ID_RE = /^\d{8}-\d{6}-[0-9a-z]{4}(?:-[0-9a-z-]{1,40})?$/
+
+/** Is `id` a render id (`20261215-143012-k3f9-sales-by-region`)? Also guards path building. */
+export const isRenderId = (id: string): boolean => ID_RE.test(id)
+
+/** `Sales by Region (Q4)!` → `sales-by-region-q4` (at most 40 chars, may be empty). */
+export function slugify(s: string): string {
+  return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '')
+}
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+
+/** A new render id: local time, 4 random chars, the title's slug. */
+export function newRenderId(title: string, now: Date = new Date(), rand: () => number = Math.random): string {
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+  let r = ''
+  for (let i = 0; i < 4; i++) r += '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36) % 36]
+  const slug = slugify(title)
+  return slug ? `${stamp}-${r}-${slug}` : `${stamp}-${r}`
+}
+
+/** Path of a render inside the `projectPluginLocal` scope. */
+export const renderRelPath = (id: string): string => `${RENDERS_DIR}/${id}.html`
+
+/** The project's data folder for a profile (`QUADFLOW_PROFILE=dev` → `.quadflow-dev`). */
+export const projectDataDirName = (profile: string | undefined): string => (profile === 'dev' ? '.quadflow-dev' : '.quadflow')
+
+// ---- the command's arguments ------------------------------------------------------------------
+
+export interface ShowArgs {
+  file: string
+  title: string | null
+}
+export type ShowArgsResult = { ok: true; args: ShowArgs } | { ok: false; help: true } | { ok: false; help: false; error: string }
+
+export const SHOW_USAGE = `Usage: quadflow show <file.html> [--title <title>] [--json]
+
+Show a self-contained HTML page (a chart, a diagram, a table, a mockup) inline in Agent Chat,
+above the agent's reply. The page is copied, so later changes to <file> do not change the chat.
+`
+
+/** Parse `show`'s argv (the global `--json` / `--project` are consumed by the CLI). */
+export function parseShowArgs(argv: string[]): ShowArgsResult {
+  let file: string | null = null
+  let title: string | null = null
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '-h' || a === '--help') return { ok: false, help: true }
+    if (a === '--title' || a === '-t') {
+      const v = argv[++i]
+      if (v === undefined) return { ok: false, help: false, error: `${a} needs a value` }
+      title = v
+    } else if (a.startsWith('--title=')) title = a.slice('--title='.length)
+    else if (a === '--') {
+      for (const r of argv.slice(i + 1)) {
+        if (file !== null) return { ok: false, help: false, error: 'only one file can be shown at a time' }
+        file = r
+      }
+      break
+    } else if (a.startsWith('-') && a.length > 1) return { ok: false, help: false, error: `unknown option ${a}` }
+    else if (file === null) file = a
+    else return { ok: false, help: false, error: 'only one file can be shown at a time' }
+  }
+  if (file === null) return { ok: false, help: false, error: 'missing <file.html>' }
+  const t = title?.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null
+  return { ok: true, args: { file, title: t || null } }
+}
+
+/** Why `name` / `bytes` cannot be shown, or null. */
+export function validatePage(name: string, bytes: Uint8Array): string | null {
+  if (!/\.html?$/i.test(name)) return `${name}: not an .html / .htm file`
+  if (bytes.length === 0) return `${name}: the file is empty`
+  if (bytes.length > MAX_PAGE_BYTES) return `${name}: larger than ${MAX_PAGE_BYTES / 1024 / 1024} MB (${bytes.length} bytes); inline less data`
+  if (bytes.includes(0)) return `${name}: not a text file`
+  return null
+}
+
+/** The page's own `<title>`, if any. */
+export function htmlTitle(html: string): string | null {
+  const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)
+  const t = m?.[1]
+    .replace(/<[^>]*>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+  return t ? t.slice(0, 200) : null
+}
+
+/** File name without folder and extension: the title of last resort. */
+export function fileStem(path: string): string {
+  const base = path.split(/[\\/]/).pop() ?? path
+  return base.replace(/\.html?$/i, '') || base
+}
+
+// ---- the chat side ----------------------------------------------------------------------------
+
+/**
+ * Does this shell command run `quadflow show`? Matches `quadflow show x.html`,
+ * `quadflow --json show …`, `quadflow-cli show`, `& "C:\…\quadflow.exe" show`, and the call after
+ * `cd … &&` / `;`.
+ */
+export function isShowCommand(command: string): boolean {
+  return /(?:^|[\s;&|("'`/\\])quadflow(?:-cli)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)/i.test(command)
+}
+
+interface ToolLike {
+  kind: string
+  name?: string
+  input?: Record<string, unknown>
+}
+
+/** A Bash / PowerShell tool call (Claude Code, Codex) that runs `quadflow show`. */
+export function isShowTool(it: ToolLike): boolean {
+  if (it.kind !== 'tool' || (it.name !== 'Bash' && it.name !== 'PowerShell')) return false
+  const c = it.input?.command
+  return typeof c === 'string' && isShowCommand(c)
+}
+
+export interface ShownPage {
+  id: string
+  title: string
+  /** Absolute path of the copy, as the command printed it (may be missing). */
+  file: string | null
+}
+
+/** The render the command's output names (human or `--json` output), or null. */
+export function parseShowOutput(text: string): ShownPage | null {
+  // --json: one object somewhere in the output (agents may pipe or prefix it).
+  const brace = text.indexOf('{"ok"')
+  if (brace >= 0) {
+    const end = text.lastIndexOf('}')
+    try {
+      const doc = JSON.parse(text.slice(brace, end + 1)) as { ok?: boolean; data?: Record<string, unknown> }
+      const d = doc.data
+      if (doc.ok && d && typeof d.id === 'string' && isRenderId(d.id)) {
+        return { id: d.id, title: typeof d.title === 'string' ? d.title : d.id, file: typeof d.file === 'string' ? d.file : null }
+      }
+    } catch {
+      // Mangled on the way (a shell or tool that unescaped backslashes): pick the fields out.
+      const id = /"id"\s*:\s*"([^"\\]+)"/.exec(text)?.[1]
+      if (id && isRenderId(id) && /"ok"\s*:\s*true/.test(text)) {
+        const title = /"title"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1]
+        const file = /"file"\s*:\s*"((?:[^"\\]|\\.)*?)"\s*[,}]/.exec(text)?.[1]
+        return { id, title: title ?? id, file: file ?? null }
+      }
+    }
+  }
+  const lines = text.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim()
+    if (!l.startsWith(SHOWN_PREFIX)) continue
+    const m = /^(.*)\s\(([^()\s]+)\)$/.exec(l.slice(SHOWN_PREFIX.length))
+    if (!m || !isRenderId(m[2])) continue
+    const fileLine = lines.slice(i + 1, i + 3).find((x) => x.trim().startsWith('File: '))
+    return { id: m[2], title: m[1].trim() || m[2], file: fileLine ? fileLine.trim().slice('File: '.length).trim() : null }
+  }
+  return null
+}
+
+/** Forward slashes, no trailing slash, for prefix comparisons. */
+const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+
+function relUnder(abs: string, root: string): string | null {
+  const a = norm(abs)
+  const r = norm(root)
+  const ci = /^[a-zA-Z]:\//.test(a) || /^[a-zA-Z]:\//.test(r)
+  const [A, R] = ci ? [a.toLowerCase(), r.toLowerCase()] : [a, r]
+  if (!A.startsWith(R + '/')) return null
+  const rel = a.slice(r.length + 1)
+  return rel.split('/').includes('..') ? null : rel
+}
+
+export type RenderScope = 'projectPluginLocal' | 'home'
+
+/**
+ * Where the chat can read a render, best first: the plugin's `projectPluginLocal` scope when the
+ * copy lies in this project (or its path is unknown), else the home scope (an agent running in a
+ * worktree with its own `.quadflow/`), else the id in this project as a last try.
+ */
+export function renderCandidates(page: ShownPage, env: { projectRoot: string | null; home: string | null }, pluginId = 'agent-chat'): { scope: RenderScope; rel: string }[] {
+  const own = { scope: 'projectPluginLocal' as const, rel: renderRelPath(page.id) }
+  if (!page.file) return [own]
+  const out: { scope: RenderScope; rel: string }[] = []
+  if (env.projectRoot) {
+    const rel = relUnder(page.file, env.projectRoot)
+    const m = rel ? new RegExp(`^\\.quadflow(?:-dev)?/local/plugins/${pluginId.replace(/[.]/g, '\\.')}/(.+)$`, 'i').exec(rel) : null
+    if (m) out.push({ scope: 'projectPluginLocal', rel: m[1] })
+  }
+  if (env.home) {
+    const rel = relUnder(page.file, env.home)
+    if (rel) out.push({ scope: 'home', rel })
+  }
+  if (!out.some((c) => c.scope === own.scope && c.rel === own.rel)) out.push(own)
+  return out
+}

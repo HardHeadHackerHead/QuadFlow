@@ -7,9 +7,13 @@ import { diffStats, inputHunks, relPath } from './diffLines'
 import type { ToolItem } from './group'
 import { Images } from './Images'
 import { stripLineNumbers } from './toolData'
+import { HtmlCard } from '../show/HtmlCard'
+import { isShowTool } from '../show/detect.ts'
 
-/** A tool call: its card when one is registered, else the generic collapsible row. */
+/** A tool call: a shown page, its card when one is registered, else the generic collapsible row. */
 export const Tool = memo(function Tool({ item, cwd }: { item: ToolItem; cwd: string }) {
+  // `quadflow show <page.html>`: the page inline instead of the shell call.
+  if (isShowTool(item)) return <HtmlCard item={item} cwd={cwd} />
   const Card = toolCards[item.name]
   if (Card) return <Card item={item} cwd={cwd} />
   return <ToolRow item={item} cwd={cwd} />
