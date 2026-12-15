@@ -99,6 +99,9 @@ windows = { version = "0.58", features = [
     # Job Objects: terminal kill tears down the whole PTY process tree.
     "Win32_System_JobObjects",
     "Win32_Security",
+    # `quadflow screenshot`: PrintWindow of QuadFlow's own window (devtools.rs).
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
 ] }
 # Registry editor for the "Install CLI to PATH" feature in Settings.
 # Writes a single entry to HKCU\Environment\Path so `quadflow` is callable

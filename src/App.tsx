@@ -34,6 +34,7 @@ import { isToolLeaf } from './lib/layoutIds'
 import { installToolConfigSync } from './plugins/tools'
 import { installDevReload } from './plugins/devReload'
 import { installLiveReload } from './plugins/liveReload'
+import { installCliScreenshots } from './lib/devtoolsScreenshot'
 import { deactivateAllPlugins } from './plugins/loader'
 import OnboardingWizard from './onboarding/OnboardingWizard'
 import { maybeShowOnboarding } from './onboarding/onboardingStore'
@@ -130,6 +131,7 @@ export default function App() {
     installToolConfigSync()
     installDevReload()
     installLiveReload()
+    installCliScreenshots()
     initializeWorkspaces({
       loadToolConfigs: () => toolStore.loadToolConfigs(),
       loadGlobalWorkspace: () => useGlobalWorkspaceStore.getState().loadFromDb(),

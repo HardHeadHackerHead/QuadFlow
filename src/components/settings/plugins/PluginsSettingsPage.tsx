@@ -105,6 +105,7 @@ export default function PluginsSettingsPage() {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [devTrusted, setDevTrusted] = useState(false)
+  const [cliShots, setCliShots] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -117,6 +118,7 @@ export default function PluginsSettingsPage() {
       ])
       setPlugins(p)
       setDevTrusted(t)
+      setCliShots(await pluginsApi.cliScreenshotAllowed())
       setUpdates(u)
       setSources(s)
       setAvailable(a)
@@ -314,6 +316,21 @@ export default function PluginsSettingsPage() {
                 }
                 label="Trust first-party dev plugins"
                 description="Unpacked plugins loaded from plugins/<id> inside a QuadFlow checkout run trusted: in the app itself, with full host access (terminals, native windows, files). Only turn this on to develop QuadFlow's own plugins from a checkout you trust; every other unpacked plugin stays sandboxed. Also: quadflow plugins dev trust on|off."
+              />
+            </div>
+            <div className="mt-2" data-testid="plugins-cli-screenshot">
+              <Switch
+                id="plugins-cli-screenshot-switch"
+                checked={cliShots}
+                disabled={busy === 'cli-screenshot'}
+                onChange={(on) =>
+                  run('cli-screenshot', async () => {
+                    await pluginsApi.setCliScreenshotAllowed(on)
+                    setCliShots(on)
+                  })
+                }
+                label="Allow command-line screenshots"
+                description="Lets command-line tools (quadflow screenshot, e.g. an AI agent developing a plugin) capture the QuadFlow window or one of its tiles to a PNG. Only QuadFlow's own window is captured, never the rest of your screen. Off by default."
               />
             </div>
           </Card>

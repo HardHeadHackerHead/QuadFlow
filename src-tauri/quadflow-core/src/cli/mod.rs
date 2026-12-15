@@ -19,6 +19,7 @@ pub mod output;
 pub mod plans;
 pub mod plugins;
 pub mod project;
+pub mod screenshot;
 pub mod scripts;
 pub mod ship;
 
@@ -168,6 +169,10 @@ enum Commands {
         #[command(subcommand)]
         action: plugins::PluginsAction,
     },
+
+    /// Capture the running QuadFlow window (or one tile) to a PNG, for plugin development.
+    /// Off unless Settings → Plugins → "Allow command-line screenshots" is on.
+    Screenshot(screenshot::ScreenshotArgs),
 
     /// Ideas: capture, tag, merge, suggest, archive.
     Ideas {
@@ -365,6 +370,7 @@ pub fn run(args: Vec<OsString>, io: &mut Io, env: &CliEnv) -> i32 {
         Commands::Doctor { fix } => project::doctor(&ctx, &mut out, fix),
         Commands::Docs { module, list } => context::docs(&ctx, &mut out, module, list),
         Commands::Plugins { action } => plugins::handle(&ctx, &mut out, action),
+        Commands::Screenshot(args) => screenshot::handle(&ctx, &mut out, args),
         Commands::Context { action } => context::handle(&ctx, &mut out, action),
         Commands::Ideas { action } => ideas::handle(&ctx, &mut out, action),
         Commands::Issues { action } => issues::handle_issues(&ctx, &mut out, action),

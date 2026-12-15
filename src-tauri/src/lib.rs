@@ -6,6 +6,7 @@ pub mod agents;
 pub mod bindings;
 pub mod commands;
 pub mod core_state;
+pub mod devtools;
 pub mod plugin_host;
 pub mod plugin_protocol;
 mod git_worktree;

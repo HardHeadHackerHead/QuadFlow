@@ -816,6 +816,14 @@ export type DefaultToolConfig_Serialize = {
 	settings?: JsonValue | null,
 };
 
+/**  A rect in CSS pixels relative to the main window's client area (`getBoundingClientRect`). */
+export type DevtoolsRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
 export type DiscoveryItem = DiscoveryItem_Serialize | DiscoveryItem_Deserialize;
 
 export type DiscoveryItemKind = "research" | "requirement" | "question" | "reference" | "decision" | "note";
@@ -3237,6 +3245,18 @@ export type Risk = "low" | "medium" | "high" | "critical";
 export type SaveResult = {
 	/**  Tiles not saved because their tool config no longer exists. */
 	skippedTiles: string[],
+};
+
+/**  One capture request, as the CLI wrote it. */
+export type ScreenshotRequest = {
+	id: string,
+	/**
+	 *  A terminal id or tool instance id (`data-terminal-id` / `data-tool-id`); `None` = the
+	 *  whole window.
+	 */
+	tile: string | null,
+	/**  When it was asked (ms since the epoch). */
+	at: number | null,
 };
 
 export type Script = Script_Serialize | Script_Deserialize;

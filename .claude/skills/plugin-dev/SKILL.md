@@ -57,8 +57,17 @@ npm run dev                               # in the plugin dir; run in the backgr
   QuadFlow reloads it about a second after each rebuild (tiles remount and get their saved
   `instance.state` back). No app restart.
 - Dev plugins run **sandboxed** like third-party plugins, even when the bundled copy is trusted.
-  `native:*` permissions are refused there; if the plugin needs one, say so instead of working
-  around it.
+  `native:*`, `terminal:io` and `fs:*:any` are refused there. Exception for QuadFlow's own
+  plugins: a dev copy at `plugins/<id>` inside a QuadFlow checkout runs trusted when the user has
+  turned on Settings → Plugins → **Trust first-party dev plugins** (`quadflow plugins dev trust
+  status` shows the setting and, per dev plugin, why it runs trusted or sandboxed). Turning it on
+  gives that code full host access: only with the user's explicit OK (`quadflow plugins dev trust
+  on`); otherwise say what the plugin needs instead of working around it.
+- See what you built: `quadflow screenshot --out shot.png` captures the running QuadFlow window
+  (`--tile <terminal-id|tool-instance-id>` for one tile; ids are the tiles' `data-terminal-id` /
+  `data-tool-id`), then view the PNG. It only works when the user has turned on Settings →
+  Plugins → **Allow command-line screenshots** (off by default; there is no CLI to turn it on —
+  ask the user). It captures only QuadFlow's own window, never the desktop. Windows only so far.
 - Permissions: the user approves them in Settings → Plugins (**Approve**). Only run
   `quadflow plugins grant <id> --yes` if the user explicitly asks you to approve for them.
 - Done: `quadflow plugins dev remove <plugin dir>` (the bundled/installed copy comes back) and stop

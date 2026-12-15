@@ -38,7 +38,7 @@ pub const ENV_RESOURCE_DIR: &str = "QUADFLOW_RESOURCE_DIR";
 /// Top-level CLI names plugins may not take (§3.2).
 pub const RESERVED_CLI_NAMES: &[&str] = &[
     "gui", "init", "doctor", "docs", "context", "plugins", "ideas", "issues", "labels", "epics", "plans",
-    "discovery", "scripts", "ship", "chat", "missions", "import-v1", "help", "version",
+    "discovery", "scripts", "ship", "chat", "missions", "import-v1", "screenshot", "help", "version",
 ];
 
 /// `PLUGIN_API_VERSION` parsed.

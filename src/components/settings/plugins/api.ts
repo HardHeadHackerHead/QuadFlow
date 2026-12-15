@@ -43,6 +43,9 @@ export const pluginsApi = {
   devRemove: (path: string) => call(commands.pluginsDevRemove(path)),
   devTrusted: () => call(commands.pluginsDevTrusted()),
   setDevTrusted: (on: boolean) => call(commands.pluginsDevSetTrusted(on)),
+  // `quadflow screenshot` (devtools.allowCliScreenshot).
+  cliScreenshotAllowed: () => call(commands.devtoolsScreenshotAllowed()),
+  setCliScreenshotAllowed: (on: boolean) => call(commands.devtoolsSetScreenshotAllowed(on)),
 }
 
 declare global {

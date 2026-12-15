@@ -23,7 +23,38 @@ Load the plugin unpacked (Settings → Plugins → **Load unpacked…**, or
 - the browser devtools of the QuadFlow window (sandboxed tiles are separate frames in the frame
   picker); `ctx.log.*` output appears there and in the app log;
 - `ctx.sidecar.logs()` or `<app data>/logs/plugins/<id>.log` for the sidecar's stderr;
-- `quadflow plugins info <id>` for status, granted permissions and manifest problems.
+- `quadflow plugins info <id>` for status, granted permissions, manifest problems and why the
+  plugin runs trusted or sandboxed;
+- `quadflow screenshot` to look at the result without a person in the loop (below).
+
+### Screenshots from the command line
+
+`quadflow screenshot [--out <file.png>] [--tile <id>] [--timeout <s>] [--json]` captures the
+**running** QuadFlow's main window to a PNG and prints its path (default: a file in QuadFlow's
+cache folder, the newest 20 are kept). `--tile` takes a terminal id or tool instance id (the
+`data-terminal-id` / `data-tool-id` attributes of the tile; `term:` / `tool:` layout leaf ids work
+too) and crops to that tile, title bar included. It is meant for agents developing a plugin: make
+a change, wait for the hot reload, take a screenshot, look at it.
+
+- **Off by default.** The user turns it on in Settings → Plugins → *Allow command-line
+  screenshots* (setting `devtools.allowCliScreenshot`); there is deliberately no CLI to turn it
+  on. While it is off the command fails with `permission_denied`.
+- Only QuadFlow's own window is captured (its own pixels, also when other windows cover it),
+  never the desktop. A minimized window cannot be captured.
+- How it works: the CLI writes a request into the app database (`devtools/screenshotRequest:<id>`),
+  which every QuadFlow process of the same user, profile and data dir already shares; the running
+  app picks it up through its change feed, captures, and answers (`devtools/screenshotResult:<id>`).
+  So the CLI must use the same `QUADFLOW_PROFILE` / `QUADFLOW_DATA_DIR` as the app (e.g. the GUI
+  harness's data dir). No answer within `--timeout` (default 15 s) means no matching app is running.
+- Windows only so far; other platforms answer "not supported yet".
+
+### Trusted dev plugins (QuadFlow's own plugins)
+
+Dev plugins run sandboxed. A dev copy at `plugins/<id>` inside a QuadFlow checkout runs trusted
+(needed for `native:*`, `terminal:io`, `fs:*:any`) when Settings → Plugins → *Trust first-party
+dev plugins* is on (`plugins.devTrusted`; CLI `quadflow plugins dev trust on|off|status`). The
+switch takes effect immediately. Trusted code runs inside the app with full host access, so keep
+it off unless you develop QuadFlow's own plugins from a checkout you trust.
 
 Use a development build with its own data so experiments never touch your real projects:
 `QUADFLOW_PROFILE=dev` and `QUADFLOW_DATA_DIR=<temp dir>` (the CLI honours the same variables).
