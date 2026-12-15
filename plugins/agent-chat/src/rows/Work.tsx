@@ -5,6 +5,7 @@ import { Images } from './Images'
 import { Item } from './Item'
 import { useChatSettings } from '../settings/useChatLook'
 import { useRevealed } from './reveal'
+import { ShellTimer } from './Tool'
 
 /** A run of tool calls as one row: summary + status; expands to the individual tool rows. */
 export const Work = memo(
@@ -25,6 +26,7 @@ export const Work = memo(
           <span className="qf-ac__workmeta">
             {current ? `running ${current.name}…` : errors ? `${errors} failed` : `${tools.length} steps`}
           </span>
+          {current && <ShellTimer item={current} />}
           <span className="qf-ac__chev" aria-hidden>
             {open ? '▾' : '▸'}
           </span>

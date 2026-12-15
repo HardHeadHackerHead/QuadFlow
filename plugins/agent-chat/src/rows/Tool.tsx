@@ -10,6 +10,9 @@ import { stripLineNumbers } from './toolData'
 import { HtmlCard } from '../show/HtmlCard'
 import { isShowTool } from '../show/detect.ts'
 import { useRevealed } from './reveal'
+import { DEFAULT_SHELL_TIMEOUT_MS, formatLimit, shellTiming, stillTicking } from './toolTime'
+import { useNow } from '../subagents/context'
+import { formatElapsed } from '../subagents/model'
 
 /** A tool call: a shown page, its card when one is registered, else the generic collapsible row. */
 export const Tool = memo(function Tool({ item, cwd }: { item: ToolItem; cwd: string }) {
@@ -89,11 +92,46 @@ function ToolRow({ item, cwd }: { item: ToolItem; cwd: string }) {
             {stats.added > 0 && <span className="qf-ac__plus">+{stats.added}</span>}
             {stats.removed > 0 && <span className="qf-ac__minus">−{stats.removed}</span>}
           </span>
-        ) : null
+        ) : (
+          <ShellTimer item={item} />
+        )
       }
     >
       <ToolBody item={item} cwd={cwd} />
     </ToolFrame>
+  )
+}
+
+/**
+ * A shell command's clock: while it runs, the time so far and the timeout it set ("1m 05s / 10m",
+ * amber near the limit); once done, the timeout it had set ("⏱ 10m"). Also on a collapsed group's
+ * head while its current step is a command.
+ */
+export function ShellTimer({ item }: { item: ToolItem }) {
+  const t = shellTiming(item)
+  const running = !item.result
+  const ticking = !!t && running && stillTicking(t, Date.now())
+  const now = useNow(ticking)
+  if (!t) return null
+  const limit = t.timeoutMs
+  if (!running || t.startedAt === null || !stillTicking(t, now)) {
+    if (limit === null) return null
+    return (
+      <span className="qf-ac__tooltimer qf-ac__tooltimer--set" title={`Timeout: ${formatLimit(limit)}`}>
+        ⏱ {formatLimit(limit)}
+      </span>
+    )
+  }
+  const elapsed = Math.max(0, now - t.startedAt)
+  const near = limit !== null && elapsed >= limit * 0.8
+  return (
+    <span
+      className={`qf-ac__tooltimer${near ? ' qf-ac__tooltimer--near' : ''}`}
+      title={limit !== null ? `Running for ${formatElapsed(elapsed)} · times out after ${formatLimit(limit)}` : `Running for ${formatElapsed(elapsed)} (default timeout ${formatLimit(DEFAULT_SHELL_TIMEOUT_MS)})`}
+    >
+      ⏱ {formatElapsed(elapsed)}
+      {limit !== null && <span className="qf-ac__tooltimerlimit"> / {formatLimit(limit)}</span>}
+    </span>
   )
 }
 

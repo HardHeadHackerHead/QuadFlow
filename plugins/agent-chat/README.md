@@ -22,7 +22,8 @@ The chat shows:
 - tool calls: consecutive calls collapse into one "work" row ("Read 4 files · Ran 3 commands");
   expand a call for its command, input, output and, for edits, the diff with line numbers. Todo
   lists, plans (ExitPlanMode) and questions (AskUserQuestion) show as cards. Images a tool
-  returned (screenshots) stay visible,
+  returned (screenshots) stay visible. A running shell command shows a clock with the timeout the
+  agent gave it ("⏱ 1m 05s / 10m", amber near the limit); a finished one keeps its timeout ("⏱ 10m"),
 - Claude Code subagents (Agent / Task calls) as compact live rows where they were launched (see
   **Subagents** below),
 - "Conversation compacted", API errors, and a notice when Claude Code continued in another
@@ -157,8 +158,13 @@ would come back in Claude Code if you exited before your next prompt).
 Open **Agent Chat** from the Tools menu: it lists the recent Claude Code and Codex sessions of the
 current project, newest first, with their title (Claude Code's session title, else the first
 prompt), age and size. Pick one to read it as a chat (read-only; it still follows the file if the
-session is running). **Resume in terminal** starts the agent resuming that session in a new
-terminal. The picked session is remembered with the tile.
+session is running). **Resume session**, at the bottom where the composer goes, starts the agent
+resuming that session in a new terminal. The picked session is remembered with the tile. History's
+"read in chat" opens sessions here too.
+
+After QuadFlow restarts, a terminal's chat shows the same card in place of the composer until its
+agent is resumed (in that terminal, with its model, effort and approval mode), so nothing is typed
+into the bare shell meanwhile. Needs QuadFlow with plugin API 1.7.
 
 ### Pages from the agent (`quadflow show`)
 
@@ -253,7 +259,7 @@ view).
 | `fs:read:home` | read transcripts (`~/.claude/…`, `~/.codex/…`) and images / files in the home folder named in messages |
 | `fs:read:project` | show images and open files of the project named in messages |
 | `terminal:io` | type messages, Stop and approval answers into the agent's terminal; read its screen for the working state and prompts |
-| `agents:launch` | **Resume in terminal** in the session browser |
+| `agents:launch` | **Resume session**: in the session browser, and in a terminal's chat after a restart |
 | `sidecar:runtime:node` | run the `quadflow show` command (a Node sidecar, started only by the CLI) |
 
 Attached images and shown pages are written to the plugin's own project folder

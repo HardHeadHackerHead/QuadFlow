@@ -1495,3 +1495,22 @@ summary.qf-ac__evhead:hover {
   font-size: calc(var(--ac-font-size, 13px) * 0.92);
   color: rgb(var(--qf-text));
 }
+
+/* A shell command's clock (Tool.tsx ShellTimer): elapsed / timeout while it runs, the timeout after. */
+.qf-ac__tooltimer {
+  flex-shrink: 0;
+  font-family: var(--qf-font-mono, ui-monospace, monospace);
+  font-size: calc(var(--ac-font-size, 13px) * 0.846);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--qf-text-muted));
+  white-space: nowrap;
+}
+.qf-ac__tooltimerlimit {
+  opacity: 0.75;
+}
+.qf-ac__tooltimer--set {
+  opacity: 0.7;
+}
+.qf-ac__tooltimer--near {
+  color: rgb(var(--qf-warning, 217 119 6));
+}

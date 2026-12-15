@@ -728,3 +728,63 @@
 .qf-ac__cbox--disabled .qf-ac__ringfill {
   stroke: rgb(var(--qf-text-muted) / 0.5);
 }
+
+/* ---- resume (the agent is not running: in place of the composer) ---------------------------- */
+.qf-ac__resume {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  cursor: default;
+}
+.qf-ac__resumetext {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.qf-ac__resumetitle {
+  font-weight: 600;
+}
+.qf-ac__resumedetail {
+  font-size: 0.88em;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ac__resumebtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: rgb(var(--ac-send-bg));
+  color: rgb(var(--ac-send-fg));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
+}
+.qf-ac__resumebtn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.qf-ac__resumebtn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.qf-ac__resumebtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.qf-ac__resumebtn:focus-visible {
+  outline: 2px solid rgb(var(--qf-primary) / 0.5);
+  outline-offset: 2px;
+}
+.qf-ac__resumetag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.2);
+  font-size: 0.8em;
+  font-weight: 600;
+}

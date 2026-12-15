@@ -8,7 +8,7 @@
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "ai-agents",
-  "apiVersion": "^1.5.0",
+  "apiVersion": "^1.7.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCli"],
@@ -38,7 +38,7 @@
       }
     ],
     "agentContextDocs": [{ "id": "show", "title": "Show pages in Agent Chat", "file": "docs/show.md", "default": false }],
-    "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"] }],
+    "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"], "handlesResume": true }],
     "settingsPages": [
       {
         "id": "appearance",

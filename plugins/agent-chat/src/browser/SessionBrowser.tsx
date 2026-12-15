@@ -1,12 +1,13 @@
 /**
  * Agent Chat opened on its own (not as a terminal view): the recent agent sessions of the current
- * project, newest first. Pick one to read it as a chat (read-only, follows it live); "Resume in
- * terminal" launches the agent resuming that session (`agents.launch` with `resumeSessionId`).
+ * project, newest first. Pick one to read it as a chat (read-only, follows it live); "Resume session" at the
+ * bottom launches the agent resuming that session in a new terminal (`agents.launch` with `resumeSessionId`).
  * The picked session is saved in the tile's state.
  */
 import { useCallback, useEffect, useState } from 'react'
 import type { JsonValue, PluginContext, TileProps } from '@quadflow/plugin-api'
 import { SessionTranscript } from '../ChatScroll'
+import { ResumeDock } from '../composer/ResumeDock'
 import { rememberHome } from '../paths/context'
 import { formatSize } from './parse'
 import { listSessions, readTitle, type BrowserSession } from './sessions'
@@ -139,15 +140,13 @@ function SessionList(p: { ctx: PluginContext; projectRoot: string; onPick: (s: P
 
 function Reader(p: { ctx: PluginContext; session: Picked; home: string | null; onBack: () => void }) {
   const { ctx, session, home, onBack } = p
-  const [resuming, setResuming] = useState(false)
+  const name = PROVIDER_LABEL[session.providerId] ?? session.providerId
   const resume = async () => {
-    setResuming(true)
     try {
       await ctx.agents.launch({ providerId: session.providerId, resumeSessionId: session.sessionId, cwd: session.cwd })
     } catch (e) {
       ctx.notifications.toast({ kind: 'error', title: 'Could not resume the session', body: e instanceof Error ? e.message : String(e) })
-    } finally {
-      setResuming(false)
+      throw e
     }
   }
   return (
@@ -157,13 +156,11 @@ function Reader(p: { ctx: PluginContext; session: Picked; home: string | null; o
           ← Sessions
         </button>
         <span className="qf-ac__btitle" title={session.sessionId}>
-          {session.title || `${PROVIDER_LABEL[session.providerId] ?? session.providerId} session`}
+          {session.title || `${name} session`}
         </span>
-        <button className="qf-ac__bbtn qf-ac__bbtn--primary" onClick={() => void resume()} disabled={resuming} data-testid="agent-chat-resume">
-          {resuming ? 'Starting…' : 'Resume in terminal'}
-        </button>
       </div>
       <SessionTranscript key={`${session.providerId}:${session.sessionId}`} ctx={ctx} providerId={session.providerId} sessionId={session.sessionId} cwd={session.cwd} home={home} />
+      <ResumeDock title="Reading this session" detail={`Resume to keep talking to ${name}: it continues this session in a new terminal.`} onResume={resume} />
     </div>
   )
 }

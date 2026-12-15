@@ -4,7 +4,7 @@
  * browser — recent sessions of the project, read-only, resumable in a terminal.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { terminalViewContext, type PluginContext, type TileProps } from '@quadflow/plugin-api'
+import { terminalViewContext, type AgentBinding, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { ChatScroll, userCount, type PendingMessage } from './ChatScroll'
 import { SessionBrowser } from './browser/SessionBrowser'
 import { ComposerArea } from './composer/ComposerArea'
@@ -25,6 +25,7 @@ import { useRewind } from './nav/RewindDialog'
 import { ChatActionsContext } from './nav/actions'
 import { encodeMessage } from './interaction/input'
 import { collectArtifacts } from './artifacts/model'
+import { ResumeDock } from './composer/ResumeDock'
 
 /** The longest a Run command is shown as running without its output arriving. */
 const RUNNING_SHELL_MS = 30 * 60 * 1000
@@ -42,7 +43,7 @@ export default function ChatView(props: TileProps) {
   if (!agent) return <Empty>This terminal is not running an agent.</Empty>
   if (!chatProvider(agent.providerId)) return <Empty>Agent Chat does not read {agent.providerId} sessions yet.</Empty>
   if (!agent.sessionId) return <Empty>Waiting for the agent's session…</Empty>
-  return <Chat key={agent.sessionId} ctx={ctx} terminalId={term.id} providerId={agent.providerId} sessionId={agent.sessionId} cwd={term.cwd} />
+  return <Chat key={agent.sessionId} ctx={ctx} terminalId={term.id} providerId={agent.providerId} sessionId={agent.sessionId} cwd={term.cwd} binding={agent} resumePending={!!term.resumePending} />
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
@@ -53,12 +54,15 @@ export function Empty({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Approval modes worth naming on the Resume button (the session resumes in them). */
+const ELEVATED: Partial<Record<string, string>> = { bypass: 'Bypass', auto: 'Auto' }
+
 /** Drop an optimistic message the transcript never confirmed after this long. */
 const PENDING_MS = 20_000
 /** Drop a "Queuing…" row the transcript never confirmed after this long. */
 const QUEUING_MS = 6_000
 
-function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; sessionId: string; cwd: string }) {
+function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; sessionId: string; cwd: string; binding: AgentBinding; resumePending: boolean }) {
   const { ctx, terminalId, providerId, sessionId, cwd } = p
   const { state, follower } = useFollower(ctx, providerId, sessionId, cwd)
   const look = useChatLook(ctx)
@@ -222,7 +226,32 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         />
         {drilled && <AgentView ctx={ctx} runs={runs} nav={nav} cwd={cwd} providerId={providerId} sessionId={state?.sessionId ?? sessionId} />}
       </div>
-      {drilled ? (
+      {p.resumePending && !drilled ? (
+        // Restored after a restart: the agent is not running in the terminal yet (nothing to type to).
+        <ResumeDock
+          title="This session isn't running"
+          detail="QuadFlow restarted. Resume to pick up where you left off in this terminal."
+          tag={ELEVATED[p.binding.approvalMode ?? 'default'] ?? null}
+          onResume={async () => {
+            const b = p.binding
+            await ctx.agents.launch({
+              providerId: b.providerId,
+              terminalId,
+              placement: 'terminal',
+              cwd,
+              resumeSessionId: sessionId,
+              model: b.model ?? null,
+              effort: b.effort ?? null,
+              approvalMode: b.approvalMode ?? 'default',
+              role: b.role ?? null,
+              roleLabel: b.roleLabel ?? null,
+              missionId: b.missionId ?? null,
+              memberId: b.memberId ?? null,
+              syncEnabled: b.syncEnabled ?? true,
+            })
+          }}
+        />
+      ) : drilled ? (
         <AgentBar ctx={ctx} terminalId={terminalId} providerId={providerId} run={runs.byKey.get(stack[stack.length - 1])} runs={runs} onBack={() => nav.to(stack.length - 1)} />
       ) : (
         <ComposerArea
