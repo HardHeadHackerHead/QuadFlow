@@ -11,7 +11,7 @@ import { fetchUsage } from './usage'
 const CONTEXT_TAIL_BYTES = 256 * 1024
 /** Session files larger than this are not scanned for titles. */
 const TITLE_MAX_BYTES = 8 * 1024 * 1024
-const DEFAULT_CONTEXT_WINDOW = 200_000
+const DEFAULT_CONTEXT_WINDOW = 1_000_000
 
 const contextCache = new Map<string, { size: number; modifiedAt: number; usage: AgentContextUsage | null }>()
 
@@ -20,6 +20,12 @@ async function contextWindowOf(ctx: PluginContext, model: string | null): Promis
   const exact = model ? models.find((m) => m.id === model) : undefined
   const def = models.find((m) => m.isDefault && m.contextWindow) ?? models.find((m) => m.source === 'catalog' && m.contextWindow)
   return exact?.contextWindow ?? (/\[1m\]$/.test(model ?? '') ? 1_000_000 : def?.contextWindow) ?? DEFAULT_CONTEXT_WINDOW
+}
+
+/** A window smaller than what is in use is wrong (stale catalog): assume the next standard size. */
+function windowFor(used: number, window: number): number {
+  if (used <= window) return window
+  return used <= 1_000_000 ? 1_000_000 : used
 }
 
 async function contextUsage(
@@ -32,11 +38,13 @@ async function contextUsage(
   if (!st || st.kind !== 'file') return null
   const cached = contextCache.get(rel)
   if (cached && cached.size === st.size && cached.modifiedAt === st.modifiedAt) return cached.usage
-  // The host has no ranged read: read the file and keep the tail (§9: after
-  // the last compact boundary within the last 256 KiB).
-  const text = tailText(await ctx.fs.readBytes(rel, 'home'), CONTEXT_TAIL_BYTES)
+  // The last 256 KiB (§9: after the last compact boundary in it). API 1.5 hosts read just the
+  // tail; older ones read the whole file.
+  const text = ctx.api.has('fs.tail')
+    ? (await ctx.fs.tail(rel, 'home', { maxBytes: CONTEXT_TAIL_BYTES, lines: true })).text
+    : tailText(await ctx.fs.readBytes(rel, 'home'), CONTEXT_TAIL_BYTES)
   const est = estimateContextTokens(text)
-  const usage = est ? { usedTokens: est.tokens, limitTokens: await contextWindowOf(ctx, s.model), estimated: est.estimated } : null
+  const usage = est ? { usedTokens: est.tokens, limitTokens: windowFor(est.tokens, await contextWindowOf(ctx, est.model ?? s.model)), estimated: est.estimated } : null
   contextCache.set(rel, { size: st.size, modifiedAt: st.modifiedAt, usage })
   return usage
 }

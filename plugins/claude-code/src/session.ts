@@ -68,7 +68,8 @@ function contentChars(content: unknown): number {
  * the last `compact_boundary`; falls back to 4 chars/token minus microcompact
  * savings. `null` when the text holds no messages.
  */
-export function estimateContextTokens(text: string): { tokens: number; estimated: boolean } | null {
+export function estimateContextTokens(text: string): { tokens: number; estimated: boolean; model: string | null } | null {
+  let model: string | null = null
   let chars = 0
   let messages = 0
   let saved = 0
@@ -93,10 +94,13 @@ export function estimateContextTokens(text: string): { tokens: number; estimated
       const total = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
       if (total > 0) api = total
     }
+    // The model that actually answered (a `--model opus` alias resolves to a concrete id here).
+    const m = (e.message as { model?: unknown }).model
+    if (typeof m === 'string' && m.startsWith('claude-')) model = m
   }
-  if (api !== null) return { tokens: api, estimated: false }
+  if (api !== null) return { tokens: api, estimated: false, model }
   if (messages === 0) return null
-  return { tokens: Math.max(0, Math.floor(chars / 4) - saved), estimated: true }
+  return { tokens: Math.max(0, Math.floor(chars / 4) - saved), estimated: true, model }
 }
 
 export interface RewindPoint {
