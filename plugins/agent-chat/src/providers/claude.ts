@@ -175,28 +175,41 @@ function assistantRecord(t: Transcript, o: Json, msg: Json, id: string, at: stri
 }
 
 /**
- * The input queue: what you type while Claude works is `enqueue`d; it leaves the queue when Claude
- * reads it mid-turn (`remove`, reason `absorbed_mid_turn` — it then arrives as a `queued_command`
- * attachment) or when the next turn starts (`dequeue` — it then arrives as an ordinary user record).
+ * The input queue. Claude Code queues what you type while it works — and also background-task
+ * notifications and messages from other sessions — then: `remove` (with the content) when it reads
+ * one mid-turn (it then arrives as a `queued_command` attachment), `dequeue` (no content) when the
+ * next turn takes the head, `popAll` when you press ↑ in the CLI to pull your queued messages back
+ * into the input. The whole queue is mirrored in `state.queue`; only your own messages are shown.
  */
+type QueueEntry = { text: string; at: string | null; mine: boolean }
+
 function queueOperation(t: Transcript, o: Json, at: string | null): boolean {
-  const q = t.queued ?? []
+  const state = (t.state ??= {})
+  const q = ((state.queue as QueueEntry[] | undefined) ?? []).slice()
   const op = str(o.operation)
+  const text = str(o.content)
   if (op === 'enqueue') {
-    const text = str(o.content)
-    // Only what you typed: notifications and messages from other sessions are queued too.
-    if (!text.trim() || classifyUserText(text, 'q', at)) return false
-    t.queued = [...q, { text, at }]
-    return true
-  }
-  if (q.length === 0) return false
-  if (op === 'dequeue') t.queued = q.slice(1)
-  else if (op === 'remove') {
-    const text = str(o.content)
+    if (!text.trim()) return false
+    q.push({ text, at, mine: !classifyUserText(text, 'q', at) })
+  } else if (op === 'dequeue') {
+    if (q.length === 0) return false
+    q.shift()
+  } else if (op === 'remove') {
     const i = q.findIndex((x) => x.text === text)
     if (i < 0) return false
-    t.queued = [...q.slice(0, i), ...q.slice(i + 1)]
+    q.splice(i, 1)
+  } else if (op === 'popAll') {
+    // Back in the CLI's input box: your messages leave the queue (notifications stay).
+    const rest = q.filter((x) => !x.mine)
+    if (rest.length === q.length) return false
+    q.length = 0
+    q.push(...rest)
   } else return false
+  state.queue = q
+  const mine = q.filter((x) => x.mine).map(({ text, at }) => ({ text, at }))
+  const before = t.queued ?? []
+  if (mine.length === before.length && mine.every((m, i) => m.text === before[i].text)) return false
+  t.queued = mine
   return true
 }
 

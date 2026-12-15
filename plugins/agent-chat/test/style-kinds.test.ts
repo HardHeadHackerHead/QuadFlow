@@ -146,8 +146,26 @@ test('messages typed while Claude works: queued, then shown where Claude read th
   const users = t.items.filter((i) => i.kind === 'user')
   assert.equal(users.length, 1)
   assert.ok(users[0].kind === 'user' && users[0].queued && users[0].text === 'also fix the lists')
-  // A plain dequeue (next turn) just leaves the queue.
+  // The notification is read too; then a plain dequeue (next turn) takes the head.
+  applyChunk(t, L({ type: 'queue-operation', operation: 'remove', content: '<task-notification><summary>x</summary></task-notification>', sessionId: 's' }))
   applyChunk(t, L({ type: 'queue-operation', operation: 'enqueue', content: 'next', sessionId: 's' }))
   applyChunk(t, L({ type: 'queue-operation', operation: 'dequeue', sessionId: 's' }))
+  assert.equal(t.queued?.length, 0)
+})
+
+test('queue: ↑ in the CLI (popAll) clears your queued messages; dequeue takes the real head', () => {
+  const t = emptyTranscript()
+  const L = (o: unknown) => JSON.stringify(o)
+  const q = (operation: string, content?: string) => applyChunk(t, L({ type: 'queue-operation', operation, content, sessionId: 's' }))
+  q('enqueue', '<agent-message from="x">hi</agent-message>')
+  q('enqueue', 'mine one')
+  q('enqueue', 'mine two')
+  assert.deepEqual(t.queued?.map((m) => m.text), ['mine one', 'mine two'])
+  q('dequeue') // takes the agent message at the head, not "mine one"
+  assert.deepEqual(t.queued?.map((m) => m.text), ['mine one', 'mine two'])
+  q('popAll', 'mine one\nmine two')
+  assert.equal(t.queued?.length, 0)
+  q('enqueue', 'again')
+  q('remove', 'again')
   assert.equal(t.queued?.length, 0)
 })
