@@ -46,6 +46,10 @@ export interface PermissionPrompt {
   options: PromptOption[]
   /** Identifies this prompt (question + options): changes when a different prompt appears. */
   signature: string
+  /** Short lines below the options (key hints such as "Esc to cancel · Tab to amend"). */
+  hints: string[]
+  /** Index of the option the cursor (❯) is on; 0 when no marker was seen. */
+  selectedIndex: number
 }
 
 /** Box drawing / frame characters around Claude Code's dialogs. */
@@ -71,25 +75,44 @@ export function detectPermissionPrompt(screen: string[]): PermissionPrompt | nul
     if (!QUESTION.test(question)) continue
     const parsed = optionsBelow(lines, q + 1)
     if (!parsed) return null // the newest question is not a live prompt: do not look further up
-    const { options, end } = parsed
+    const { options, end, between } = parsed
     const trailing = lines.slice(end).map(clean).filter((l) => l !== '' && !isRule(l))
     if (trailing.length > MAX_TRAILING) return null
     if (trailing.some((l) => OPTION.test(l) || /\?$/.test(l) || /^>\s?/.test(l) || /for shortcuts/i.test(l))) return null
-    const { title, detail } = header(lines, q)
+    const head = header(lines, q)
+    const title = head.title
+    // Content between question and options (Codex: the command) belongs to the detail.
+    const detail = between.length ? [...head.detail, ...between] : head.detail
+    const sel = options.findIndex((o) => o.selected)
     return {
       title,
       detail,
       question,
       options,
       signature: `${question}\n${options.map((o) => `${o.key}. ${o.label}`).join('\n')}`,
+      hints: trailing,
+      selectedIndex: sel >= 0 ? sel : 0,
     }
   }
   return null
 }
 
-function optionsBelow(lines: string[], from: number): { options: PromptOption[]; end: number } | null {
+/** Lines allowed between the question and the options (Codex puts the command there). */
+const MAX_BETWEEN = 8
+
+function optionsBelow(lines: string[], from: number): { options: PromptOption[]; end: number; between: string[] } | null {
   let i = from
-  while (i < lines.length && clean(lines[i]) === '') i++
+  const between: string[] = []
+  // Skip blank lines and (a few) content lines up to the first option "1.".
+  while (i < lines.length) {
+    const l = clean(lines[i])
+    if (l !== '' && /^(?:[❯›>▶►*]\s*)?1[.)]\s/.test(l)) break
+    if (l !== '') {
+      if (OPTION.test(l) || QUESTION.test(l) || between.length >= MAX_BETWEEN) return null
+      between.push(l)
+    }
+    i++
+  }
   const options: PromptOption[] = []
   let labelCol = 0
   for (; i < lines.length; i++) {
@@ -114,7 +137,7 @@ function optionsBelow(lines: string[], from: number): { options: PromptOption[];
     break
   }
   if (options.length < 2 || !/^yes\b/i.test(options[0].label)) return null
-  return { options, end: i }
+  return { options, end: i, between }
 }
 
 /** The heading and detail lines above the question, up to a rule / box edge or 12 lines. */

@@ -124,7 +124,7 @@ export function ModePill(p: {
     <div className="qf-ac__pillwrap" ref={wrap}>
       <button
         type="button"
-        className={`qf-ac__pill qf-ac__pill--mode qf-ac__pill--${current}${pending ? ' qf-ac__pill--pending' : ''}`}
+        className={`qf-ac__cpill qf-ac__cpill--mode qf-ac__cpill--${current}${pending ? ' qf-ac__cpill--pending' : ''}`}
         disabled={p.disabled || p.blocked || !p.watch || pending !== null}
         onClick={() => {
           setActive(Math.max(0, MODES.findIndex((m) => m.id === current)))
@@ -176,7 +176,7 @@ export function ModelPill(p: {
     <div className="qf-ac__pillwrap" ref={wrap}>
       <button
         type="button"
-        className={`qf-ac__pill${p.pending ? ' qf-ac__pill--pending' : ''}${canSwitch ? '' : ' qf-ac__pill--static'}`}
+        className={`qf-ac__cpill${p.pending ? ' qf-ac__cpill--pending' : ''}${canSwitch ? '' : ' qf-ac__cpill--static'}`}
         disabled={p.disabled || (!canSwitch && !p.current)}
         onClick={() => canSwitch && setOpen((o) => !o)}
         title={canSwitch ? `Model: ${p.current ?? 'unknown'} — switch with /model` : `Model: ${p.current} (change it with /model in the terminal)`}

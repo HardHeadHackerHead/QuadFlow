@@ -1,7 +1,7 @@
 /**
  * The bottom of the chat: the dock fused onto the composer card, centered in the message column.
  *
- *   ┌ dock ─────────────────────────────┐  topRows (agents strip, approval / question — ChatView)
+ *   ┌ dock ─────────────────────────────┐  topRows (agents strip — ChatView), approval / question
  *   │                                   │  queued messages (QueueRows)
  *   │                                   │  status: working · Esc to stop / exited / notices
  *   ├ composer card ────────────────────┤
@@ -14,9 +14,9 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PluginContext } from '@quadflow/plugin-api'
-import type { Transcript } from '../transcript'
+import { emptyTranscript, type Transcript } from '../transcript'
+import { ApprovalDockView, useApprovals } from '../approvals/ApprovalDock'
 import { useTerminalWatch } from '../interaction/terminal'
-import { pendingTurn } from '../interaction/activity'
 import { Composer, type ComposerHandle, type SentMessage } from '../interaction/Composer'
 import { encodeMessage, hasMention } from '../interaction/input'
 import { Dock } from '../dock/Dock'
@@ -37,12 +37,15 @@ export interface ComposerAreaProps {
   providerId: string
   cwd: string
   transcript: Transcript | undefined
-  /** Rows at the top of the dock, owned by others (agents strip, approvals). */
+  /** Rows at the top of the dock, owned by others (the agents strip). The approval / question slot follows them. */
   topRows?: ReactNode
   onSent: (m: SentMessage) => void
   /** A message queued from the composer the transcript does not list yet ("Queuing…"). */
   queuing?: string | null
 }
+
+/** Until the session is read: the approvals hook needs a transcript. */
+const NO_TRANSCRIPT = emptyTranscript()
 
 const displayNames = new Map<string, string>()
 
@@ -73,6 +76,9 @@ export function ComposerArea(p: ComposerAreaProps) {
   const { watch, state } = useTerminalWatch(ctx, terminalId)
   const { activity, now } = useActivity(transcript, watch, state)
   const agent = useAgentName(ctx, providerId)
+  // The approval / question slot (src/approvals/). Its keys (digits, Esc) act only while the
+  // composer is empty, and run before the composer's own Esc (capture phase).
+  const approvals = useApprovals(ctx, terminalId, transcript ?? NO_TRANSCRIPT)
   const composer = useRef<ComposerHandle>(null)
   const [notices, setNotices] = useState<DockNotice[]>([])
   const [stopping, setStopping] = useState(false)
@@ -159,13 +165,14 @@ export function ComposerArea(p: ComposerAreaProps) {
     [p.onSent],
   )
 
-  const approvalOpen = !!state.prompt && !!transcript && pendingTurn(transcript.items).pendingTool
+  const approvalOpen = !!approvals.view
 
   return (
     <div className="qf-ac__bottom" data-testid="agent-chat-bottom">
       <div className="qf-ac__unit">
         <Dock>
           {p.topRows}
+          <ApprovalDockView approvals={approvals} cwd={p.cwd} />
           <QueueRows
             items={queued}
             optimistic={p.queuing}

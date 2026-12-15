@@ -10,7 +10,7 @@
  * the parent transcript changes, and on a timer while a subagent runs.
  */
 import type { PluginContext } from '@quadflow/plugin-api'
-import { applyChunkWith, emptyTranscript, isObj, str, type Transcript } from '../transcript.ts'
+import { applyChunkWith, emptyTranscript, isObj, str, type ChatItem, type Transcript } from '../transcript.ts'
 import { applyClaudeLine } from './claude.ts'
 import type { SubagentSource, SubagentThreadData } from './types'
 
@@ -19,6 +19,13 @@ export interface SubagentMeta {
   description?: string
   toolUseId?: string
   finished?: boolean
+  name?: string
+  spawnDepth?: number
+  parentAgentId?: string
+  /** `requestShape: "background"`. */
+  background?: boolean
+  /** `pickedEffortModel`, else `model`. */
+  model?: string
 }
 
 export function parseSubagentMeta(text: string): SubagentMeta | null {
@@ -34,8 +41,37 @@ export function parseSubagentMeta(text: string): SubagentMeta | null {
   if (str(o.description)) m.description = str(o.description)
   if (str(o.toolUseId)) m.toolUseId = str(o.toolUseId)
   if (typeof o.finished === 'boolean') m.finished = o.finished
+  if (str(o.name)) m.name = str(o.name)
+  if (typeof o.spawnDepth === 'number' && Number.isFinite(o.spawnDepth)) m.spawnDepth = o.spawnDepth
+  if (str(o.parentAgentId)) m.parentAgentId = str(o.parentAgentId)
+  if (o.requestShape === 'background') m.background = true
+  const model = str(o.pickedEffortModel) || str(o.model)
+  if (model) m.model = model
   return m
 }
+
+/** The thread facts of an agent (items aside). */
+function threadOf(id: string, meta: SubagentMeta, items: ChatItem[]): SubagentThreadData {
+  const t: SubagentThreadData = { items, agentType: meta.agentType, running: meta.finished !== true, agentId: id }
+  if (meta.name) t.name = meta.name
+  if (meta.description) t.description = meta.description
+  if (meta.spawnDepth !== undefined) t.spawnDepth = meta.spawnDepth
+  if (meta.parentAgentId) t.parentAgentId = meta.parentAgentId
+  if (meta.background) t.background = true
+  if (meta.model) t.model = meta.model
+  return t
+}
+
+const sameMeta = (a: SubagentMeta, b: SubagentMeta) =>
+  a.finished === b.finished &&
+  a.toolUseId === b.toolUseId &&
+  a.agentType === b.agentType &&
+  a.name === b.name &&
+  a.description === b.description &&
+  a.spawnDepth === b.spawnDepth &&
+  a.parentAgentId === b.parentAgentId &&
+  a.background === b.background &&
+  a.model === b.model
 
 /** `.claude/projects/<dir>/<id>.jsonl` → `.claude/projects/<dir>/<id>/subagents`. */
 export function subagentsDirOf(sessionHomePath: string): string | null {
@@ -56,6 +92,8 @@ interface Agent {
   t: Transcript
   thread: SubagentThreadData
   reading: boolean
+  /** Size of its transcript file at the last read (a finished agent is re-read when it grows: resumed). */
+  size: number
 }
 
 export class ClaudeSubagents implements SubagentSource {
@@ -66,6 +104,7 @@ export class ClaudeSubagents implements SubagentSource {
   private busy = false
   private again = false
   private timer: ReturnType<typeof setTimeout> | null = null
+  private alive = 0
 
   private ctx: PluginContext
   private dir: string
@@ -83,6 +122,11 @@ export class ClaudeSubagents implements SubagentSource {
   stop() {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
+  }
+
+  keepAlive(on: boolean) {
+    this.alive = Math.max(0, this.alive + (on ? 1 : -1))
+    if (on) void this.refresh()
   }
 
   /** Tool call → agent links learned from the parent transcript (results with `agentId`). */
@@ -123,30 +167,34 @@ export class ClaudeSubagents implements SubagentSource {
     if (this.stopped) return
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if ([...this.agents.values()].some((a) => a.thread.running)) this.timer = setTimeout(() => void this.refresh(), this.pollMs)
+    if (this.alive > 0 || [...this.agents.values()].some((a) => a.thread.running)) this.timer = setTimeout(() => void this.refresh(), this.pollMs)
   }
 
   private async pass(): Promise<boolean> {
     const entries = await this.ctx.fs.list(this.dir, 'home').catch(() => [])
     let changed = false
+    const sizes = new Map<string, number>()
+    for (const e of entries) if (e.kind === 'file') sizes.set(e.name, e.size)
     for (const e of entries) {
       if (this.stopped) return false
       const m = e.kind === 'file' ? META.exec(e.name) : null
       if (!m) continue
       const id = m[1]
       let a = this.agents.get(id)
-      if (a && a.meta.finished === true && a.next !== null && !a.thread.running) continue // done: nothing more to read
+      // Done and its file did not grow (a resumed agent appends): nothing more to read.
+      if (a && a.meta.finished === true && a.next !== null && !a.thread.running && (sizes.get(`agent-${id}.jsonl`) ?? a.size) === a.size) continue
       const meta = parseSubagentMeta(await this.ctx.fs.readText(`${this.dir}/${e.name}`, 'home').catch(() => '')) ?? a?.meta ?? {}
       if (!a) {
         const t = emptyTranscript({ sidechain: true })
-        a = { id, meta, path: `${this.dir}/agent-${id}.jsonl`, next: null, t, thread: { items: [], agentType: meta.agentType, running: meta.finished !== true }, reading: false }
+        a = { id, meta, path: `${this.dir}/agent-${id}.jsonl`, next: null, t, thread: threadOf(id, meta, []), reading: false, size: -1 }
         this.agents.set(id, a)
         changed = true
       }
-      const metaChanged = a.meta.finished !== meta.finished || a.meta.toolUseId !== meta.toolUseId || a.meta.agentType !== meta.agentType
+      const metaChanged = !sameMeta(a.meta, meta)
       a.meta = meta
+      a.size = sizes.get(`agent-${id}.jsonl`) ?? a.size
       if ((await this.read(a)) || metaChanged) {
-        a.thread = { items: [...a.t.items], agentType: meta.agentType, running: meta.finished !== true }
+        a.thread = threadOf(id, meta, [...a.t.items])
         changed = true
       }
     }

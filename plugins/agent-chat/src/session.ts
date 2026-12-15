@@ -69,6 +69,7 @@ export class SessionFollower {
   private subs: SubagentSource | null = null
   private threads: ReadonlyMap<string, SubagentThreadData> = new Map()
   private threadsRev = 0
+  private subsAlive = 0
 
   constructor(
     private ctx: PluginContext,
@@ -109,7 +110,17 @@ export class SessionFollower {
       this.emit()
     })
     this.subs = subs
+    for (let i = 0; i < this.subsAlive; i++) subs?.keepAlive?.(true)
     this.syncSubagents()
+  }
+
+  /**
+   * Keep re-reading the subagents while someone watches them closely (an open agent view), even
+   * when none is running: a subagent you talk to resumes. Call with `false` once per `true`.
+   */
+  keepSubagentsAlive(on: boolean) {
+    this.subsAlive = Math.max(0, this.subsAlive + (on ? 1 : -1))
+    this.subs?.keepAlive?.(on)
   }
 
   /** Tell the subagents what the parent transcript learned, and look for new ones. */

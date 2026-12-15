@@ -8,7 +8,14 @@ const L = (o: unknown) => JSON.stringify(o)
 
 test('meta, dir and sidechain parsing; agentId on results', () => {
   assert.equal(subagentsDirOf('.claude/projects/-p/abc.jsonl'), '.claude/projects/-p/abc/subagents')
-  assert.deepEqual(parseSubagentMeta(L({ agentType: 'Explore', description: 'look', toolUseId: 'toolu_1', spawnDepth: 1 })), { agentType: 'Explore', description: 'look', toolUseId: 'toolu_1' })
+  assert.deepEqual(parseSubagentMeta(L({ agentType: 'Explore', description: 'look', toolUseId: 'toolu_1', spawnDepth: 1 })), { agentType: 'Explore', description: 'look', toolUseId: 'toolu_1', spawnDepth: 1 })
+  assert.deepEqual(parseSubagentMeta(L({ name: 'ac-x', parentAgentId: 'p1', spawnDepth: 2, requestShape: 'background', pickedEffortModel: 'claude-opus-5-5', model: 'haiku' })), {
+    name: 'ac-x',
+    parentAgentId: 'p1',
+    spawnDepth: 2,
+    background: true,
+    model: 'claude-opus-5-5',
+  })
   assert.deepEqual(parseSubagentMeta(L({ finished: true })), { finished: true })
   assert.equal(parseSubagentMeta('{'), null)
 
@@ -40,7 +47,7 @@ function fakeCtx(files: Map<string, string>): PluginContext {
   }
   const fs = {
     list: async (dir: string) =>
-      [...files.keys()].filter((k) => k.startsWith(dir + '/') && !k.slice(dir.length + 1).includes('/')).map((k) => ({ name: k.slice(dir.length + 1), kind: 'file', size: 1, modifiedAt: 0 })),
+      [...files.keys()].filter((k) => k.startsWith(dir + '/') && !k.slice(dir.length + 1).includes('/')).map((k) => ({ name: k.slice(dir.length + 1), kind: 'file', size: files.get(k)!.length, modifiedAt: 0 })),
     readText: async (p: string) => {
       const t = files.get(p)
       if (t === undefined) throw new Error('not found')
@@ -78,6 +85,13 @@ test('follows subagent files by the parent tool call, until finished', async () 
   assert.ok(t2 && t2 !== t1, 'a changed thread is a new object')
   assert.equal(t2.items.length, 3)
   assert.equal(t2.running, false)
+
+  // Finished: not re-read while its file does not grow; a resumed agent (you messaged it) appends.
+  await subs.refresh()
+  assert.equal(subs.threads().get('toolu_A'), t2)
+  files.set(`${dir}/agent-a1.jsonl`, files.get(`${dir}/agent-a1.jsonl`)! + rec('three'))
+  await subs.refresh()
+  assert.equal(subs.threads().get('toolu_A')?.items.length, 4, 'a resumed agent is followed again')
 
   // A second agent known only through the parent's tool result.
   files.set(`${dir}/agent-b2.meta.json`, L({ agentType: 'general-purpose' }))

@@ -46,6 +46,7 @@ export const AskCard = memo(function AskCard({ item }: ToolCardProps) {
           )
         })}
         {r?.isError && r.text.trim() && <p className="qf-ac__cardnote">{r.text.trim().split('\n')[0]}</p>}
+        {!r && <p className="qf-ac__cardnote">Answer in the question card above the message box, or in the terminal.</p>}
       </div>
     </div>
   )

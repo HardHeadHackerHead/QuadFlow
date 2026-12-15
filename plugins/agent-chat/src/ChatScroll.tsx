@@ -11,6 +11,7 @@ import { Images } from './rows/Images'
 import { SubagentThreadsContext, type SubagentThreads } from './rows/Thread'
 import { PathContext, usePathEnv } from './paths/context'
 import { useFollower } from './useFollower'
+import { AgentRunsContext, useAgentRuns, useAgentRunsContext } from './subagents/context'
 import type { FollowState, SessionFollower } from './session'
 
 /** A message sent from the composer that the transcript does not show yet. */
@@ -70,6 +71,9 @@ export function ChatScroll(p: ChatScrollProps) {
   const threadMap = state?.threads
   const threadsRev = state?.threadsRev ?? 0
   const threads = useMemo<SubagentThreads>(() => (id) => threadMap?.get(id) ?? null, [threadMap, threadsRev])
+  // The subagent runs: the chat's (terminal view), else this transcript's own (session browser).
+  const outerRuns = useAgentRunsContext()
+  const ownRuns = useAgentRuns(outerRuns ? null : state?.transcript, outerRuns ? null : threadMap, threadsRev)
 
   let newCount = 0
   if (!atBottom) {
@@ -100,7 +104,9 @@ export function ChatScroll(p: ChatScrollProps) {
         {status.kind === 'live' && items.length === 0 && !pending && <p className="qf-ac__status">{p.emptyText}</p>}
         <PathContext.Provider value={paths}>
           <SubagentThreadsContext.Provider value={threads}>
-            <ChatList items={items} cwd={cwd} scroller={scroller} stick={stick} onStickChange={onStickChange} />
+            <AgentRunsContext.Provider value={outerRuns ?? ownRuns}>
+              <ChatList items={items} cwd={cwd} scroller={scroller} stick={stick} onStickChange={onStickChange} />
+            </AgentRunsContext.Provider>
           </SubagentThreadsContext.Provider>
         </PathContext.Provider>
         {pending && (

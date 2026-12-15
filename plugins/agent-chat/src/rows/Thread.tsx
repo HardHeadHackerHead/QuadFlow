@@ -1,20 +1,14 @@
 /**
- * Subagent threads: the transcript of a subagent (Agent / Task tool call), rendered nested under
- * its tool card. The data comes from whoever owns the session (`SubagentThreadsContext`): it maps
+ * Subagent threads: the transcript of a subagent (Agent / Task tool call). Shown in the agent's own
+ * view (`subagents/AgentView.tsx`), or nested under its row where agents cannot be opened. The data comes from whoever owns the session (`SubagentThreadsContext`): it maps
  * the parent `tool_use` id to the subagent's parsed items. Without a provider no thread is shown.
  */
 import { createContext, memo, useState } from 'react'
-import type { ChatItem } from '../parse'
+import type { SubagentThreadData } from '../providers/types'
 import { ChatList } from './ChatList'
 
-export interface SubagentThread {
-  /** The subagent's transcript, parsed like the main one. */
-  items: ChatItem[]
-  /** `subagent_type` / meta `agentType`, when known. */
-  agentType?: string
-  /** False once the subagent finished (meta `finished`). */
-  running?: boolean
-}
+/** A subagent's transcript (parsed like the main one) and its meta facts (`providers/types.ts`). */
+export type SubagentThread = SubagentThreadData
 
 /** Parent `tool_use` id → the subagent thread, or null when none is known (yet). */
 export type SubagentThreads = (toolUseId: string) => SubagentThread | null

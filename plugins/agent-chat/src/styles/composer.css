@@ -59,8 +59,12 @@
   background: var(--ac-dock-bg);
   font-size: 0.88em;
   line-height: 1.45;
-  overflow: hidden;
+  /* no overflow clipping: rows open popovers upwards (the agents list) */
   transition: border-color 0.15s;
+}
+.qf-ac__dock > :first-child {
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
 }
 .qf-ac__dock:empty {
   display: none;
@@ -127,17 +131,23 @@
   cursor: default;
 }
 
-/* approval card inside the dock */
-.qf-ac__dock .qf-ac__perm {
+/* rows owned by others, flattened into the dock: the agents strip and the approval card */
+.qf-ac__dock > .qf-ac__strip,
+.qf-ac__dock > .qf-ac__appr {
   margin: 0;
-  padding: 2px 0;
   border: none;
   border-radius: 0;
-  background: transparent;
-  max-height: 40vh;
+  box-shadow: none;
 }
-.qf-ac__dockapproval {
-  background: rgb(var(--qf-primary) / 0.05);
+.qf-ac__dock > .qf-ac__strip {
+  padding: 3px 8px;
+  background: transparent;
+}
+.qf-ac__dock > .qf-ac__appr {
+  padding: 10px 12px 8px 10px;
+  border-left: 3px solid rgb(var(--appr-accent));
+  background: rgb(var(--appr-accent) / 0.06);
+  max-height: 50vh;
 }
 
 /* queued messages */
@@ -471,7 +481,7 @@
   display: inline-flex;
   min-width: 0;
 }
-.qf-ac__pill {
+.qf-ac__cpill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -489,36 +499,36 @@
     background 0.12s,
     color 0.12s;
 }
-.qf-ac__pill > span {
+.qf-ac__cpill > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.qf-ac__pill svg {
+.qf-ac__cpill svg {
   flex: none;
 }
-.qf-ac__pill:hover:not(:disabled) {
+.qf-ac__cpill:hover:not(:disabled) {
   background: rgb(var(--qf-text) / 0.08);
   color: rgb(var(--qf-text));
 }
-.qf-ac__pill:disabled {
+.qf-ac__cpill:disabled {
   cursor: default;
 }
-.qf-ac__pill--static {
+.qf-ac__cpill--static {
   cursor: default;
 }
-.qf-ac__pill--pending > span {
+.qf-ac__cpill--pending > span {
   animation: qf-ac-pulse 1.2s ease-in-out infinite;
 }
-.qf-ac__pill--acceptEdits {
+.qf-ac__cpill--acceptEdits {
   color: rgb(var(--qf-primary));
 }
-.qf-ac__pill--plan {
+.qf-ac__cpill--plan {
   color: rgb(var(--qf-success, 34 197 94));
 }
-.qf-ac__pill--auto {
+.qf-ac__cpill--auto {
   color: rgb(var(--qf-warning, 245 158 11));
 }
-.qf-ac__pill--bypassPermissions {
+.qf-ac__cpill--bypassPermissions {
   color: rgb(var(--qf-error, 239 68 68));
 }
 .qf-ac__ring {
@@ -711,7 +721,7 @@
 }
 
 /* a terminal that is gone: everything in the footer is inert */
-.qf-ac__pill:disabled,
+.qf-ac__cpill:disabled,
 .qf-ac__cbox--disabled .qf-ac__ring {
   color: rgb(var(--qf-text-muted) / 0.6);
 }

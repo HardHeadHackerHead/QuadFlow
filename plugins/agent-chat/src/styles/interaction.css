@@ -1,5 +1,5 @@
-/* Interaction area: the working pulse and the approval card (shown in the dock).
-   The dock and the composer card: composer.css. */
+/* Interaction area: the working pulse. The dock and the composer card: composer.css;
+   approval / question cards: approvals.css. */
 
 .qf-ac__pulse {
   width: 7px;
@@ -23,77 +23,4 @@
 .qf-ac__elapsed {
   color: rgb(var(--qf-text-muted));
   font-variant-numeric: tabular-nums;
-}
-
-/* ---- approval prompt ---- */
-.qf-ac__perm {
-  margin: 0 12px 6px;
-  padding: 10px 12px;
-  border: 1px solid rgb(var(--qf-primary) / 0.6);
-  border-radius: 8px;
-  background: rgb(var(--qf-surface));
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 45vh;
-  overflow-y: auto;
-}
-.qf-ac__permtitle {
-  font-weight: 600;
-  font-size: 0.92em;
-}
-.qf-ac__permdetail {
-  margin: 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: rgb(var(--qf-bg));
-  border: 1px solid rgb(var(--qf-border));
-  font-family: var(--qf-font-mono);
-  font-size: var(--ac-code-size, 12px);
-  line-height: 1.4;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 160px;
-  overflow-y: auto;
-}
-.qf-ac__permq {
-  font-size: 0.95em;
-}
-.qf-ac__permopts {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.qf-ac__permopt {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  text-align: left;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid rgb(var(--qf-border));
-  background: rgb(var(--qf-bg));
-  color: rgb(var(--qf-text));
-  font: inherit;
-  font-size: 0.92em;
-  cursor: pointer;
-}
-.qf-ac__permopt:hover {
-  border-color: rgb(var(--qf-primary));
-}
-.qf-ac__permopt--primary {
-  border-color: rgb(var(--qf-primary) / 0.7);
-}
-.qf-ac__permopt--no:hover {
-  border-color: rgb(var(--qf-error, 239 68 68));
-}
-.qf-ac__permkey {
-  flex: none;
-  min-width: 16px;
-  text-align: center;
-  font-size: 0.8em;
-  border-radius: 4px;
-  padding: 0 4px;
-  border: 1px solid rgb(var(--qf-border));
-  color: rgb(var(--qf-text-muted));
 }

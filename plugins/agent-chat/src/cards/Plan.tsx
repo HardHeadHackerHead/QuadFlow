@@ -21,6 +21,7 @@ export const PlanCard = memo(function PlanCard({ item }: ToolCardProps) {
       </button>
       {open && <div className="qf-ac__cardbody">{plan ? <Markdown text={plan} /> : <p className="qf-ac__status">No plan text.</p>}</div>}
       {decision === 'rejected' && item.result?.text && <p className="qf-ac__cardnote">{firstLine(item.result.text)}</p>}
+      {decision === 'pending' && <p className="qf-ac__cardnote">Approve or give feedback in the card above the message box, or in the terminal.</p>}
     </div>
   )
 })

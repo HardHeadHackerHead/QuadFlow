@@ -3,18 +3,22 @@
  * with a composer that types into the terminal. Opened on its own (Tools menu): the session
  * browser — recent sessions of the project, read-only, resumable in a terminal.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { terminalViewContext, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { ChatScroll, userCount, type PendingMessage } from './ChatScroll'
 import { SessionBrowser } from './browser/SessionBrowser'
 import { ComposerArea } from './composer/ComposerArea'
 import type { SentMessage } from './interaction/Composer'
-import { ApprovalRow } from './dock/ApprovalRow'
 import { chatProvider } from './providers'
 import { useFollower } from './useFollower'
 import { SessionHeader } from './header/SessionHeader'
 import { ChatSettingsContext, useChatLook } from './settings/useChatLook'
 import { ChatLookRoot } from './settings/ChatLookRoot'
+import { AgentNavContext, AgentRunsContext, useAgentRuns, type AgentNav } from './subagents/context'
+import { runPath } from './subagents/model'
+import { AgentView } from './subagents/AgentView'
+import { AgentBar } from './subagents/AgentBar'
+import { AgentsStrip } from './subagents/AgentsStrip'
 
 export default function ChatView(props: TileProps) {
   const { ctx, instance } = props
@@ -96,40 +100,63 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
   }, [pending, dropPending])
   useEffect(() => dropPending, [dropPending])
 
+  // Subagents: the runs of the session, and the agent drilled into (its path from the top).
+  const runs = useAgentRuns(state?.transcript, state?.threads, state?.threadsRev)
+  const [stack, setStack] = useState<string[]>([])
+  const runsRef = useRef(runs)
+  runsRef.current = runs
+  const nav = useMemo<AgentNav>(() => ({ stack, open: (key) => setStack(runPath(runsRef.current, key)), to: (d) => setStack((s) => s.slice(0, d)) }), [stack])
+  const drilled = stack.length > 0
+  // Keep re-reading subagent files while one is open (a subagent you talk to resumes).
+  useEffect(() => {
+    if (!drilled || !follower) return
+    follower.keepSubagentsAlive(true)
+    return () => follower.keepSubagentsAlive(false)
+  }, [drilled, follower])
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!drilled || e.key !== 'Escape' || e.defaultPrevented) return
+    const t = e.target as HTMLElement
+    if ((t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && (t as HTMLTextAreaElement).value) return
+    e.preventDefault()
+    nav.to(stack.length - 1)
+  }
+
   return (
-    <div className="qf-ac" data-testid="agent-chat" style={look.style} {...look.attrs}>
+    <div className="qf-ac" data-testid="agent-chat" style={look.style} {...look.attrs} onKeyDown={onKeyDown}>
       <ChatSettingsContext.Provider value={look.settings}>
+      <AgentRunsContext.Provider value={runs}>
+      <AgentNavContext.Provider value={nav}>
       <SessionHeader meta={state?.transcript.meta} />
-      <ChatScroll
-        ctx={ctx}
-        providerId={providerId}
-        sessionId={sessionId}
-        cwd={cwd}
-        state={state}
-        follower={follower}
-        pending={pending}
-        emptyText="No messages yet. Talk to the agent in the terminal."
-      />
-      <ComposerArea
-        ctx={ctx}
-        terminalId={terminalId}
-        providerId={providerId}
-        cwd={cwd}
-        transcript={state?.transcript}
-        onSent={onSent}
-        queuing={queuing?.text ?? null}
-        topRows={
-          state && (
-            <>
-              {/* Dock slot — agents strip (subagents work):
-                  <AgentsStrip ctx={ctx} terminalId={terminalId} transcript={state.transcript} threads={state.threads} /> */}
-              {/* Dock slot — approvals / questions. Swap for
-                  <ApprovalDock ctx={ctx} terminalId={terminalId} transcript={state.transcript} /> */}
-              <ApprovalRow ctx={ctx} terminalId={terminalId} transcript={state.transcript} />
-            </>
-          )
-        }
-      />
+      <div className={`qf-ac__stage${drilled ? ' qf-ac__stage--drilled' : ''}`}>
+        <ChatScroll
+          ctx={ctx}
+          providerId={providerId}
+          sessionId={sessionId}
+          cwd={cwd}
+          state={state}
+          follower={follower}
+          pending={pending}
+          emptyText="No messages yet. Talk to the agent in the terminal."
+        />
+        {drilled && <AgentView ctx={ctx} runs={runs} nav={nav} cwd={cwd} providerId={providerId} sessionId={state?.sessionId ?? sessionId} />}
+      </div>
+      {drilled ? (
+        <AgentBar ctx={ctx} terminalId={terminalId} providerId={providerId} run={runs.byKey.get(stack[stack.length - 1])} runs={runs} onBack={() => nav.to(stack.length - 1)} />
+      ) : (
+        <ComposerArea
+          ctx={ctx}
+          terminalId={terminalId}
+          providerId={providerId}
+          cwd={cwd}
+          transcript={state?.transcript}
+          onSent={onSent}
+          queuing={queuing?.text ?? null}
+          // Dock rows above the approval / question slot (which ComposerArea mounts itself).
+          topRows={state && <AgentsStrip ctx={ctx} terminalId={terminalId} transcript={state.transcript} threads={state.threads} />}
+        />
+      )}
+      </AgentNavContext.Provider>
+      </AgentRunsContext.Provider>
       </ChatSettingsContext.Provider>
     </div>
   )

@@ -7,6 +7,7 @@ import { MemoryNote, Notice, PeerMessage, ShellRun, TaskEvent } from './Special'
 import { Tool } from './Tool'
 import { relativeTime } from './toolData'
 import { useChatSettings } from '../settings/useChatLook'
+import { LinkedNotice } from '../subagents/Linked'
 
 /** Hover line of a message: relative time (refreshed on hover) and copy. */
 function Meta({ at, copy }: { at: string | null; copy?: string }) {
@@ -75,9 +76,9 @@ export const Item = memo(function Item({ item, cwd }: { item: ChatItem; cwd: str
     case 'notice':
       return <Notice item={item} />
     case 'task':
-      return <TaskEvent item={item} />
+      return <LinkedNotice item={item} fallback={<TaskEvent item={item} />} />
     case 'peer':
-      return <PeerMessage item={item} />
+      return <LinkedNotice item={item} fallback={<PeerMessage item={item} />} />
     case 'shell':
       return (
         <div className="qf-ac__row qf-ac__row--shell" onMouseEnter={refresh}>
