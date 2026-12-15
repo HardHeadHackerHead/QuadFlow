@@ -13,6 +13,27 @@
       "bundled": false,
       "versions": [
         {
+          "version": "0.3.2",
+          "apiVersion": "^1.5.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "agents:launch",
+            "fs:read:home",
+            "fs:read:project",
+            "terminal:io",
+            "sidecar:runtime:node"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-agent-chat-v0.3.2/agent-chat-0.3.2.zip",
+          "sha256": "8c74a7efda916b9429b555f953c86849c5324f9ae1fa80ccd61f1080a43a0834",
+          "size": 244581,
+          "releasedAt": "2026-12-15T19:08:56Z"
+        },
+        {
           "version": "0.3.1",
           "apiVersion": "^1.5.0",
           "platforms": [
@@ -94,6 +115,26 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/claude-code",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.2.0",
+          "apiVersion": "^1.6.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project",
+            "terminal:spawn",
+            "terminal:io"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-claude-code-v1.2.0/claude-code-1.2.0.zip",
+          "sha256": "7876a55c87176f09799eb5b6df6572267f7b972a0904115d907ba09bc16cfae5",
+          "size": 99919,
+          "releasedAt": "2026-12-15T19:08:56Z"
+        },
         {
           "version": "1.1.2",
           "apiVersion": "^1.0.0",
@@ -214,6 +255,24 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/codex",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.1.0",
+          "apiVersion": "^1.6.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-codex-v1.1.0/codex-1.1.0.zip",
+          "sha256": "409198c7fc5ecfb2c93bfd48c69506b1136fbd9cbdc4bb51f94bee9dba9ef76c",
+          "size": 5299,
+          "releasedAt": "2026-12-15T19:08:56Z"
+        },
         {
           "version": "1.0.2",
           "apiVersion": "^1.0.0",
@@ -726,6 +785,36 @@
           "sha256": "74bd10592e33b6e293097138683950abe7e4c85a0e5f28ecfb81c1cbe64a28a7",
           "size": 23000,
           "releasedAt": "2026-10-23T22:30:26Z"
+        }
+      ]
+    },
+    {
+      "id": "token-spend",
+      "name": "Token Spend",
+      "description": "Monthly token usage and list-price cost of every AI coding agent on this machine (Claude Code, Codex, Gemini, Pi, OpenCode, OpenRouter), read by the reckon CLI, and the commits and changed lines behind it (git-reckon), as a tile and a toolbar mini widget.",
+      "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/token-spend/assets/icon.svg",
+      "category": "system",
+      "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/token-spend",
+      "bundled": true,
+      "versions": [
+        {
+          "version": "0.2.0",
+          "apiVersion": "^1.4.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "shell:exec:reckon",
+            "shell:exec:git-reckon",
+            "shell:open-external",
+            "clipboard:write"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-token-spend-v0.2.0/token-spend-0.2.0.zip",
+          "sha256": "5674b9d8c7fc7dd5ee2289acbc6b01a54092b34397ec9d0fc9b6bd854e2adea1",
+          "size": 13646,
+          "releasedAt": "2026-12-15T19:08:56Z"
         }
       ]
     },
