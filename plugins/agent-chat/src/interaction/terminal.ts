@@ -41,6 +41,7 @@ export class TerminalWatch {
   private dismissed: { signature: string; until: number } | null = null
   private stopped = false
   private notifiedOutputAt = 0
+  private screenCache: { buf: string; lines: string[] } | null = null
 
   constructor(
     private ctx: PluginContext,
@@ -114,7 +115,7 @@ export class TerminalWatch {
     if (this.stopped) return
     let prompt: PermissionPrompt | null = null
     try {
-      prompt = detectPermissionPrompt(renderScreen(this.buf))
+      prompt = detectPermissionPrompt(this.screen())
     } catch {
       prompt = null
     }
@@ -164,10 +165,31 @@ export class TerminalWatch {
 
   /** Answer the approval prompt on screen. */
   async choose(key: string) {
-    const p = this.state.prompt
-    if (p) this.dismissed = { signature: p.signature, until: Date.now() + DISMISS_MS }
-    this.set({ prompt: null })
+    this.hidePrompt()
     await this.write(key)
+  }
+
+  /**
+   * Hide the prompt on screen now (it is being answered) and do not report the same prompt again
+   * for `ms` — the TUI redraws without it; if it is still there afterwards the key did not take.
+   */
+  hidePrompt(ms: number = DISMISS_MS) {
+    const p = this.state.prompt
+    if (p) this.dismissed = { signature: p.signature, until: Date.now() + ms }
+    this.set({ prompt: null })
+  }
+
+  /** The terminal's screen now (text lines, see `renderScreen`). Cached until new output arrives. */
+  screen(): string[] {
+    if (this.screenCache && this.screenCache.buf === this.buf) return this.screenCache.lines
+    let lines: string[]
+    try {
+      lines = renderScreen(this.buf)
+    } catch {
+      lines = []
+    }
+    this.screenCache = { buf: this.buf, lines }
+    return lines
   }
 }
 

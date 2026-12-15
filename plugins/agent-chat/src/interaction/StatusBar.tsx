@@ -8,20 +8,22 @@ import type { PluginContext } from '@quadflow/plugin-api'
 import type { Transcript } from '../parse'
 import { formatElapsed, inferActivity } from './activity'
 import { ESC } from './input'
-import { PermissionCard } from './PermissionCard'
+import { ApprovalDockView, useApprovals } from '../approvals/ApprovalDock'
 import { useTerminalWatch } from './terminal'
 
 export interface StatusBarProps {
   ctx: PluginContext
   terminalId: string
   transcript: Transcript
+  cwd?: string
 }
 
 /** After Stop, ignore further clicks this long. */
 const STOP_LOCK_MS = 2000
 
-export function StatusBar({ ctx, terminalId, transcript }: StatusBarProps) {
+export function StatusBar({ ctx, terminalId, transcript, cwd }: StatusBarProps) {
   const { watch, state } = useTerminalWatch(ctx, terminalId)
+  const approvals = useApprovals(ctx, terminalId, transcript)
   const [now, setNow] = useState(() => Date.now())
   const [error, setError] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
@@ -74,15 +76,8 @@ export function StatusBar({ ctx, terminalId, transcript }: StatusBarProps) {
     )
   }
 
-  // An approval prompt is only believed while a tool call is waiting for its result.
-  if (state.prompt && activity.pendingTool && watch) {
-    return (
-      <>
-        <PermissionCard prompt={state.prompt} onChoose={(key) => void run(() => watch.choose(key))} />
-        {error && <div className="qf-ac__statusbar qf-ac__statusbar--error">{error}</div>}
-      </>
-    )
-  }
+  // The agent waits for an approval / an answer (see approvals/ApprovalDock.tsx).
+  if (approvals.view) return <ApprovalDockView approvals={approvals} cwd={cwd} />
 
   if (!activity.working) {
     return error ? <div className="qf-ac__statusbar qf-ac__statusbar--error">{error}</div> : null
