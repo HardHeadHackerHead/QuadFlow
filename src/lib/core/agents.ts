@@ -7,6 +7,7 @@ import {
   commands,
   events,
   type AgentContextState,
+  type AgentGlobalContextState,
   type AgentModelInfo,
   type AgentProviderInfo,
   type AgentRestoreEntry,
@@ -94,6 +95,16 @@ export function getAgentContext(projectRoot: string): Promise<AgentContextState>
 
 export function setAgentContextModule(projectRoot: string, module: string, enabled: boolean): Promise<AgentContextState> {
   return call(commands.agentsContextSetModule(projectRoot, module, enabled))
+}
+
+/** All-projects context modules (`enabled` = on globally) and the user-wide files they go to. */
+export function getGlobalAgentContext(): Promise<AgentGlobalContextState> {
+  return call(commands.agentsContextGlobalGet())
+}
+
+/** Turn a module on/off for all projects; `projectRoot` (when open) gets its region re-rendered. */
+export function setGlobalAgentContextModule(module: string, enabled: boolean, projectRoot: string | null): Promise<AgentGlobalContextState> {
+  return call(commands.agentsContextSetGlobalModule(module, enabled, projectRoot))
 }
 
 export function resetAgentContext(projectRoot: string): Promise<AgentContextState> {

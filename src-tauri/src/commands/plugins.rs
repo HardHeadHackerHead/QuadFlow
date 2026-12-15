@@ -70,6 +70,8 @@ pub async fn plugins_list(
         plugin_host::dev::sync(&app, &reg);
         // Live changes (§12.4), also from the CLI: restart / stop sidecars whose plugin changed.
         plugin_host::live::sync(&app, &reg);
+        // All-projects context modules: plugin docs / provider specs may have changed.
+        crate::commands::agents::sync_global_context_on_plugin_change(&app, &c, &reg);
         Ok(reg.list(include_unsupported))
     })
     .await

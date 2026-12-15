@@ -33,12 +33,27 @@ pub struct AgentProviderSpec {
     pub models: ModelsSpec,
     pub sessions: SessionsSpec,
     pub context_file: String,
+    /// Instruction files outside the project the agent also reads (`contextFiles.user`: the
+    /// user-wide one, e.g. `{home}/.agent/AGENT.md`), for global context modules.
+    #[serde(default)]
+    pub context_files: ContextFilesSpec,
     #[serde(default)]
     pub scaffold: Option<ScaffoldSpec>,
     #[serde(default)]
     pub attention: Option<AttentionSpec>,
     #[serde(default)]
     pub hooks: Vec<super::AgentHook>,
+}
+
+/// `contextFiles` (API 1.5): agent instruction files beyond the project's `contextFile`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextFilesSpec {
+    /// The user-wide instructions file the agent reads in every project, as a path template
+    /// (`{home}`, `{appData}`, `{localAppData}`), e.g. `{home}/.agent/AGENT.md`. QuadFlow writes
+    /// the globally enabled context modules into a managed region there.
+    #[serde(default)]
+    pub user: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

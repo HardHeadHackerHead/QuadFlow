@@ -403,6 +403,7 @@ function ContextModulesSection() {
                 >
                   <Toggle on={m.enabled} pending={pendingModule === m.name} />
                   <span className={`text-xs ${m.enabled ? 'text-vibe-text' : 'text-vibe-muted'}`}>{m.name}</span>
+                  {m.global && <span className="text-[9px] text-vibe-primary" title="On for all projects (Settings)">all projects</span>}
                 </button>
                 <button
                   onClick={() => setHoveredModule(isHovered ? null : m.name)}

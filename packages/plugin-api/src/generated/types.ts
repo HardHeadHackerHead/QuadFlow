@@ -100,7 +100,10 @@ export type AgentContextDocContribution = {
 
 export type AgentContextModuleState = {
 	module: ContextModuleInfo,
+	/**  On for this project (or the implicit base module). In the all-projects state: on globally. */
 	enabled: boolean,
+	/**  On for all projects (written into the agents' user-wide instruction files). */
+	global: boolean,
 };
 
 export type AgentContextState = {
@@ -162,6 +165,14 @@ export type AgentDetection = {
 export type AgentEffortsInfo = {
 	values: string[],
 	default: string,
+};
+
+/**  The all-projects context modules (agent-providers.md §7.4). */
+export type AgentGlobalContextState = {
+	/**  Every optional module; `enabled` = on for all projects. */
+	modules: AgentContextModuleState[],
+	/**  The agents' user-wide instruction files (`contextFiles.user` of the providers). */
+	files: GlobalContextTarget[],
 };
 
 /**  Procedural hooks a provider plugin implements (§4.2). */
@@ -1116,6 +1127,16 @@ export type FlyoutSpec_Serialize = {
 	/**  `[width, height]`. */
 	defaultSize?: [number, number] | null,
 	minSize?: [number, number] | null,
+};
+
+/**  One agent's user-wide instructions file. */
+export type GlobalContextTarget = {
+	providerId: string,
+	displayName: string,
+	/**  Absolute path (the provider's `contextFiles.user`, expanded). */
+	path: string,
+	/**  Its directory exists, so the file can be written. */
+	available: boolean,
 };
 
 export type GlobalTile = {

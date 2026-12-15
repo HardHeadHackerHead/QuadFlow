@@ -53,8 +53,23 @@ pub fn render_region(registry: &ContextRegistry, modules: &[String]) -> String {
     if let Some(base) = registry.get(BASE_MODULE) {
         push_doc(&mut s, &base.markdown);
     }
-    let enabled: Vec<&str> = modules.iter().map(String::as_str).filter(|m| *m != BASE_MODULE && registry.get(m).is_some()).collect();
-    let others: Vec<_> = registry.list().iter().filter(|m| !m.info.implicit && !enabled.contains(&m.info.id.as_str())).collect();
+    // Modules enabled for all projects live in the agents' user-wide files (`context::global`):
+    // rendered once there, named here.
+    let enabled: Vec<&str> = modules
+        .iter()
+        .map(String::as_str)
+        .filter(|m| *m != BASE_MODULE && registry.get(m).is_some() && !registry.is_global(m))
+        .collect();
+    let global: Vec<_> = registry.list().iter().filter(|m| !m.info.implicit && registry.is_global(&m.info.id)).collect();
+    let others: Vec<_> = registry
+        .list()
+        .iter()
+        .filter(|m| !m.info.implicit && !enabled.contains(&m.info.id.as_str()) && !registry.is_global(&m.info.id))
+        .collect();
+    if !global.is_empty() {
+        let names: Vec<String> = global.iter().map(|m| format!("{} (`{}`)", m.info.title, m.info.id)).collect();
+        s.push_str(&format!("Enabled for all projects (in your user-wide agent instructions file): {}.\n\n", names.join(", ")));
+    }
     if !others.is_empty() {
         s.push_str("More reference modules (not included here):\n\n");
         for m in others {
@@ -78,11 +93,17 @@ fn push_doc(s: &mut String, md: &str) {
 /// Replace (or append) the region in `current`. `repair` truncates a dangling
 /// start marker instead of failing.
 pub fn apply_region(current: &str, region: &str, file: &Path, repair: bool) -> Result<String> {
-    let start = current.find(MARKER_START);
-    let end = start.and_then(|s| current[s..].find(MARKER_END).map(|e| s + e));
+    apply_region_with(current, region, file, repair, (MARKER_START, MARKER_END))
+}
+
+/// [`apply_region`] for a region delimited by `markers` (`(start, end)`).
+pub fn apply_region_with(current: &str, region: &str, file: &Path, repair: bool, markers: (&str, &str)) -> Result<String> {
+    let (marker_start, marker_end) = markers;
+    let start = current.find(marker_start);
+    let end = start.and_then(|s| current[s..].find(marker_end).map(|e| s + e));
     Ok(match (start, end) {
         (Some(s), Some(e)) => {
-            let after = &current[e + MARKER_END.len()..];
+            let after = &current[e + marker_end.len()..];
             let after = after.strip_prefix("\r\n").or_else(|| after.strip_prefix('\n')).unwrap_or(after);
             format!("{}{region}{after}", &current[..s])
         }
@@ -90,7 +111,7 @@ pub fn apply_region(current: &str, region: &str, file: &Path, repair: bool) -> R
             if !repair {
                 return Err(CoreError::corrupt(
                     file,
-                    "QuadFlow context start marker without end marker; fix the file or run `quadflow context sync --repair`",
+                    "QuadFlow context start marker without end marker; fix the file or run `quadflow context sync --repair` (`--global` for user-wide files)",
                 ));
             }
             format!("{}{region}", &current[..s])
@@ -107,6 +128,20 @@ pub fn apply_region(current: &str, region: &str, file: &Path, repair: bool) -> R
             s
         }
     })
+}
+
+/// `current` without the region delimited by `markers` (and the blank line [`apply_region_with`]
+/// put before it); `None` when there is no complete region. Content outside is kept.
+pub fn remove_region_with(current: &str, markers: (&str, &str)) -> Option<String> {
+    let (marker_start, marker_end) = markers;
+    let s = current.find(marker_start)?;
+    let e = s + current[s..].find(marker_end)?;
+    let before = &current[..s];
+    // `apply_region_with` separated the region from earlier content with one blank line.
+    let before = if before.ends_with("\n\n") || before.ends_with("\r\n\n") { &before[..before.len() - 1] } else { before };
+    let after = &current[e + marker_end.len()..];
+    let after = after.strip_prefix("\r\n").or_else(|| after.strip_prefix('\n')).unwrap_or(after);
+    Some(format!("{before}{after}"))
 }
 
 /// Rewrite the managed region of every configured context file, under the project lock.

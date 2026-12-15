@@ -91,6 +91,103 @@ fn context_files_modules_and_sync() {
     assert_eq!(code, 0);
 }
 
+/// A bundled agent-provider plugin `gamma` whose user-wide file is `{home}/.gamma/GAMMA.md`.
+fn provider_plugin(cwd: &Path) {
+    let dir = cwd.join(".qf-test-data").join("res").join("plugins").join("gamma");
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest = serde_json::json!({
+        "id": "gamma", "name": "Gamma", "version": "1.0.0", "apiVersion": "^1.0.0",
+        "platforms": ["windows", "macos", "linux"],
+        "contributes": {"agentProvider": {
+            "id": "gamma", "displayName": "Gamma Agent",
+            "detect": { "command": "gamma-agent-not-installed", "versionArgs": ["--version"] },
+            "launch": { "args": [] },
+            "models": {},
+            "sessions": { "strategy": "none" },
+            "contextFile": "GAMMA.md",
+            "contextFiles": { "user": "{home}/.gamma/GAMMA.md" }
+        }}
+    });
+    std::fs::write(dir.join("quadflow-plugin.json"), manifest.to_string()).unwrap();
+}
+
+#[test]
+fn global_modules_go_to_user_files_once() {
+    let p = TempProject::new();
+    let root = p.store.root().path.clone();
+    docs_plugin(&root);
+    provider_plugin(&root);
+    // Fake home (QUADFLOW_HOME_DIR): never the real ~/.
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".gamma")).unwrap();
+    let user_file = home.path().join(".gamma").join("GAMMA.md");
+    std::fs::write(&user_file, "# Mine\n").unwrap();
+    let h = home.path().display().to_string();
+    let run = |args: &[&str]| cli_home(&root, &h, args);
+
+    let (code, out, err) = run(&["context", "files", "add", "AGENTS.md"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = run(&["context", "enable", "docsy", "--global", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let v = json(&out);
+    assert_eq!(v["data"]["modules"][0], "docsy");
+    assert_eq!(v["data"]["files"][0]["providerId"], "gamma");
+    let user = std::fs::read_to_string(&user_file).unwrap();
+    assert!(user.starts_with("# Mine\n") && user.contains("# Docsy") && user.contains("quadflow:global-context:start"));
+
+    // Also on in the project: rendered once (user file), named in the project file.
+    let (code, _, _) = run(&["context", "enable", "docsy"]);
+    assert_eq!(code, 0);
+    let agents = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
+    assert!(!agents.contains("# Docsy") && agents.contains("Enabled for all projects"));
+
+    let (code, out, _) = run(&["context", "list", "--json"]);
+    assert_eq!(code, 0);
+    let v = json(&out);
+    let docsy = v["data"]["modules"].as_array().unwrap().iter().find(|m| m["id"] == "docsy").unwrap().clone();
+    assert_eq!((docsy["scope"].as_str(), docsy["global"].as_bool(), docsy["project"].as_bool()), (Some("both"), Some(true), Some(true)));
+    assert!(v["data"]["globalFiles"][0]["path"].as_str().unwrap().ends_with("GAMMA.md"));
+
+    // --global works outside a project.
+    let outside = tempfile::tempdir().unwrap();
+    let (code, out, _) = cli_home(outside.path(), &h, &["context", "list", "--global", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let (code, _, _) = cli_home(outside.path(), &h, &["context", "list"]);
+    assert_eq!(code, 5, "without --global, list needs a project");
+
+    let (code, out, _) = run(&["context", "sync", "--global", "--json"]);
+    assert_eq!(code, 0);
+    assert_eq!(json(&out)["data"]["files"][0]["changed"], false);
+
+    let (code, _, _) = run(&["context", "disable", "docsy", "--global"]);
+    assert_eq!(code, 0);
+    assert_eq!(std::fs::read_to_string(&user_file).unwrap(), "# Mine\n");
+    assert!(std::fs::read_to_string(root.join("AGENTS.md")).unwrap().contains("# Docsy"), "project re-synced");
+
+    let (code, out, _) = run(&["context", "enable", "quadflow", "--global", "--json"]);
+    assert_eq!(code, 2, "{out}");
+    let (code, _, _) = run(&["context", "reset", "--global"]);
+    assert_eq!(code, 2, "--global is not a flag of reset");
+}
+
+fn cli_home(cwd: &Path, home: &str, args: &[&str]) -> (i32, String, String) {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut vars = BTreeMap::new();
+    vars.insert("QUADFLOW_PROFILE".to_string(), "dev".to_string());
+    let data = cwd.join(".qf-test-data");
+    vars.insert("QUADFLOW_DATA_DIR".to_string(), data.display().to_string());
+    vars.insert("QUADFLOW_RESOURCE_DIR".to_string(), data.join("res").display().to_string());
+    vars.insert("QUADFLOW_HOME_DIR".to_string(), home.to_string());
+    let env = CliEnv { cwd: cwd.to_path_buf(), vars };
+    let code = {
+        let mut io = Io { stdout: Box::new(&mut out), stderr: Box::new(&mut err) };
+        let argv = std::iter::once("quadflow").chain(args.iter().copied()).map(Into::into).collect();
+        run(argv, &mut io, &env)
+    };
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
 #[test]
 fn docs_list_and_module() {
     let p = TempProject::new();

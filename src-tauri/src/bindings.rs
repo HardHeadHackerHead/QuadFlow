@@ -17,6 +17,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::agents::agents_catalog_refresh,
             commands::agents::agents_catalog_status,
             commands::agents::agents_context_get,
+            commands::agents::agents_context_global_get,
+            commands::agents::agents_context_set_global_module,
             commands::agents::agents_context_reset,
             commands::agents::agents_context_set_files,
             commands::agents::agents_context_set_module,

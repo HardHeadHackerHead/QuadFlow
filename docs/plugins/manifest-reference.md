@@ -327,6 +327,7 @@ Declarative agent CLI provider interpreted by quadflow-core (docs/architecture/a
 | `models` | [object](#ap-models) | yes |  |
 | `sessions` | [object](#ap-sessions) | yes |  |
 | `contextFile` | string | yes | Project-root agent instructions file, e.g. AGENTS.md; pattern `^[A-Za-z0-9._-]+$` |
+| `contextFiles` | [object](#ap-contextfiles) |  | API 1.5: instruction files beyond the project's contextFile |
 | `scaffold` | [object](#ap-scaffold) |  |  |
 | `attention` | [object](#ap-attention) |  |  |
 | `hooks` | (`usage` \| `contextUsage` \| `sessionTitle` \| `prepareWorktree`)[] |  | Which procedural hooks the plugin implements (UI module agentProvider or sidecar agentProvider/*); unique |
@@ -501,6 +502,17 @@ Where the agent keeps one small JSON file per running process holding the sessio
 | `sessionIdPath` | string | yes | Dotted path of the current session id |
 | `pidPath` | string | yes | Dotted path of the process id |
 | `startedAtPath` | string |  | Dotted path of the process start time (tells a reused pid apart) |
+
+No other fields are allowed.
+
+<a id="ap-contextfiles"></a>
+### `contextFiles`
+
+API 1.5: instruction files beyond the project's contextFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `user` | string |  | User-wide instructions file the agent reads in every project, e.g. {home}/.claude/CLAUDE.md; QuadFlow writes globally enabled context modules into a managed region there; pattern `^\{(home\|appData\|localAppData)\}/[A-Za-z0-9._/-]+\.md$` |
 
 No other fields are allowed.
 

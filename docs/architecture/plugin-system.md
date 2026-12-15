@@ -2309,6 +2309,11 @@ the wrapper into the built-in `core` plugin (§5.5).
     (`terminalViewContext()`); the view's own state and the selection (`TerminalState.view`) are
     saved with the terminal in the workspace. **`ui.showTerminalView`** opens one of the plugin's
     own views from code.
+  - **`agentProvider.contextFiles.user`** (optional path template, e.g. `{home}/.claude/CLAUDE.md`):
+    the agent's user-wide instructions file. Context modules on for all projects (app setting
+    `context/globalModules`, `quadflow context enable <id> --global`, Settings "All projects") are
+    written into a managed region there (agent-providers.md §7.4). claude-code 1.1.2 and codex
+    1.0.2 declare it; an app without this field rejects their manifests (`additionalProperties`).
   - **`ui.onFileDrop`** (+ `useFileDrop(instanceId, onDrop)` in `@quadflow/plugin-api`): files /
     folders dragged from the OS onto a QuadFlow window. Tauri's native drag-drop handler stays on
     (`dragDropEnabled` default — on Windows OS drops then never reach the webview as HTML5 events,
