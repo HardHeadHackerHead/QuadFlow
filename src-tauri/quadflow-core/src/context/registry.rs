@@ -41,6 +41,9 @@ pub struct ContextModule {
 #[derive(Clone, Debug, Default)]
 pub struct ContextRegistry {
     modules: Vec<ContextModule>,
+    /// Modules enabled for all projects (app setting `context/globalModules`). They are written
+    /// into the agents' user-wide instruction files, so project regions leave them out.
+    global: Vec<String>,
 }
 
 /// Docs bundled with core until each domain's plugin contributes its own
@@ -122,6 +125,22 @@ impl ContextRegistry {
             info: ContextModuleInfo { id: id.into(), title: title.into(), source: source.into(), implicit },
             markdown: markdown.to_string(),
         });
+    }
+
+    /// Set the globally enabled modules (see [`crate::context::global`]).
+    pub fn with_global(mut self, global: Vec<String>) -> Self {
+        self.global = global;
+        self
+    }
+
+    /// Modules enabled for all projects (as stored; may name unknown modules).
+    pub fn global(&self) -> &[String] {
+        &self.global
+    }
+
+    /// Is `id` enabled for all projects?
+    pub fn is_global(&self, id: &str) -> bool {
+        self.global.iter().any(|g| g == id)
     }
 
     pub fn get(&self, id: &str) -> Option<&ContextModule> {

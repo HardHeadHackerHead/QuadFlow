@@ -220,6 +220,7 @@ JSON Schema `packages/plugin-api/schema/agent-provider.schema.json` (`$id`
     },
 
     "contextFile": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Project-root agent instructions file, e.g. CLAUDE.md, AGENTS.md" },
+    "contextFiles": { "type": "object", "properties": { "user": { "type": "string", "description": "User-wide instructions file template, e.g. {home}/.claude/CLAUDE.md (§7.4)" } } },
 
     "scaffold": {
       "type": "object", "additionalProperties": false, "required": ["from", "into"],
@@ -545,6 +546,7 @@ For each file in `files`:
 
 CLI: `quadflow context list` (modules with enabled flag + source plugin), `enable <id>`,
 `disable <id>`, `reset`, `files list|add|remove`, `sync [--repair]`; `quadflow docs [<id>|--list]`.
+`--global` variants: §7.4.
 
 ### 7.3 Provider scaffold (`.claude/` template)
 
@@ -560,6 +562,50 @@ plugin version. Runs on project open when the provider is enabled and setting
 `agents.scaffold.<providerId>` (default `true`) is on, and on demand (Settings → Agents →
 "Set up <provider> in this project"). `CLAUDE.md.template` is gone: the context file is produced
 only by §7.2.
+
+### 7.4 All-projects (global) modules — `quadflow-core/src/context/global.rs`
+
+A module can also be on for **every** project. The set is user/machine state, so it lives in the
+app DB: setting `context/globalModules` (`string[]`); `context/globalFiles` records the files the
+region was last written to (for cleanup). It is written into a managed region of each agent's
+**user-wide** instructions file, taken from the provider spec — core names no agent:
+
+```jsonc
+"contextFiles": { "user": "{home}/.claude/CLAUDE.md" }   // claude-code
+"contextFiles": { "user": "{home}/.codex/AGENTS.md" }    // codex ($CODEX_HOME/AGENTS.md)
+```
+
+`contextFiles.user` is a path template (`{home}`, `{appData}`, `{localAppData}`) ending in `.md`;
+expanded paths must be absolute without `..`. `QUADFLOW_HOME_DIR` overrides `{home}` (tests,
+isolated runs; the CLI reads it from its env, the app from the process env).
+
+- Markers `<!-- quadflow:global-context:start — managed by QuadFlow, do not edit -->` /
+  `<!-- quadflow:global-context:end -->` (distinct from the project markers). Body:
+  `## QuadFlow (all projects)`, one intro line, then the full markdown of each known global module
+  (no base module: a QuadFlow project's own file carries it). Same rules as §7.2: content outside
+  the markers kept, atomic writes, no write when unchanged, dangling start marker → `corrupt`
+  (`quadflow context sync --global --repair`).
+- A file is created only when its directory exists (the agent is set up on this machine), else it
+  is reported `skipped`.
+- No known global module (none on, or their plugins disabled) → the region is removed from every
+  recorded file and current target; a file left empty is deleted. Files no longer a target (the
+  provider plugin went away) lose the region too.
+- **Rendered once.** A module on globally is left out of every project region, which names it
+  instead ("Enabled for all projects (in your user-wide agent instructions file): …") and does not
+  list it as an extra module. A module on both for the project and globally appears only in the
+  user-wide file. (The project file therefore depends on the machine's global set; teammates
+  without it get the module back on their next sync.)
+- Synced when the global set changes (CLI / Settings; the current project's region is re-rendered
+  too, other projects on their next open), when plugins change (`plugins_list`, which the shell
+  calls on every plugin `DataChanged`, re-syncs when the registry fingerprint changed) and at app
+  start (the shell's first `plugins_list`).
+
+CLI: `quadflow context enable|disable <id> --global`, `quadflow context sync --global [--repair]`,
+`quadflow context list [--global]` (rows carry `project`, `global` and `scope`:
+`base|project|global|both|null`, plus `globalFiles`; `--global` works outside a project). Tauri:
+`agents_context_global_get`, `agents_context_set_global_module(module, enabled, projectRoot?)`;
+`AgentContextModuleState.global`. UI: Settings → Context Modules, an "All projects" toggle per
+module next to "This project".
 
 ---
 
@@ -891,3 +937,7 @@ Tool views that launch agents (Ideas, Plans, Scripts, Ship, Issues, Missions, Gi
   helpers (scripts auto-fix) use the provider's `auto` / `accept-edits` mode, never `bypass`.
 - 2026-12-15 — §8.4 `sessions.processRegistry`: re-link a terminal when its agent process continues
   in another session (core `agents::registry`, `SessionClaims::bound`).
+- 2026-12-15 — §7.4 all-projects context modules: provider spec `contextFiles.user` (claude-code
+  `{home}/.claude/CLAUDE.md`, codex `{home}/.codex/AGENTS.md`), app setting
+  `context/globalModules`, managed region in those files, project regions leave global modules out;
+  `quadflow context … --global`, Settings "All projects" toggles.

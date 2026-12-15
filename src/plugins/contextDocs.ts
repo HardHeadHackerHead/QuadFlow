@@ -32,7 +32,7 @@ export async function suggestPluginContextDocs(pluginId: string, manifest: Plugi
   for (const d of docs) {
     const id = pluginDocModuleId(pluginId, d.id)
     const mod = state.modules.find((m) => m.module.id === id)
-    if (!mod || mod.enabled) continue
+    if (!mod || mod.enabled || mod.global) continue
     // The toast stack is mounted lazily (first plugin toast); make sure it exists.
     ensureToaster()
     toast({

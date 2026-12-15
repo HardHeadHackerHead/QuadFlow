@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { resolveDefaultWorkingDir } from '../lib/core'
-import { TerminalEnvironment, AIModelOption, ToolbarSection, ContextModuleStatus } from '../types'
-import { getAgentContext, resetAgentContext, setAgentContextModule, useAgentModelsStore } from '../lib/core/agents'
+import { TerminalEnvironment, AIModelOption, ToolbarSection, ContextModuleStatus, GlobalContextFileStatus } from '../types'
+import { getAgentContext, getGlobalAgentContext, resetAgentContext, setAgentContextModule, setGlobalAgentContextModule, useAgentModelsStore } from '../lib/core/agents'
 import { LayoutPresetType, LAYOUT_PRESETS } from '../lib/layoutUtils'
 import { detectEnvironments, listEnvironments, saveCustomEnvironments } from '../lib/environmentUtils'
 import { applyTheme } from '@quadflow/ui'
@@ -200,6 +200,8 @@ export interface AppSettingsState {
 
   // Runtime context-module state for active project (not persisted).
   contextModules: ContextModuleStatus[]
+  /** The agents' user-wide instruction files all-projects modules are written to. */
+  globalContextFiles: GlobalContextFileStatus[]
 
   // UI visibility
   showSettingsModal: boolean
@@ -255,8 +257,11 @@ interface AppSettingsActions {
 
   // Context-module management.
   // Toggles which quadflow-core module docs are injected into the agent context files.
-  loadContextModules: (projectDir: string) => Promise<void>
+  /** `null`: no project open — only the all-projects state. */
+  loadContextModules: (projectDir: string | null) => Promise<void>
   toggleContextModule: (projectDir: string, module: string, enabled: boolean) => Promise<{ success: boolean; error?: string }>
+  /** On/off for all projects (the agents' user-wide files); re-renders `projectDir`'s region. */
+  toggleGlobalContextModule: (projectDir: string | null, module: string, enabled: boolean) => Promise<{ success: boolean; error?: string }>
   resetContextModules: (projectDir: string) => Promise<{ success: boolean; error?: string }>
 
   // Session settings
@@ -552,6 +557,7 @@ export const useAppSettingsStore = create<AppSettingsStore>((set, get) => ({
   layoutPresets: { ...DEFAULT_LAYOUT_PRESET_SETTINGS },
   defaultWorkspace: { ...DEFAULT_WORKSPACE_SETTINGS },
   contextModules: [],
+  globalContextFiles: [],
   showSettingsModal: false,
   settingsModalTab: null,
 
@@ -852,17 +858,30 @@ export const useAppSettingsStore = create<AppSettingsStore>((set, get) => ({
     get().saveSettings()
   },
 
-  loadContextModules: async (projectDir: string) => {
+  loadContextModules: async (projectDir: string | null) => {
     try {
-      const ctx = await getAgentContext(projectDir)
+      const glob = await getGlobalAgentContext()
+      const modules = projectDir ? (await getAgentContext(projectDir)).modules : glob.modules.map((m) => ({ ...m, enabled: false }))
       set({
-        contextModules: ctx.modules
+        contextModules: modules
           .filter((m) => !m.module.implicit)
-          .map((m) => ({ name: m.module.id, enabled: m.enabled })),
+          .map((m) => ({ name: m.module.id, title: m.module.title, enabled: m.enabled, global: m.global })),
+        globalContextFiles: glob.files,
       })
     } catch (error) {
       console.error('[Context Modules] Failed to list:', error)
-      set({ contextModules: [] })
+      set({ contextModules: [], globalContextFiles: [] })
+    }
+  },
+
+  toggleGlobalContextModule: async (projectDir, module, enabled) => {
+    try {
+      await setGlobalAgentContextModule(module, enabled, projectDir)
+      await get().loadContextModules(projectDir)
+      return { success: true }
+    } catch (error) {
+      console.error('[Context Modules] Global toggle failed:', error)
+      return { success: false, error: String(error) }
     }
   },
 

@@ -12,6 +12,7 @@ use quadflow_core::agents::{
     AgentProviderInfo, AgentSessionInfo,
 };
 use quadflow_core::context::writer::{self, ContextSyncReport};
+use quadflow_core::context::global::{self, GlobalContextSyncReport, GlobalContextTarget};
 use quadflow_core::context::{ContextModuleInfo, ContextRegistry};
 use quadflow_core::domains::project_config;
 use quadflow_core::{CoreError, ErrorCode};
@@ -242,7 +243,20 @@ pub async fn agents_scaffold(
 #[serde(rename_all = "camelCase")]
 pub struct AgentContextModuleState {
     pub module: ContextModuleInfo,
+    /// On for this project (or the implicit base module). In the all-projects state: on globally.
     pub enabled: bool,
+    /// On for all projects (written into the agents' user-wide instruction files).
+    pub global: bool,
+}
+
+/// The all-projects context modules (agent-providers.md §7.4).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentGlobalContextState {
+    /// Every optional module; `enabled` = on for all projects.
+    pub modules: Vec<AgentContextModuleState>,
+    /// The agents' user-wide instruction files (`contextFiles.user` of the providers).
+    pub files: Vec<GlobalContextTarget>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -271,6 +285,10 @@ fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> ContextRegistry
     let Some(state) = app.try_state::<crate::plugin_host::PluginHostState>() else {
         return ContextRegistry::builtin();
     };
+    let globals = c.app_db().and_then(|db| global::global_modules(&db)).unwrap_or_else(|e| {
+        log::warn!("[agents] all-projects context modules unavailable: {e}");
+        Vec::new()
+    });
     match state.registry(c) {
         Ok(reg) => ContextRegistry::with_plugins(&reg),
         Err(e) => {
@@ -278,6 +296,66 @@ fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> ContextRegistry
             ContextRegistry::builtin()
         }
     }
+    .with_global(globals)
+}
+
+/// The user-wide instruction files of the active providers (`QUADFLOW_HOME_DIR` overrides home).
+fn global_targets(app: &AppHandle, c: &quadflow_core::Core) -> Vec<GlobalContextTarget> {
+    use tauri::Manager;
+    let providers = app
+        .try_state::<crate::plugin_host::PluginHostState>()
+        .and_then(|s| s.registry(c).ok())
+        .map(|r| quadflow_core::agents::ProviderSet::from_registry(&r))
+        .unwrap_or_default();
+    global::targets(&providers, &global::app_process_env())
+}
+
+fn global_state(app: &AppHandle, c: &quadflow_core::Core, reg: &ContextRegistry) -> AgentGlobalContextState {
+    AgentGlobalContextState {
+        modules: reg
+            .list()
+            .iter()
+            .filter(|m| !m.info.implicit)
+            .map(|m| {
+                let g = reg.is_global(&m.info.id);
+                AgentContextModuleState { enabled: g, global: g, module: m.info.clone() }
+            })
+            .collect(),
+        files: global_targets(app, c),
+    }
+}
+
+/// Rewrite the managed region of the agents' user-wide files (app start and plugin changes call
+/// this through [`sync_global_context_on_plugin_change`]).
+pub fn sync_global_context(app: &AppHandle, c: &quadflow_core::Core) -> Result<GlobalContextSyncReport, CoreError> {
+    let reg = context_registry(app, c);
+    global::sync_global(&*c.app_db()?, &reg, &global_targets(app, c), false)
+}
+
+/// Plugins (docs, provider specs) may have changed: re-sync the user-wide files in the
+/// background when the registry's fingerprint differs from the last sync. The first call
+/// (the shell's first `plugins_list` at app start) always syncs.
+pub fn sync_global_context_on_plugin_change(app: &AppHandle, c: &Arc<quadflow_core::Core>, reg: &quadflow_core::plugins::PluginRegistry) {
+    use parking_lot::Mutex;
+    use std::collections::BTreeMap;
+    static LAST: Mutex<Option<BTreeMap<String, quadflow_core::plugins::live::PluginFingerprint>>> = Mutex::new(None);
+    let next = reg.fingerprints();
+    {
+        let mut last = LAST.lock();
+        if last.as_ref() == Some(&next) {
+            return;
+        }
+        *last = Some(next);
+    }
+    let (app, c) = (app.clone(), Arc::clone(c));
+    std::thread::spawn(move || match sync_global_context(&app, &c) {
+        Ok(r) => {
+            for f in r.files.iter().filter(|f| f.changed) {
+                log::info!("[context] {} {}", if f.removed { "removed the all-projects region from" } else { "updated" }, f.path);
+            }
+        }
+        Err(e) => log::warn!("[context] all-projects context sync: {e}"),
+    });
 }
 
 fn context_state(store: &quadflow_core::store::ProjectStore, reg: &ContextRegistry) -> Result<AgentContextState, CoreError> {
@@ -286,7 +364,11 @@ fn context_state(store: &quadflow_core::store::ProjectStore, reg: &ContextRegist
         modules: reg
             .list()
             .iter()
-            .map(|m| AgentContextModuleState { enabled: m.info.implicit || ac.modules.contains(&m.info.id), module: m.info.clone() })
+            .map(|m| AgentContextModuleState {
+                enabled: m.info.implicit || ac.modules.contains(&m.info.id),
+                global: reg.is_global(&m.info.id),
+                module: m.info.clone(),
+            })
             .collect(),
         files: ac.files,
     })
@@ -318,6 +400,41 @@ pub async fn agents_context_set_module(
             writer::disable_module(&store, &reg, &actor, &module)?;
         }
         context_state(&store, &reg)
+    })
+    .await
+}
+
+/// The all-projects context modules and the user-wide files they are written to.
+#[tauri::command]
+#[specta::specta]
+pub async fn agents_context_global_get(app: AppHandle, core: State<'_, CoreState>) -> Result<AgentGlobalContextState, CoreError> {
+    let c = core.core.clone();
+    blocking(move || Ok(global_state(&app, &c, &context_registry(&app, &c)))).await
+}
+
+/// Turn a module on/off for all projects: rewrites the agents' user-wide files and, when given,
+/// the region of `projectRoot` (which leaves globally enabled modules out).
+#[tauri::command]
+#[specta::specta]
+pub async fn agents_context_set_global_module(
+    app: AppHandle,
+    core: State<'_, CoreState>,
+    module: String,
+    enabled: bool,
+    project_root: Option<String>,
+) -> Result<AgentGlobalContextState, CoreError> {
+    let (c, actor) = (core.core.clone(), core.actor.clone());
+    blocking(move || {
+        let reg = context_registry(&app, &c);
+        global::set_global_module(&*c.app_db()?, &reg, &global_targets(&app, &c), &module, enabled)?;
+        let reg = context_registry(&app, &c);
+        if let Some(root) = project_root {
+            let store = open_store(&c, &root)?;
+            if !project_config::read(&store)?.agent_context.files.is_empty() {
+                writer::sync(&store, &reg, &actor, false)?;
+            }
+        }
+        Ok(global_state(&app, &c, &reg))
     })
     .await
 }

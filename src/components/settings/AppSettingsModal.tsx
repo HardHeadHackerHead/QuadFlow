@@ -1947,12 +1947,15 @@ function IntegrationsSettings({ titleSettings, setTitleEnabled, updateTitleSetti
 }
 
 // ============== Context Modules Section ==============
-// Per-project toggles for which quadflow-core CLI module docs are injected
-// into the project's agent context files (each provider's `contextFile`).
+// Which context-module docs are injected into agent instruction files: per project (the managed
+// region of each provider's `contextFile` in the project) or for all projects (the managed region
+// of each provider's user-wide file, `contextFiles.user`, from the provider manifests).
 function ContextModulesSection() {
-  const { contextModules, toggleContextModule, resetContextModules, loadContextModules } = useAppSettingsStore()
+  const { contextModules, globalContextFiles, toggleContextModule, toggleGlobalContextModule, resetContextModules, loadContextModules } =
+    useAppSettingsStore()
   const [busyModule, setBusyModule] = useState<string | null>(null)
   const [isResetting, setIsResetting] = useState(false)
+  const [projectDir, setProjectDir] = useState<string | null>(null)
 
   // Read the active project directory lazily so we don't pull the terminal
   // store's entire state into this render.
@@ -1961,10 +1964,11 @@ function ContextModulesSection() {
     return useTerminalStore.getState().globalWorkingDirectory || null
   }
 
-  // Ensure the list is loaded when the section renders (no-op if already).
+  // Load the list when the section renders (also without a project: the all-projects state).
   useEffect(() => {
     getProjectDir().then((dir) => {
-      if (dir) loadContextModules(dir)
+      setProjectDir(dir)
+      loadContextModules(dir)
     })
   }, [loadContextModules])
 
@@ -1974,6 +1978,15 @@ function ContextModulesSection() {
     setBusyModule(module)
     try {
       await toggleContextModule(dir, module, enabled)
+    } finally {
+      setBusyModule(null)
+    }
+  }
+
+  const handleGlobalToggle = async (module: string, enabled: boolean) => {
+    setBusyModule(module)
+    try {
+      await toggleGlobalContextModule(await getProjectDir(), module, enabled)
     } finally {
       setBusyModule(null)
     }
@@ -1991,6 +2004,9 @@ function ContextModulesSection() {
   }
 
   const enabledCount = contextModules.filter((m) => m.enabled).length
+  const globalCount = contextModules.filter((m) => m.global).length
+  const writtenFiles = globalContextFiles.filter((f) => f.available)
+  const skippedFiles = globalContextFiles.filter((f) => !f.available)
 
   return (
     <div>
@@ -2003,34 +2019,70 @@ function ContextModulesSection() {
       <div className="bg-vibe-bg rounded-lg p-4 space-y-3">
         <p className="text-sm text-vibe-muted">
           The <code className="bg-vibe-surface px-1 py-0.5 rounded">quadflow</code> CLI is installed for every
-          project. Enable modules here to inject their reference docs into this project's
-          agent context files (the managed region of each provider's instructions file)
+          project. Enable modules here to inject their reference docs into the agents' instruction files
           &mdash; agents then know the module's commands without extra prompting. Disabled
           modules can still be loaded on-demand in a session via
           <code className="ml-1 bg-vibe-surface px-1 py-0.5 rounded">quadflow docs &lt;module&gt;</code>.
         </p>
+        <p className="text-xs text-vibe-muted">
+          <span className="text-vibe-text">This project</span> writes into the managed region of the project's
+          instruction files (each agent's file at the project root).{' '}
+          <span className="text-vibe-text">All projects</span> writes into a managed region of each agent's
+          user-wide instructions file
+          {writtenFiles.length > 0 ? (
+            <>
+              {' '}(
+              {writtenFiles.map((f, i) => (
+                <span key={f.path}>
+                  {i > 0 && ', '}
+                  <code className="bg-vibe-surface px-1 rounded" title={f.displayName}>{f.path}</code>
+                </span>
+              ))}
+              )
+            </>
+          ) : null}
+          , so agents see it in every folder; such a module is then left out of project files to avoid
+          duplicates. Content outside the managed regions is never touched.
+          {skippedFiles.length > 0 && (
+            <> Skipped (agent not set up here): {skippedFiles.map((f) => f.displayName).join(', ')}.</>
+          )}
+        </p>
         {contextModules.length === 0 ? (
-          <p className="text-xs text-vibe-muted italic">
-            No project selected, or context module state not yet loaded.
-          </p>
+          <p className="text-xs text-vibe-muted italic">Context module state not yet loaded.</p>
         ) : (
           <div className="space-y-1.5">
+            <div className="flex items-center justify-end gap-6 text-[10px] uppercase tracking-wide text-vibe-muted pr-1">
+              <span className="w-16 text-center">This project</span>
+              <span className="w-16 text-center">All projects</span>
+            </div>
             {contextModules.map((m) => (
               <div
                 key={m.name}
+                data-context-module={m.name}
                 className="flex items-center justify-between py-1.5 border-b border-vibe-border last:border-0"
               >
                 <div>
-                  <div className="text-sm text-vibe-text capitalize">{m.name}</div>
+                  <div className="text-sm text-vibe-text">{m.title || m.name}</div>
                   <div className="text-xs text-vibe-muted">
-                    <code>quadflow {m.name} --help</code>
+                    <code>quadflow docs {m.name}</code>
                   </div>
                 </div>
-                <ToggleSwitch
-                  enabled={m.enabled}
-                  onChange={() => handleToggle(m.name, !m.enabled)}
-                  disabled={busyModule === m.name}
-                />
+                <div className="flex items-center gap-6">
+                  <div className="w-16 flex justify-center" title={projectDir ? 'This project' : 'Open a project to enable modules for it'}>
+                    <ToggleSwitch
+                      enabled={m.enabled}
+                      onChange={() => handleToggle(m.name, !m.enabled)}
+                      disabled={busyModule === m.name || !projectDir}
+                    />
+                  </div>
+                  <div className="w-16 flex justify-center" title="All projects (user-wide agent instructions)" data-context-global-toggle={m.name}>
+                    <ToggleSwitch
+                      enabled={m.global}
+                      onChange={() => handleGlobalToggle(m.name, !m.global)}
+                      disabled={busyModule === m.name}
+                    />
+                  </div>
+                </div>
               </div>
             ))}
           </div>
@@ -2038,14 +2090,15 @@ function ContextModulesSection() {
         {contextModules.length > 0 && (
           <div className="flex items-center justify-between pt-2 border-t border-vibe-border">
             <div className="text-xs text-vibe-muted">
-              {enabledCount} of {contextModules.length} enabled
+              {projectDir ? `${enabledCount} of ${contextModules.length} on for this project · ` : ''}
+              {globalCount} on for all projects
             </div>
             <button
               onClick={handleReset}
-              disabled={isResetting || enabledCount === 0}
+              disabled={isResetting || enabledCount === 0 || !projectDir}
               className="text-xs text-red-400 hover:text-red-300 disabled:text-vibe-muted disabled:cursor-not-allowed transition-colors"
             >
-              {isResetting ? 'Resetting…' : 'Disable all'}
+              {isResetting ? 'Resetting…' : 'Disable all for this project'}
             </button>
           </div>
         )}

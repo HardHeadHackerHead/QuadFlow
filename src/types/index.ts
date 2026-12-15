@@ -439,6 +439,19 @@ export function isTileTool(id: string): boolean {
  */
 export interface ContextModuleStatus {
   name: string
+  title: string
+  /** On for the project (per-project toggle). */
   enabled: boolean
+  /** On for all projects (written into the agents' user-wide instruction files). */
+  global: boolean
+}
+
+/** An agent's user-wide instructions file that all-projects context modules go to. */
+export interface GlobalContextFileStatus {
+  providerId: string
+  displayName: string
+  path: string
+  /** Its directory exists (the agent is set up on this machine), so it is written. */
+  available: boolean
 }
 

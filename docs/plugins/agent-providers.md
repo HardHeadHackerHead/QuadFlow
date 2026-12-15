@@ -47,6 +47,9 @@ toolbar and onboarding. Spec: [agent-providers.md](../architecture/agent-provide
   the new session file after launch) or `none`.
 - `contextFile`: the project-root instructions file the agent reads; QuadFlow writes enabled
   context modules into it.
+- `contextFiles.user` (API 1.5, optional): the user-wide instructions file the agent reads in every
+  project, as a path template (`{home}/.claude/CLAUDE.md`). Context modules the user turns on for
+  *all projects* are written into a managed region there (only when its directory exists).
 - `scaffold`: copy a directory from the plugin into the project (e.g. a `.claude/` template).
 - `attention.patterns`: regexes on terminal output that mean "the agent waits for you".
 

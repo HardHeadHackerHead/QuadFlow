@@ -71,7 +71,7 @@ Permissions: see [permissions.md](permissions.md). "—" means no permission nee
 | `ctx.clipboard` | `readText`, `writeText`, `writeImage` | `clipboard:read` / `clipboard:write` |
 | `ctx.sidecar` | `request`, `notify`, `onNotification`, `status`, `onStatus`, `restart`, `logs` — the plugin's own sidecar ([sidecars.md](sidecars.md)) | — |
 | `ctx.commands` | `register(id, handler)`, `execute('<plugin>/<cmd>' \| 'core/<cmd>', args)` | — |
-| `ctx.ui` | `openTile` (with initial `state`), `closeTile`, `focusTile`, `onTileClosed` (1.2), `showTerminalView` (1.5), `confirm`, `prompt`, `pickFile`, `theme`, `onThemeChange` | — |
+| `ctx.ui` | `openTile` (with initial `state`), `closeTile`, `focusTile`, `onTileClosed` (1.2), `showTerminalView` (1.5), `onFileDrop` (1.5: files dragged from the OS onto your tiles), `confirm`, `prompt`, `pickFile`, `theme`, `onThemeChange` | — |
 | `ctx.overlay` | `isAnyOpen`, `onChange`, `register` (overlays not built with `@quadflow/ui`) | — |
 | `ctx.native` (trusted only) | `mainWindowHandle`, `tileGeometry`, `onTileGeometry`, `createChildWebview` (`anchor` selector, 1.2), `captureRegion` | `native:windows|webview|screen-capture` |
 
@@ -134,6 +134,32 @@ const off = ctx.fs.watch(file.homePath, 'home', async () => {
 for the next read) and a single long line whole; `tail` starts at a line start. Both need the same
 permission as `readText` for the scope. `ctx.ui.showTerminalView({ terminalId, viewId, layout })`
 opens a view from code (e.g. a command).
+
+## Files dropped from the OS (API 1.5)
+
+Files and folders dragged from Explorer, Finder or the desktop onto one of your tiles (or terminal
+views) arrive through `ctx.ui.onFileDrop`. Only the plugin whose tile is under the cursor gets the
+events, and its tiles are highlighted as drop targets only while it listens. On `drop` the paths
+are readable with the `'absolute'` fs scope for the session, like paths from `ui.pickFile` — no
+`fs:read:any` needed. Sandboxed plugins get the same events.
+
+```tsx
+import { useFileDrop, type TileProps } from '@quadflow/plugin-api'
+
+function Composer({ ctx, instance }: TileProps) {
+  const drop = useFileDrop(instance.id, async (paths) => {
+    for (const p of paths) {
+      const st = await ctx.fs.stat(p, 'absolute')   // files and folders
+      if (st.kind === 'file') attach(p, await ctx.fs.readBytes(p, 'absolute'))
+    }
+  })
+  return <div className={drop.over ? 'ring-2 ring-vibe-primary' : ''}>…</div>
+}
+```
+
+Without the hook: `ctx.ui.onFileDrop((e) => …)` with `e.kind` `enter` / `over` / `leave` / `drop`,
+`e.paths`, `e.instanceId` (compare with your tile's `instance.id`), `e.terminalId` for a terminal
+view, and `e.x` / `e.y` (CSS px). Drops on a plain terminal type the paths into it instead.
 
 ## UI building blocks
 

@@ -42,7 +42,13 @@ pub struct PluginHostState {
     pub(crate) agents: Arc<agents::AgentsSlot>,
     /// Plugin sidecars (PL-7), created on first use.
     pub(crate) sidecars: OnceLock<quadflow_core::plugins::sidecar::SidecarSupervisor>,
+    /// Paths of the last native file drop (OS → a QuadFlow window) and when it happened.
+    /// `ui.onFileDrop`: the shell may add exactly these to a plugin's fs allowlist.
+    dropped: Mutex<Option<(std::time::Instant, Vec<std::path::PathBuf>)>>,
 }
+
+/// How long after a native drop the shell may still hand its paths to a plugin.
+const DROP_GRANT_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl PluginHostState {
     /// The dispatch environment (built on first use).
@@ -78,6 +84,32 @@ impl PluginHostState {
         *self.registry.write() = None;
     }
 
+    /// A native file drop landed on one of the app's windows.
+    pub(crate) fn record_drop(&self, paths: &[std::path::PathBuf]) {
+        *self.dropped.lock() = Some((std::time::Instant::now(), paths.to_vec()));
+    }
+
+    /// `ui.onFileDrop` (API 1.5): add those of `paths` that were part of the last native drop
+    /// (within [`DROP_GRANT_WINDOW`]) to `plugin_id`'s fs `absolute` allowlist, like
+    /// `ui.pickFile`. Returns the paths granted; anything else is ignored.
+    pub fn allow_dropped(&self, app: &AppHandle<Wry>, plugin_id: &str, paths: &[String]) -> Result<Vec<String>, CoreError> {
+        let dropped = match &*self.dropped.lock() {
+            Some((at, p)) if at.elapsed() <= DROP_GRANT_WINDOW => p.clone(),
+            _ => return Ok(Vec::new()),
+        };
+        let env = self.env(app)?;
+        self.registry(&env.core)?.require(plugin_id)?;
+        let mut out = Vec::new();
+        for p in paths {
+            let path = std::path::Path::new(p);
+            if dropped.iter().any(|d| d == path) {
+                env.session.allow_path(plugin_id, path);
+                out.push(p.clone());
+            }
+        }
+        Ok(out)
+    }
+
     pub fn add_subscription(&self, guard: SubscriptionGuard) -> u32 {
         let id = self.next_sub.fetch_add(1, Ordering::SeqCst) + 1;
         self.subs.lock().insert(id, guard);
@@ -108,10 +140,17 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     // Clean exit: stop sidecars gracefully (shutdown → exit → kill). A crash or
     // forced kill is covered by the Job Object / process group they run in.
     let sidecar_exit = tauri::plugin::Builder::<R>::new("qf-plugin-sidecars")
-        .on_event(|app, ev| {
-            if let tauri::RunEvent::Exit = ev {
-                sidecars::stop_all(app);
+        .on_event(|app, ev| match ev {
+            tauri::RunEvent::Exit => sidecars::stop_all(app),
+            // Native file drops (ui.onFileDrop): remember the paths, so the shell can only
+            // grant a plugin what the user actually dropped.
+            tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }), .. }
+            | tauri::RunEvent::WebviewEvent { event: tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }), .. } => {
+                if let Some(s) = app.try_state::<PluginHostState>() {
+                    s.record_drop(paths);
+                }
             }
+            _ => {}
         })
         .build();
     builder.manage(PluginHostState::default()).plugin(sidecar_exit)

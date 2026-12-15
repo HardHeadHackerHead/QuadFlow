@@ -70,6 +70,8 @@ pub async fn plugins_list(
         plugin_host::dev::sync(&app, &reg);
         // Live changes (§12.4), also from the CLI: restart / stop sidecars whose plugin changed.
         plugin_host::live::sync(&app, &reg);
+        // All-projects context modules: plugin docs / provider specs may have changed.
+        crate::commands::agents::sync_global_context_on_plugin_change(&app, &c, &reg);
         Ok(reg.list(include_unsupported))
     })
     .await
@@ -445,6 +447,17 @@ pub async fn plugin_invoke(
     check_caller(&webview)?;
     let app = webview.app_handle().clone();
     blocking(move || plugin_host::invoke(&app, &plugin_id, &method, params.0).map(PluginHostJson)).await
+}
+
+/// `ui.onFileDrop` (API 1.5): the shell routed a native file drop to `plugin_id`'s tile. Those
+/// of `paths` that were part of the last native drop join the plugin's fs `absolute` allowlist
+/// for the session (like `ui.pickFile`); returns the paths granted.
+#[tauri::command]
+#[specta::specta]
+pub async fn plugins_allow_dropped_paths(webview: Webview, plugin_id: String, paths: Vec<String>) -> Result<Vec<String>, CoreError> {
+    check_caller(&webview)?;
+    let app = webview.app_handle().clone();
+    blocking(move || app.state::<plugin_host::PluginHostState>().allow_dropped(&app, &plugin_id, &paths)).await
 }
 
 /// Start a host-API stream (`data.onDidChange`, `terminals.onData`, `fs.watch`,

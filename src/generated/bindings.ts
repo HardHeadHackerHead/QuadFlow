@@ -10,6 +10,13 @@ export const commands = {
 	agentsCatalogRefresh: () => typedError<AgentCatalogStatus, CoreError_Serialize>(__TAURI_INVOKE("agents_catalog_refresh")),
 	agentsCatalogStatus: () => typedError<AgentCatalogStatus, CoreError_Serialize>(__TAURI_INVOKE("agents_catalog_status")),
 	agentsContextGet: (projectRoot: string) => typedError<AgentContextState, CoreError_Serialize>(__TAURI_INVOKE("agents_context_get", { projectRoot })),
+	/**  The all-projects context modules and the user-wide files they are written to. */
+	agentsContextGlobalGet: () => typedError<AgentGlobalContextState, CoreError_Serialize>(__TAURI_INVOKE("agents_context_global_get")),
+	/**
+	 *  Turn a module on/off for all projects: rewrites the agents' user-wide files and, when given,
+	 *  the region of `projectRoot` (which leaves globally enabled modules out).
+	 */
+	agentsContextSetGlobalModule: (module: string, enabled: boolean, projectRoot: string | null) => typedError<AgentGlobalContextState, CoreError_Serialize>(__TAURI_INVOKE("agents_context_set_global_module", { module, enabled, projectRoot })),
 	agentsContextReset: (projectRoot: string) => typedError<AgentContextState, CoreError_Serialize>(__TAURI_INVOKE("agents_context_reset", { projectRoot })),
 	agentsContextSetFiles: (projectRoot: string, files: string[]) => typedError<AgentContextState, CoreError_Serialize>(__TAURI_INVOKE("agents_context_set_files", { projectRoot, files })),
 	agentsContextSetModule: (projectRoot: string, module: string, enabled: boolean) => typedError<AgentContextState, CoreError_Serialize>(__TAURI_INVOKE("agents_context_set_module", { projectRoot, module, enabled })),
@@ -119,6 +126,12 @@ export const commands = {
 	 *  (each must be declared by its manifest).
 	 */
 	pluginsGrant: (id: string, permissions: string[]) => typedError<PluginInfo_Serialize, CoreError_Serialize>(__TAURI_INVOKE("plugins_grant", { id, permissions })),
+	/**
+	 *  `ui.onFileDrop` (API 1.5): the shell routed a native file drop to `plugin_id`'s tile. Those
+	 *  of `paths` that were part of the last native drop join the plugin's fs `absolute` allowlist
+	 *  for the session (like `ui.pickFile`); returns the paths granted.
+	 */
+	pluginsAllowDroppedPaths: (pluginId: string, paths: string[]) => typedError<string[], CoreError_Serialize>(__TAURI_INVOKE("plugins_allow_dropped_paths", { pluginId, paths })),
 	/**  All plugins; `includeUnsupported` adds those not built for this OS. */
 	pluginsList: (includeUnsupported: boolean) => typedError<PluginInfo_Serialize[], CoreError_Serialize>(__TAURI_INVOKE("plugins_list", { includeUnsupported })),
 	/**  Plan installing `pluginId` from `sourceId` (or any enabled source). Shows in the consent dialog. */
@@ -594,7 +607,10 @@ export type AgentContextDocContribution = {
 
 export type AgentContextModuleState = {
 	module: ContextModuleInfo,
+	/**  On for this project (or the implicit base module). In the all-projects state: on globally. */
 	enabled: boolean,
+	/**  On for all projects (written into the agents' user-wide instruction files). */
+	global: boolean,
 };
 
 export type AgentContextState = {
@@ -656,6 +672,14 @@ export type AgentDetection = {
 export type AgentEffortsInfo = {
 	values: string[],
 	default: string,
+};
+
+/**  The all-projects context modules (agent-providers.md §7.4). */
+export type AgentGlobalContextState = {
+	/**  Every optional module; `enabled` = on for all projects. */
+	modules: AgentContextModuleState[],
+	/**  The agents' user-wide instruction files (`contextFiles.user` of the providers). */
+	files: GlobalContextTarget[],
 };
 
 /**  Procedural hooks a provider plugin implements (§4.2). */
@@ -1610,6 +1634,16 @@ export type FlyoutSpec_Serialize = {
 	/**  `[width, height]`. */
 	defaultSize?: [number, number] | null,
 	minSize?: [number, number] | null,
+};
+
+/**  One agent's user-wide instructions file. */
+export type GlobalContextTarget = {
+	providerId: string,
+	displayName: string,
+	/**  Absolute path (the provider's `contextFiles.user`, expanded). */
+	path: string,
+	/**  Its directory exists, so the file can be written. */
+	available: boolean,
 };
 
 export type GlobalTile = {

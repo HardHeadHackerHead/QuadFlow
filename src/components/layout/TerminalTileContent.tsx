@@ -80,6 +80,7 @@ export default function TerminalTileContent({ terminal }: TerminalTileContentPro
           : 'border-vibe-border'
       }`}
       onClick={handleFocus}
+      data-qf-terminal-tile={terminal.id}
     >
       <div
         ref={rowRef}

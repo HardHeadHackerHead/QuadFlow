@@ -145,6 +145,14 @@
     },
 
     "contextFile": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Project-root agent instructions file, e.g. AGENTS.md" },
+    "contextFiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "API 1.5: instruction files beyond the project's contextFile",
+      "properties": {
+        "user": { "type": "string", "pattern": "^\\{(home|appData|localAppData)\\}/[A-Za-z0-9._/-]+\\.md$", "description": "User-wide instructions file the agent reads in every project, e.g. {home}/.claude/CLAUDE.md; QuadFlow writes globally enabled context modules into a managed region there" }
+      }
+    },
 
     "scaffold": {
       "type": "object",

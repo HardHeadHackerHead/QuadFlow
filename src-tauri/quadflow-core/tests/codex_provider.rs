@@ -57,6 +57,8 @@ fn manifest_is_valid_and_contributes_codex() {
     assert!(errs.is_empty(), "{errs:?}");
     let s = spec();
     assert_eq!((s.id.as_str(), s.context_file.as_str()), ("codex", "AGENTS.md"));
+    // Codex reads `$CODEX_HOME/AGENTS.md` (default `~/.codex`) in every project: all-projects modules.
+    assert_eq!(s.context_files.user.as_deref(), Some("{home}/.codex/AGENTS.md"));
     assert_eq!(s.launch.approval_modes.supported(), [Mode::Default, Mode::Plan, Mode::Auto, Mode::Bypass]);
 }
 

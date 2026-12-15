@@ -22,7 +22,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
-import { definePlugin, terminalViewContext, usePluginContext, type SidecarStatus, type TileProps } from '@quadflow/plugin-api'
+import { definePlugin, terminalViewContext, useFileDrop, usePluginContext, type SidecarStatus, type TileProps } from '@quadflow/plugin-api'
 import { Badge, Button, useTheme } from '@quadflow/ui'
 import { CHECKS, SANDBOX_CHECKS, activatedAt, checksFor, markActivated, runCheck, type ApiCheck, type CheckResult } from './apiTests'
 import './hello.css'
@@ -273,12 +273,52 @@ function HelloTile({ mode, instance, setTitle, setState }: TileProps) {
           all Hello tiles: {total}
         </span>
       </div>
+      <FileDropPanel instanceId={instance.id} />
       <SidecarPanel />
       <ApiPanel instanceId={instance.id} />
       {ctx.plugin.isolation === 'sandboxed' && (
         <ChecksPanel instanceId={instance.id} title="Sandbox isolation" checks={SANDBOX_CHECKS} testId="hello-sandbox" />
       )}
     </div>
+  )
+}
+
+/**
+ * Files dragged from the OS onto this tile (API 1.5 `ui.onFileDrop` / `useFileDrop`): shows the
+ * drag-over state and the dropped paths, and stats the first one through the `absolute` fs scope
+ * (readable only because the drop granted it).
+ */
+function FileDropPanel({ instanceId }: { instanceId: string }) {
+  const ctx = usePluginContext()
+  const [dropped, setDropped] = useState<{ paths: string[]; stat: string; terminalId?: string } | null>(null)
+  const drop = useFileDrop(instanceId, (paths, e) => {
+    const first = paths[0]
+    if (!first) return
+    ctx.fs.stat(first, 'absolute').then(
+      (st) => setDropped({ paths, terminalId: e.terminalId, stat: st ? `${st.kind} ${st.size}` : "missing" }),
+      (err: unknown) => setDropped({ paths, terminalId: e.terminalId, stat: `error: ${err instanceof Error ? err.message : String(err)}` }),
+    )
+  })
+  if (!ctx.api.has('ui.onFileDrop')) return null
+  return (
+    <dl className="qf-hello__facts" data-testid="hello-file-drop" data-over={drop.over ? 'true' : 'false'}>
+      <dt>File drop</dt>
+      <dd data-testid="hello-file-drop-state">{drop.over ? `over: ${drop.paths.length} path(s)` : 'drop files here'}</dd>
+      {dropped && (
+        <>
+          <dt>Dropped</dt>
+          <dd data-testid="hello-file-drop-paths">{dropped.paths.join(' | ')}</dd>
+          <dt>Stat (absolute scope)</dt>
+          <dd data-testid="hello-file-drop-stat">{dropped.stat}</dd>
+          {dropped.terminalId && (
+            <>
+              <dt>Terminal</dt>
+              <dd data-testid="hello-file-drop-terminal">{dropped.terminalId}</dd>
+            </>
+          )}
+        </>
+      )}
+    </dl>
   )
 }
 
@@ -305,6 +345,7 @@ function HelloTerminalView({ instance, setState }: TileProps) {
       >
         Count <span data-testid="hello-terminal-view-count">{count}</span>
       </Button>
+      <FileDropPanel instanceId={instance.id} />
     </div>
   )
 }
