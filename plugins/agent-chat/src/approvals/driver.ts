@@ -65,6 +65,17 @@ export async function runSteps(target: KeyTarget, steps: readonly Step[], o: Run
         case 'until':
           if (!(await waitFor(s.test, s.timeoutMs)) && s.required) return { ok: false, error: `The terminal did not show ${s.label}.` }
           break
+        case 'screen': {
+          let built: Step[] = []
+          try {
+            built = s.build(target.screen())
+          } catch {
+            built = []
+          }
+          const r = await run(built)
+          if (!r.ok) return r
+          break
+        }
         case 'if':
           if (await waitFor(s.test, s.timeoutMs)) {
             const r = await run(s.then)

@@ -5,8 +5,10 @@
  * - a tool permission prompt (screen-detected, believed while the transcript has a call waiting
  *   for its result or Claude Code's process status says it waits) → `PermissionPanel`,
  * - the plan approval of an ExitPlanMode call → `PermissionPanel` with the plan,
- * - an AskUserQuestion call (from the transcript; keys only once the dialog is confirmed on
- *   screen) → `AskPanel`.
+ * - the AskUserQuestion dialog read from the screen (Claude Code 2.1.3xx writes the call to the
+ *   transcript only together with its answer) → `AskPanel` per question, `AskReviewPanel` for
+ *   the review step; or, where the transcript has the call while it waits (older versions), one
+ *   `AskPanel` for all questions (keys only once the dialog is confirmed on screen).
  *
  * Renders nothing otherwise. `useApprovals` is the same logic as a hook for hosts that need to
  * know whether the slot is in use (the composer dock hides "Working…" and disables the mode pill then).
@@ -17,14 +19,14 @@ import type { Transcript } from '../parse'
 import { encodeMessage } from '../interaction/input'
 import type { PermissionPrompt } from '../interaction/prompt'
 import { useTerminalWatch, type TerminalWatch } from '../interaction/terminal'
-import { askOnScreen, parseAskInput, type AskAnswer } from './ask'
+import { askOnScreen, parseAskInput, parseAskScreen, type AskAnswer, type ScreenAsk, type ScreenQuestion } from './ask'
 import { runSteps, type KeyTarget } from './driver'
-import { askSteps, permissionSteps, type PermissionChoice, type Step } from './keys'
+import { askSteps, chatAboutSteps, permissionSteps, reviewSteps, screenAskSteps, tabSteps, type PermissionChoice, type Step } from './keys'
 import { promptSubject } from './options'
-import { pendingInteraction, type PendingInteraction } from './pending'
+import { pendingInteraction, type PendingInteraction, type ToolItem } from './pending'
 import { isWaiting, useProcessStatus, useTerminalAgent, type ProcStatus } from './processStatus'
 import { PermissionPanel } from './PermissionPanel'
-import { AskPanel } from './AskPanel'
+import { AskPanel, AskReviewPanel } from './AskPanel'
 import '../styles/approvals.css'
 
 export interface ApprovalDockProps {
@@ -39,6 +41,8 @@ export type ApprovalView =
   | { kind: 'permission'; prompt: PermissionPrompt; pending: PendingInteraction | null }
   | { kind: 'plan'; prompt: PermissionPrompt; pending: PendingInteraction }
   | { kind: 'ask'; pending: PendingInteraction; live: boolean }
+  /** The question dialog as read from the screen (one question, or the review step). */
+  | { kind: 'screenAsk'; ask: ScreenAsk }
 
 export interface Approvals {
   view: ApprovalView | null
@@ -60,7 +64,9 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
   const agent = useTerminalAgent(ctx, terminalId)
   const pending = useMemo(() => pendingInteraction(transcript.items), [transcript.items, transcript.rev])
   const isClaude = agent?.providerId === 'claude-code'
-  const status = useProcessStatus(ctx, isClaude ? (agent?.sessionId ?? null) : null, !!pending || !!state.prompt)
+  // Claude Code: follow its process status all along — a question dialog is only visible on the
+  // screen and in the status ("waiting"), never in the transcript while it is open.
+  const status = useProcessStatus(ctx, isClaude ? (agent?.sessionId ?? null) : null, !!pending || !!state.prompt || isClaude)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
@@ -73,8 +79,29 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
     return () => clearInterval(t)
   }, [asking])
 
+  // The question dialog read from the screen, while Claude Code waits for input (or while one is
+  // shown, until it leaves the screen). Kept as long as its key (the step) stays the same.
+  const [screenAsk, setScreenAsk] = useState<ScreenAsk | null>(null)
+  const waiting = isWaiting(status)
+  const lookForAsk = isClaude && !!watch && state.hasSignal && !state.exited && pending?.kind !== 'ask' && (waiting || status === null || !!screenAsk)
+  useEffect(() => {
+    if (!lookForAsk || !watch) {
+      setScreenAsk(null)
+      return
+    }
+    const read = () => {
+      const next = parseAskScreen(watch.markedScreen())
+      setScreenAsk((cur) => (cur?.key === next?.key ? cur : next))
+    }
+    read()
+    const t = setInterval(read, 500)
+    return () => clearInterval(t)
+  }, [lookForAsk, watch])
+  // A status that says the agent is busy again: the dialog left (the screen may still show it).
+  const shownAsk = screenAsk && (waiting || status === null) ? screenAsk : null
+
   // A new pending call / prompt: forget the last error.
-  const key = pending?.item.toolUseId ?? state.prompt?.signature ?? ''
+  const key = pending?.item.toolUseId ?? shownAsk?.key ?? state.prompt?.signature ?? ''
   useEffect(() => setError(null), [key])
 
   const view = useMemo<ApprovalView | null>(() => {
@@ -84,6 +111,7 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
       const live = !!watch && state.hasSignal && (askOnScreen(watch.screen(), qs) || isWaiting(status))
       return { kind: 'ask', pending, live }
     }
+    if (shownAsk) return { kind: 'screenAsk', ask: shownAsk }
     const prompt = state.prompt
     if (!prompt) return null
     if (pending?.kind === 'plan') return { kind: 'plan', prompt, pending }
@@ -91,7 +119,7 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
     if (pending || isWaiting(status)) return { kind: 'permission', prompt, pending }
     return null
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.exited, state.prompt, state.hasSignal, pending, status, watch, tick])
+  }, [state.exited, state.prompt, state.hasSignal, pending, status, watch, tick, shownAsk])
 
   const answer = useCallback(
     async (steps: Step[], holdMs = 1500) => {
@@ -140,6 +168,45 @@ export function ApprovalDockView({ approvals: a, cwd }: { approvals: Approvals; 
   }, [sentFor, askId])
 
   if (!v) return null
+  if (v.kind === 'screenAsk') {
+    const canWrite = !!a.watch && !!a.watch.state.hasSignal
+    if (v.ask.kind === 'review') {
+      return (
+        <AskReviewPanel
+          key={v.ask.key}
+          items={v.ask.items}
+          incomplete={v.ask.incomplete}
+          live
+          canWrite={canWrite}
+          busy={a.busy}
+          error={a.error}
+          onSubmit={() => void a.answer(reviewSteps(true), 3000)}
+          onCancel={() => void a.answer(reviewSteps(false), 1500)}
+          onTerminal={a.focusTerminal}
+        />
+      )
+    }
+    const s = v.ask
+    return (
+      <AskPanel
+        key={s.key}
+        item={screenItem(s)}
+        live
+        canWrite={canWrite}
+        busy={a.busy}
+        error={a.error}
+        initial={[{ picked: s.checked.flatMap((on, i) => (on ? [i] : [])), other: null }]}
+        step={stepLabel(s)}
+        tabs={s.tabs}
+        current={s.current}
+        onTab={s.current >= 0 ? (i) => void a.answer(tabSteps(s.current, i), 800) : undefined}
+        submitLabel={submitLabel(s)}
+        onSubmit={(answers) => void a.answer(screenAskSteps(s, answers[0] ?? { picked: [], other: null }), 3000)}
+        onChat={s.chatNumber !== null ? () => void a.answer(chatAboutSteps(s.chatNumber!), 1500) : undefined}
+        onTerminal={a.focusTerminal}
+      />
+    )
+  }
   if (v.kind === 'ask') {
     const item = v.pending.item
     const submit = (answers: AskAnswer[]) => {
@@ -180,4 +247,40 @@ export function ApprovalDockView({ approvals: a, cwd }: { approvals: Approvals; 
       onTerminal={a.focusTerminal}
     />
   )
+}
+
+/** A stand-in tool item for a question read from the screen (`AskPanel` reads `input.questions`). */
+function screenItem(s: ScreenQuestion): ToolItem {
+  const q = s.question
+  return {
+    kind: 'tool',
+    id: `screen-ask:${s.key}`,
+    at: null,
+    toolUseId: `screen-ask:${s.key}`,
+    name: 'AskUserQuestion',
+    input: {
+      questions: [
+        {
+          question: q.question,
+          header: q.header,
+          multiSelect: q.multiSelect,
+          options: q.options.map((o) => ({ label: o.label, description: o.description })),
+        },
+      ],
+    },
+    result: null,
+  }
+}
+
+/** "Question 2 of 3" from the tab bar (the highlighted tab is the one shown). */
+function stepLabel(s: ScreenQuestion): string | undefined {
+  if (s.tabs.length < 2 || s.current < 0) return undefined
+  return `Question ${s.current + 1} of ${s.tabs.length}`
+}
+
+/** "Next" while other questions still wait, else "Answer". */
+function submitLabel(s: ScreenQuestion): string {
+  if (s.action && /^next$/i.test(s.action)) return 'Next'
+  const open = s.tabs.filter((t, i) => !t.done && i !== s.current).length
+  return open > 0 ? 'Next' : 'Answer'
 }

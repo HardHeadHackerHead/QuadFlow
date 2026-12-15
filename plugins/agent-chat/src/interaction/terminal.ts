@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import type { Disposable, PluginContext } from '@quadflow/plugin-api'
 import { detectPermissionPrompt, type PermissionPrompt } from './prompt'
-import { renderScreen } from './screen'
+import { inferCols, renderScreen } from './screen'
 import { PASTE_START, SUBMIT_DELAY_MS } from './input'
 
 /** Raw output kept for the screen model. */
@@ -42,6 +42,7 @@ export class TerminalWatch {
   private stopped = false
   private notifiedOutputAt = 0
   private screenCache: { buf: string; lines: string[] } | null = null
+  private markedCache: { buf: string; lines: string[] } | null = null
 
   constructor(
     private ctx: PluginContext,
@@ -184,11 +185,24 @@ export class TerminalWatch {
     if (this.screenCache && this.screenCache.buf === this.buf) return this.screenCache.lines
     let lines: string[]
     try {
-      lines = renderScreen(this.buf)
+      lines = renderScreen(this.buf, { cols: inferCols(this.buf) })
     } catch {
       lines = []
     }
     this.screenCache = { buf: this.buf, lines }
+    return lines
+  }
+
+  /** Like {@link screen}, with highlighted runs marked (`renderScreen` `marks`). Cached the same way. */
+  markedScreen(): string[] {
+    if (this.markedCache && this.markedCache.buf === this.buf) return this.markedCache.lines
+    let lines: string[]
+    try {
+      lines = renderScreen(this.buf, { marks: true, cols: inferCols(this.buf) })
+    } catch {
+      lines = []
+    }
+    this.markedCache = { buf: this.buf, lines }
     return lines
   }
 }

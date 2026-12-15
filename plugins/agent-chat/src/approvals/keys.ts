@@ -16,12 +16,14 @@
  * depends on the TUI having moved on.
  */
 import { detectPermissionPrompt, type PermissionPrompt } from '../interaction/prompt.ts'
-import { askReviewOnScreen, questionOnScreen, type AskAnswer, type AskQuestion } from './ask.ts'
+import { askReviewOnScreen, parseAskScreen, questionOnScreen, type AskAnswer, type AskQuestion, type ScreenQuestion } from './ask.ts'
 import { optionRole } from './options.ts'
 
 export const KEY = {
   up: '\x1b[A',
   down: '\x1b[B',
+  right: '\x1b[C',
+  left: '\x1b[D',
   tab: '\t',
   enter: '\r',
   esc: '\x1b',
@@ -41,6 +43,8 @@ export type Step =
   | { t: 'if'; test: ScreenTest; timeoutMs: number; then: Step[] }
   /** A normal message into the agent's main prompt (typed / pasted, then Enter). */
   | { t: 'message'; text: string }
+  /** Steps that depend on the screen at this point (e.g. where the cursor is), built then. */
+  | { t: 'screen'; build: (screen: string[]) => Step[] }
 
 /** Text for a single-line TUI text field: no control characters, line breaks as spaces. */
 export function fieldText(s: string): string {
@@ -141,4 +145,67 @@ export function askSteps(questions: readonly AskQuestion[], answers: readonly As
     steps.push({ t: 'if', test: askReviewOnScreen, timeoutMs: 2500, then: [pause(120), key(KEY.enter)] })
   }
   return steps
+}
+
+/**
+ * Answer the question dialog step shown on screen now (`parseAskScreen`), one question at a time:
+ * with several questions the dialog then shows the next one (or its review step), which the chat
+ * reads again and shows as the next card.
+ *
+ * - Single-select: the option's digit (picks and moves on); "Other": its digit focuses the field,
+ *   type, Enter.
+ * - Multi-select: digits toggle the options whose state differs from what is ticked now; then
+ *   the cursor goes (from where it is, read from the screen) to the "Other" field to type, and on
+ *   to the Submit / Next button, Enter.
+ */
+export function screenAskSteps(s: ScreenQuestion, a: AskAnswer): Step[] {
+  const q = s.question
+  const n = q.options.length
+  const other = a.other !== null ? fieldText(a.other) : ''
+  if (!q.multiSelect) {
+    if (other) return [digit(n), pause(150), { t: 'text', data: other }, pause(80), key(KEY.enter)]
+    return a.picked.length ? [digit(a.picked[0])] : []
+  }
+  const steps: Step[] = []
+  q.options.forEach((_, i) => {
+    if (a.picked.includes(i) !== !!s.checked[i]) steps.push(digit(i), pause(60))
+  })
+  steps.push(pause(120), {
+    t: 'screen',
+    build: (screen) => {
+      const now = parseAskScreen(screen)
+      let at = now?.kind === 'question' && now.cursor >= 0 ? now.cursor : 0
+      const out: Step[] = []
+      const go = (to: number) => {
+        for (; at < to; at++) out.push(key(KEY.down))
+        for (; at > to; at--) out.push(key(KEY.up))
+      }
+      if (other) {
+        go(n)
+        out.push(pause(80), { t: 'text', data: other }, pause(80))
+      }
+      go(n + 1)
+      out.push(pause(80), key(KEY.enter))
+      return out
+    },
+  })
+  return steps
+}
+
+/** The review step after several questions: "Submit answers" (1) or "Cancel" (2). */
+export function reviewSteps(submit: boolean): Step[] {
+  return [key(submit ? '1' : '2')]
+}
+
+/** "Chat about this" (row `number` as shown): leaves the dialog to talk about the question. */
+export function chatAboutSteps(number: number): Step[] {
+  return [key(String(number))]
+}
+
+/** Move the question dialog from tab `from` to tab `to` (←/→; the Submit tab is after the last question). */
+export function tabSteps(from: number, to: number): Step[] {
+  const out: Step[] = []
+  for (let i = from; i < to; i++) out.push(key(KEY.right), pause(60))
+  for (let i = from; i > to; i--) out.push(key(KEY.left), pause(60))
+  return out
 }

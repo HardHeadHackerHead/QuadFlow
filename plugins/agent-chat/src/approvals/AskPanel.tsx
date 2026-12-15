@@ -20,18 +20,39 @@ export interface AskPanelProps {
   error: string | null
   onSubmit: (answers: AskAnswer[]) => void
   onTerminal: () => void
+  /** Answers to start from (e.g. the boxes already ticked in the terminal). */
+  initial?: AskAnswer[]
+  /** Shown next to the title, e.g. "Question 2 of 3". */
+  step?: string
+  /** Label of the submit button (default "Answer" / "Submit answers"). */
+  submitLabel?: string
+  /** Offer Claude Code's "Chat about this" (leave the dialog and talk about the question). */
+  onChat?: () => void
+  /** The dialog's tabs (several questions, read from the screen) and the one shown now. */
+  tabs?: { label: string; done: boolean }[]
+  current?: number
+  /** Switch the dialog to tab `i` (`tabs.length`: the Submit / review tab). */
+  onTab?: (i: number) => void
+}
+
+/** Grow a textarea with its text (the terminal field is one line; long answers wrap here). */
+function autoGrow(el: HTMLTextAreaElement | null) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
 }
 
 export function AskPanel(p: AskPanelProps) {
   // Keyed by the call: the transcript may hand over a new item object for the same call.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const questions = useMemo(() => parseAskInput(p.item.input), [p.item.toolUseId])
-  const [answers, setAnswers] = useState<AskAnswer[]>(() => emptyAnswers(questions))
+  const [answers, setAnswers] = useState<AskAnswer[]>(() => p.initial ?? emptyAnswers(questions))
   const [focusQ, setFocusQ] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    setAnswers(emptyAnswers(questions))
+    setAnswers(p.initial ?? emptyAnswers(questions))
     setFocusQ(0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questions])
 
   const set = (qi: number, a: AskAnswer) => setAnswers((cur) => cur.map((x, i) => (i === qi ? a : x)))
@@ -73,11 +94,47 @@ export function AskPanel(p: AskPanelProps) {
           ?
         </span>
         <span className="qf-ac__apprtitle">{questions.length === 1 ? 'The agent asks' : `The agent asks ${questions.length} questions`}</span>
+        {p.step && <span className="qf-ac__askstep">{p.step}</span>}
         <span className="qf-ac__apprspacer" />
+        {p.onChat && (
+          <button className="qf-ac__apprlink" onClick={p.onChat} disabled={!enabled} title="Leave the question and talk about it with the agent" data-testid="agent-chat-ask-chat">
+            Chat about this
+          </button>
+        )}
         <button className="qf-ac__apprlink" onClick={p.onTerminal} title="Answer in the terminal">
           Terminal
         </button>
       </div>
+      {p.tabs && p.tabs.length > 1 && (
+        <div className="qf-ac__asktabs" role="tablist" aria-label="Questions">
+          {p.tabs.map((t, i) => (
+            <button
+              key={i}
+              role="tab"
+              aria-selected={i === p.current}
+              className={`qf-ac__asktab${i === p.current ? ' qf-ac__asktab--on' : ''}${t.done ? ' qf-ac__asktab--done' : ''}`}
+              onClick={() => i !== p.current && p.onTab?.(i)}
+              disabled={!enabled || !p.onTab}
+              data-testid={`agent-chat-ask-tab${i}`}
+            >
+              <span className="qf-ac__asktabmark" aria-hidden>
+                {t.done ? '✓' : ''}
+              </span>
+              {t.label}
+            </button>
+          ))}
+          <button
+            role="tab"
+            aria-selected={false}
+            className="qf-ac__asktab qf-ac__asktab--submit"
+            onClick={() => p.onTab?.(p.tabs!.length)}
+            disabled={!enabled || !p.onTab}
+            data-testid="agent-chat-ask-tabsubmit"
+          >
+            Review
+          </button>
+        </div>
+      )}
       {questions.map((q, qi) => {
         const a = answers[qi]
         return (
@@ -122,13 +179,17 @@ export function AskPanel(p: AskPanelProps) {
                   <span className={`qf-ac__askmark qf-ac__askmark--${q.multiSelect ? 'check' : 'radio'}`} aria-hidden />
                   <kbd className="qf-ac__apprkey">{q.options.length + 1}</kbd>
                 </button>
-                <input
+                <textarea
                   className="qf-ac__askother"
-                  type="text"
+                  rows={1}
+                  ref={autoGrow}
                   value={a.other ?? ''}
                   placeholder="Other…"
                   disabled={p.busy}
-                  onChange={(e) => set(qi, q.multiSelect ? { ...a, other: e.target.value } : { picked: [], other: e.target.value })}
+                  onChange={(e) => {
+                    autoGrow(e.target)
+                    set(qi, q.multiSelect ? { ...a, other: e.target.value } : { picked: [], other: e.target.value })
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                       e.preventDefault()
@@ -158,7 +219,69 @@ export function AskPanel(p: AskPanelProps) {
         {p.error && <span className="qf-ac__apprerr">{p.error}</span>}
         <span className="qf-ac__apprspacer" />
         <button className="qf-ac__apprbtn qf-ac__apprbtn--primary" onClick={submit} disabled={!complete || !enabled} data-testid="agent-chat-ask-submit">
-          {questions.length === 1 ? 'Answer' : 'Submit answers'}
+          {p.submitLabel ?? (questions.length === 1 ? 'Answer' : 'Submit answers')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export interface AskReviewPanelProps {
+  items: { question: string; answer: string }[]
+  incomplete: boolean
+  live: boolean
+  canWrite: boolean
+  busy: boolean
+  error: string | null
+  onSubmit: () => void
+  onCancel: () => void
+  onTerminal: () => void
+}
+
+/** The review step after several questions ("Ready to submit your answers?"). */
+export function AskReviewPanel(p: AskReviewPanelProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const enabled = p.canWrite && p.live && !p.busy
+  useDockKeys(ref, enabled, (key) => {
+    if (key === 'Enter' || key === '1') {
+      p.onSubmit()
+      return true
+    }
+    if (key === '2') {
+      p.onCancel()
+      return true
+    }
+    return false
+  })
+  return (
+    <div ref={ref} className="qf-ac__appr qf-ac__appr--ask" role="dialog" aria-label="Review your answers" data-testid="agent-chat-ask-review">
+      <div className="qf-ac__apprhead">
+        <span className="qf-ac__appricon" aria-hidden>
+          ?
+        </span>
+        <span className="qf-ac__apprtitle">Review your answers</span>
+        <span className="qf-ac__apprspacer" />
+        <button className="qf-ac__apprlink" onClick={p.onTerminal} title="Answer in the terminal">
+          Terminal
+        </button>
+      </div>
+      <ul className="qf-ac__askreview">
+        {p.items.map((it, i) => (
+          <li key={i}>
+            <span className="qf-ac__askreviewq">{it.question}</span>
+            <span className="qf-ac__askreviewa">{it.answer || 'not answered'}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="qf-ac__apprfoot">
+        {p.incomplete ? <span>You have not answered all questions.</span> : p.busy ? <span>Sending…</span> : <span><kbd>Enter</kbd> submit</span>}
+        {p.error && <span className="qf-ac__apprerr">{p.error}</span>}
+        <span className="qf-ac__apprspacer" />
+        <button className="qf-ac__apprbtn" onClick={p.onCancel} disabled={!enabled} data-testid="agent-chat-ask-review-cancel">
+          Cancel
+        </button>
+        <button className="qf-ac__apprbtn qf-ac__apprbtn--primary" onClick={p.onSubmit} disabled={!enabled} data-testid="agent-chat-ask-review-submit">
+          Submit answers
         </button>
       </div>
     </div>

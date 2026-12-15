@@ -311,6 +311,11 @@
   color: rgb(var(--qf-text));
   font: inherit;
   padding: 3px 0;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .qf-ac__askother:focus {
   outline: none;
@@ -354,4 +359,68 @@
   white-space: pre-wrap;
   max-height: 200px;
   overflow: auto;
+}
+
+/* Question read from the screen: "Question 2 of 3", and the review step. */
+.qf-ac__askstep {
+  margin-left: 8px;
+  color: rgb(var(--qf-text-muted));
+  font-size: 0.9em;
+}
+.qf-ac__askreview {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qf-ac__askreview li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.qf-ac__askreviewq {
+  font-weight: 500;
+}
+.qf-ac__askreviewa {
+  color: rgb(var(--qf-success, 74 222 128));
+}
+.qf-ac__askreviewa::before {
+  content: '→ ';
+}
+
+/* The question dialog's tabs (several questions), like the CLI's tab bar. */
+.qf-ac__asktabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 0 8px;
+}
+.qf-ac__asktab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.qf-ac__asktab:hover:not(:disabled) {
+  color: rgb(var(--qf-text));
+}
+.qf-ac__asktab--on {
+  border-color: rgb(var(--qf-primary));
+  color: rgb(var(--qf-text));
+  background: rgb(var(--qf-primary) / 0.14);
+}
+.qf-ac__asktab--done .qf-ac__asktabmark {
+  color: rgb(var(--qf-success, 74 222 128));
+}
+.qf-ac__asktab:disabled {
+  cursor: default;
 }

@@ -23,12 +23,30 @@ export interface ScreenOptions {
   rows?: number
   /** Wrap at this width. Default: no wrapping. */
   cols?: number
+  /**
+   * Mark text drawn highlighted (inverse video or a background colour — how TUIs show the
+   * selected tab or row): each such run is wrapped in {@link MARK_START} … {@link MARK_END}.
+   */
+  marks?: boolean
+}
+
+/** Start / end of a highlighted run in `renderScreen(…, { marks: true })` (private-use characters). */
+export const MARK_START = '\uE000'
+export const MARK_END = '\uE001'
+
+/** Remove highlight marks from a line. */
+export function stripMarks(s: string): string {
+  return s.replace(/[\uE000\uE001]/g, '')
 }
 
 export function renderScreen(raw: string, o: ScreenOptions = {}): string[] {
   const rows = Math.max(1, o.rows ?? inferRows(raw))
   const cols = o.cols && o.cols > 0 ? o.cols : Infinity
   const lines: string[][] = [[]]
+  // Per cell: drawn highlighted (only kept with `marks`).
+  const hl: boolean[][] = [[]]
+  const marks = !!o.marks
+  let bg = false
   let top = 0 // index of the viewport's first line
   let row = 0
   let col = 0
@@ -36,7 +54,25 @@ export function renderScreen(raw: string, o: ScreenOptions = {}): string[] {
 
   const line = (r: number) => {
     while (lines.length <= r) lines.push([])
+    while (hl.length <= r) hl.push([])
     return lines[r]
+  }
+  const hline = (r: number) => {
+    line(r)
+    return hl[r]
+  }
+  /** Apply an SGR sequence's parameters to the highlight state. */
+  const sgr = (ps: number[]) => {
+    if (ps.length === 0) ps = [0]
+    for (let k = 0; k < ps.length; k++) {
+      const v = Number.isFinite(ps[k]) ? ps[k] : 0
+      if (v === 0 || v === 27 || v === 49) bg = false
+      else if (v === 7 || (v >= 40 && v <= 47) || (v >= 100 && v <= 107)) bg = true
+      else if (v === 48) {
+        bg = true
+        k += ps[k + 1] === 5 ? 2 : ps[k + 1] === 2 ? 4 : 0
+      } else if (v === 38) k += ps[k + 1] === 5 ? 2 : ps[k + 1] === 2 ? 4 : 0
+    }
   }
   const lineFeed = () => {
     row++
@@ -51,6 +87,11 @@ export function renderScreen(raw: string, o: ScreenOptions = {}): string[] {
     const l = line(row)
     while (l.length < col) l.push(' ')
     l[col] = ch
+    if (marks) {
+      const h = hline(row)
+      while (h.length < col) h.push(false)
+      h[col] = bg
+    }
     col++
   }
   const clampRow = (r: number) => Math.max(top, Math.min(r, top + rows - 1))
@@ -117,32 +158,51 @@ export function renderScreen(raw: string, o: ScreenOptions = {}): string[] {
           }
           case 'K': {
             const l = line(row)
-            if (p1 === 0) l.length = Math.min(l.length, col)
-            else if (p1 === 1) for (let k = 0; k <= col && k < l.length; k++) l[k] = ' '
-            else l.length = 0
+            const h = hl[row]
+            if (p1 === 0) {
+              l.length = Math.min(l.length, col)
+              h.length = Math.min(h.length, col)
+            } else if (p1 === 1) {
+              for (let k = 0; k <= col && k < l.length; k++) l[k] = ' '
+              for (let k = 0; k <= col && k < h.length; k++) h[k] = false
+            } else {
+              l.length = 0
+              h.length = 0
+            }
             break
           }
           case 'J':
             if (p1 === 0) {
               line(row).length = Math.min(line(row).length, col)
+              hl[row].length = Math.min(hl[row].length, col)
               lines.length = row + 1
+              hl.length = row + 1
             } else if (p1 === 1) {
-              for (let r = top; r < row; r++) line(r).length = 0
+              for (let r = top; r < row; r++) {
+                line(r).length = 0
+                hl[r].length = 0
+              }
               const l = line(row)
               for (let k = 0; k <= col && k < l.length; k++) l[k] = ' '
+              for (let k = 0; k <= col && k < hl[row].length; k++) hl[row][k] = false
             } else {
               // Erase the viewport (2) or everything (3): start over.
-              for (let r = p1 === 3 ? 0 : top; r < lines.length; r++) lines[r] = []
+              for (let r = p1 === 3 ? 0 : top; r < lines.length; r++) {
+                lines[r] = []
+                hl[r] = []
+              }
             }
             break
           case 'X': {
             const l = line(row)
             for (let k = col; k < col + count && k < l.length; k++) l[k] = ' '
+            for (let k = col; k < col + count && k < hl[row].length; k++) hl[row][k] = false
             break
           }
           case 'P': {
             const l = line(row)
             if (col < l.length) l.splice(col, count)
+            if (col < hl[row].length) hl[row].splice(col, count)
             break
           }
           case 's':
@@ -152,8 +212,11 @@ export function renderScreen(raw: string, o: ScreenOptions = {}): string[] {
             ;[row, col] = saved
             row = clampRow(row)
             break
+          case 'm':
+            if (marks) sgr(ps)
+            break
           default:
-            break // SGR and the rest: no effect on the text
+            break // the rest: no effect on the text
         }
         continue
       }
@@ -192,9 +255,37 @@ export function renderScreen(raw: string, o: ScreenOptions = {}): string[] {
     else put(ch)
   }
   // Drop trailing empty lines.
-  const out = lines.map((l) => l.join('').replace(/\s+$/, ''))
+  const out = lines.map((l, r) => {
+    if (!marks) return l.join('').replace(/\s+$/, '')
+    const h = hl[r] ?? []
+    let t = ''
+    let on = false
+    for (let k = 0; k < l.length; k++) {
+      // Spaces do not open a highlighted run (bars and padding), but stay inside one.
+      const want: boolean = !!h[k] && (on || l[k] !== ' ')
+      if (want && !on) t += MARK_START
+      if (!want && on) t += MARK_END
+      on = want
+      t += l[k]
+    }
+    if (on) t += MARK_END
+    return t.replace(/\s+(\uE001?)$/, '$1').replace(/\s+$/, '')
+  })
   while (out.length && out[out.length - 1] === '') out.pop()
   return out
+}
+
+/**
+ * The terminal's width as far as the output shows it: the length of the last long horizontal rule
+ * drawn (TUIs such as Claude Code draw full-width rules around the prompt and redraw them all the
+ * time). Infinity when there is none. Needed on Windows: ConPTY prints a full row and lets the
+ * terminal wrap at its width instead of sending a line break, so a model without the width puts
+ * the next row's text on the end of the line.
+ */
+export function inferCols(raw: string): number {
+  let last = 0
+  for (const m of raw.matchAll(/[─━]{20,}/g)) last = m[0].length
+  return last > 0 ? last : Infinity
 }
 
 /** The highest row a CUP / VPA sequence in `raw` addresses (see {@link ScreenOptions.rows}). */

@@ -23,12 +23,22 @@ every answer is "find out the CLI is waiting, then press the keys the CLI's dial
   transcript has a tool call without its result in the current turn, or Claude Code's process
   status is `waiting`.
 - **Plan approval**: the same screen prompt while an `ExitPlanMode` call is pending.
-- **Question**: an `AskUserQuestion` call is pending in the transcript. Verified on real
-  transcripts that the `tool_use` record (with all questions) is written when the dialog opens and
-  the `tool_result` only after the answer (≈40 s apart in the sample) — so the card is built from
-  the transcript. Keys are only sent while the dialog is confirmed: a question text plus one of its
-  option labels on screen (or "Ready to submit your answers?"), or process status `waiting`.
-  Otherwise the card says so and offers the terminal.
+- **Question**: read from the screen. Claude Code 2.1.3xx writes the `AskUserQuestion` call to
+  the transcript only together with its answer (measured: dialog open at 07:50:12, process status
+  `waiting "input needed"`; call + result appended at 07:50:21), so while the dialog is open the
+  transcript has nothing. `ask.ts` `parseAskScreen` reads the dialog from the screen model while
+  the process status is `waiting` (or unknown): tab bar (the highlighted tab = the one shown, via
+  `renderScreen` `marks`), question text, numbered options with descriptions, multi-select
+  `[ ]` / `[✔]` boxes and the `Submit` / `Next` button, the `Type something.` field and
+  `N. Chat about this`; or the review step (`Review your answers` … `Ready to submit your
+  answers?`). The card shows one question at a time, like the CLI, and follows the CLI's tabs
+  (clicking a tab sends ←/→). Answers are keys for the question on screen (`screenAskSteps`;
+  multi-select reads the cursor before walking to Submit). Where the transcript does have the call
+  while it waits (older versions), the old one-card-for-all-questions path still applies.
+- **Screen width**: ConPTY prints a full row and relies on the terminal wrapping at its width, so
+  the screen model must know the width or the next row's text ends up on the same line (this
+  garbled every dialog on Windows). `inferCols` takes it from the last full-width rule Claude Code
+  drew. A host API giving xterm's own screen (with attributes) would be the robust answer.
 - A card disappears when the prompt leaves the screen (it is hidden at once when answered from the
   chat and comes back if the dialog is still there after the hold time), or when the transcript
   gets the call's result.
