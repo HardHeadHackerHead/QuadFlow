@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Agent Chat's frame for pages shown with `quadflow show`. The chat loads it in an iframe with
+  sandbox="allow-scripts allow-forms" (an opaque origin: no access to QuadFlow) and posts the
+  page; this script writes it into this document. Served from the plugin's assets, so the page
+  runs under the policy below instead of the app's (which blocks inline scripts). The policy stays
+  in force after document.write: no network, no nested frames, no form submissions.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<script>
+(function () {
+  var done = false
+  addEventListener('message', function (e) {
+    var m = e.data
+    if (done || e.source !== parent || !m || m.__qfRender !== 1 || m.type !== 'load' || typeof m.html !== 'string') return
+    done = true
+    document.open()
+    document.write(m.html)
+    document.close()
+  })
+  parent.postMessage({ __qfRender: 1, type: 'ready' }, '*')
+})()
+</script>
+</head>
+<body></body>
+</html>

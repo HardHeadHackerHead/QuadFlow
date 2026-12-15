@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "agent-chat",
   "name": "Agent Chat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "See the agent session running in a terminal as a chat — Markdown, tool calls, diffs and images — instead of or beside the CLI. Follows the session live; type to the agent from the chat or the terminal, and browse or resume the project's past sessions.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
@@ -11,7 +11,13 @@
   "apiVersion": "^1.5.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
-  "activation": ["onTile"],
+  "activation": ["onTile", "onCli"],
+  "sidecar": {
+    "runtime": "node",
+    "entry": "bin/sidecar.mjs",
+    "activation": "onDemand",
+    "restart": "never"
+  },
   "contributes": {
     "tiles": [
       {
@@ -23,6 +29,15 @@
         "modes": ["pane"]
       }
     ],
+    "cliCommands": [
+      {
+        "name": "show",
+        "summary": "Show a self-contained HTML page (chart, diagram, table, mockup) inline in Agent Chat",
+        "docs": "docs/show.md",
+        "handler": { "type": "sidecar" }
+      }
+    ],
+    "agentContextDocs": [{ "id": "show", "title": "Show pages in Agent Chat", "file": "docs/show.md", "default": false }],
     "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"] }],
     "settingsPages": [
       {
@@ -359,5 +374,5 @@
       }
     }
   },
-  "permissions": ["agents:read", "agents:launch", "fs:read:home", "fs:read:project", "terminal:io"]
+  "permissions": ["agents:read", "agents:launch", "fs:read:home", "fs:read:project", "terminal:io", "sidecar:runtime:node"]
 }

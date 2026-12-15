@@ -1,0 +1,94 @@
+/* Pages shown with `quadflow show` (src/show/HtmlCard.tsx). */
+.qf-ac__htmlcard {
+  background: rgb(var(--qf-bg-elevated));
+}
+.qf-ac__htmlhead {
+  border-bottom: 1px solid rgb(var(--qf-border));
+}
+.qf-ac__htmlicon {
+  color: rgb(var(--qf-primary));
+  font-size: 13px;
+  line-height: 1;
+}
+.qf-ac__htmltitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qf-ac__htmlbtn {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+  font: inherit;
+  font-size: calc(var(--ac-font-size, 13px) * 0.846);
+  cursor: pointer;
+}
+.qf-ac__htmlbtn:hover {
+  color: rgb(var(--qf-text));
+  background: rgb(var(--qf-surface));
+  border-color: rgb(var(--qf-border));
+}
+.qf-ac__htmlbody {
+  position: relative;
+  min-height: 24px;
+}
+.qf-ac__htmlframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.qf-ac__htmlloading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--qf-text-muted));
+  pointer-events: none;
+}
+.qf-ac__htmlnote {
+  margin: 0;
+  padding: 10px 12px;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ac__htmlnote--error {
+  color: rgb(var(--qf-danger, 239 68 68));
+}
+.qf-ac__htmlcard--failed .qf-ac__cardtitle {
+  color: rgb(var(--qf-danger, 239 68 68));
+}
+.qf-ac__htmlcard--loading .qf-ac__cardtitle {
+  color: rgb(var(--qf-text-muted));
+  font-weight: 500;
+}
+
+/* Fullscreen: a window-wide overlay (portaled to <body>, outside the chat's stacking context). */
+.qf-ac__htmloverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  padding: 32px 40px;
+  background: rgb(8 8 12 / 0.72);
+  backdrop-filter: blur(4px);
+  animation: qf-ac-fade 0.15s ease;
+}
+.qf-ac__htmlcard--full {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: rgb(var(--qf-text));
+  font-size: var(--ac-font-size, 13px);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+.qf-ac__htmlcard--full .qf-ac__htmlbody {
+  flex: 1 1 auto;
+}

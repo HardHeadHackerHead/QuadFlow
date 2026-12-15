@@ -8,6 +8,7 @@ import './styles/base.css'
 import './styles/rows.css'
 import './styles/interaction.css'
 import './styles/wave2.css'
+import './styles/show.css'
 
 export default definePlugin({
   tiles: { chat: ChatView },

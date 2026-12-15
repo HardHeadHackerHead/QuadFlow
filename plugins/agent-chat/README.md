@@ -60,6 +60,40 @@ prompt), age and size. Pick one to read it as a chat (read-only; it still follow
 session is running). **Resume in terminal** starts the agent resuming that session in a new
 terminal. The picked session is remembered with the tile.
 
+### Pages from the agent (`quadflow show`)
+
+Agents can put an interactive HTML page (a chart, a diagram, a table of numbers, a UI mockup)
+inline in the chat, above their reply, with the CLI command this plugin adds:
+
+```bash
+quadflow show report.html --title "Bundle size by package"   # --json for {"ok":true,"data":{id,title,file,…}}
+```
+
+The command (Node sidecar, `sidecar/index.ts` → `bin/sidecar.mjs`; needs `node` on PATH) checks
+the file (`.html` / `.htm`, at most 2 MB, text), copies it to
+`<project>/.quadflow/local/plugins/agent-chat/renders/<id>.html` (`.quadflow-dev` in dev builds;
+later edits to the source do not change the chat) and prints `Shown in Agent Chat: <title> (<id>)`
+and the copy's path. The chat recognizes the agent's Bash / PowerShell call (Claude Code and Codex)
+and shows the copy instead of the tool row: fitted to its content height (up to 1600 px), themed
+like the chat (light / dark follow live), with a fullscreen overlay and **Show file**. A failed
+call shows its error.
+
+Agents learn the command from the context module **`agent-chat.show`** ("Show pages in Agent
+Chat", `docs/show.md`): off by default; turn it on per project with
+`quadflow context enable agent-chat.show` and off with
+`quadflow context disable agent-chat.show`. It documents the theme contract: `<html
+data-theme="dark|light">` and the `:root` variables `--qf-bg`, `--qf-surface`, `--qf-text`,
+`--qf-muted`, `--qf-border`, `--qf-accent`, `--qf-series-1…8`, `--qf-good` / `--qf-bad` /
+`--qf-warn`, `--qf-font`, `--qf-mono`.
+
+Isolation: the page runs in an iframe with `sandbox="allow-scripts allow-forms"` (an opaque
+origin: no access to QuadFlow, the plugin or the chat) loaded from the plugin's
+`assets/render-frame.html`, which receives the page by `postMessage` and writes it into itself
+under its own policy (`default-src 'none'`, inline scripts and styles only): no network, no nested
+frames, no form submissions, links do not navigate. A `srcdoc` iframe would not work: it inherits
+the app's CSP, which blocks inline scripts. While Agent Chat runs sandboxed (a non-first-party
+install) its frame may not nest frames, so the card only names the page and offers **Show file**.
+
 ## Settings
 
 Settings → Plugins → Agent Chat (applied live): color theme (Studio, QuadFlow's own colors,
@@ -105,14 +139,15 @@ view).
 | `fs:read:project` | show images and open files of the project named in messages |
 | `terminal:io` | type messages, Stop and approval answers into the agent's terminal; read its screen for the working state and prompts |
 | `agents:launch` | **Resume in terminal** in the session browser |
+| `sidecar:runtime:node` | run the `quadflow show` command (a Node sidecar, started only by the CLI) |
 
-Attached images are written to the plugin's own project folder (`projectPluginLocal`), which needs
-no permission. Opening files uses the Editor plugin's `editor/open` command.
+Attached images and shown pages are written to the plugin's own project folder
+(`projectPluginLocal`), which needs no permission. Opening files uses the Editor plugin's `editor/open` command.
 
 ## Develop
 
 ```bash
-npm run build      # dist/
-npm test           # parsers, rendering helpers, input encoding, paths, session browser
+npm run build      # dist/ and bin/sidecar.mjs (the `quadflow show` command)
+npm test           # parsers, rendering helpers, input encoding, paths, session browser, `show`
 npm run dev        # rebuild on save (with `quadflow plugins dev add .`)
 ```
