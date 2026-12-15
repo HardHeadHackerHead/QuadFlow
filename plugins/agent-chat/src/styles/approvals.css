@@ -424,3 +424,14 @@
 .qf-ac__asktab:disabled {
   cursor: default;
 }
+
+/* Options with previews: the preview the terminal shows now. */
+.qf-ac__asklive {
+  margin-top: 8px;
+}
+.qf-ac__asklivehead {
+  display: block;
+  margin-bottom: 4px;
+  color: rgb(var(--qf-text-muted));
+  font-size: 0.88em;
+}

@@ -33,6 +33,12 @@ export interface AskPanelProps {
   current?: number
   /** Switch the dialog to tab `i` (`tabs.length`: the Submit / review tab). */
   onTab?: (i: number) => void
+  /** The dialog has no "Other" text field (options with previews). */
+  noOther?: boolean
+  /** The preview the terminal shows now, for option `index` (options with previews). */
+  livePreview?: { index: number; text: string } | null
+  /** Called when an option is clicked (before submitting). */
+  onPick?: (index: number) => void
 }
 
 /** Grow a textarea with its text (the terminal field is one line; long answers wrap here). */
@@ -60,6 +66,7 @@ export function AskPanel(p: AskPanelProps) {
     const q = questions[qi]
     const next = pick(q, answers[qi], oi)
     set(qi, next)
+    if (oi >= 0) p.onPick?.(oi)
     // Single-select: move on to the next unanswered question.
     if (!q.multiSelect && oi >= 0 && qi < questions.length - 1) setFocusQ(qi + 1)
   }
@@ -75,7 +82,7 @@ export function AskPanel(p: AskPanelProps) {
     if (/^[1-9]$/.test(key)) {
       const i = Number(key) - 1
       if (i < q.options.length) choose(focusQ, i)
-      else if (i === q.options.length) choose(focusQ, -1)
+      else if (i === q.options.length && !p.noOther) choose(focusQ, -1)
       else return false
       return true
     }
@@ -167,6 +174,7 @@ export function AskPanel(p: AskPanelProps) {
                   </button>
                 )
               })}
+              {!p.noOther && (
               <div className={`qf-ac__askopt qf-ac__askopt--other${a.other !== null ? ' qf-ac__askopt--on' : ''}`}>
                 <button
                   className="qf-ac__askotherbtn"
@@ -200,7 +208,14 @@ export function AskPanel(p: AskPanelProps) {
                   data-testid={`agent-chat-ask-q${qi}-othertext`}
                 />
               </div>
+              )}
             </div>
+            {p.livePreview && q.options[p.livePreview.index] && (
+              <div className="qf-ac__asklive" data-testid="agent-chat-ask-livepreview">
+                <span className="qf-ac__asklivehead">Preview · {q.options[p.livePreview.index].label}</span>
+                <pre className="qf-ac__askpreview">{p.livePreview.text}</pre>
+              </div>
+            )}
           </fieldset>
         )
       })}

@@ -206,3 +206,57 @@ test('inferCols + wrap: ConPTY rows that fill the width continue on the next row
   assert.deepEqual(renderScreen(raw, { cols: inferCols(raw) }), [rule, '☐ Capture', rule, '  2. Next'])
   assert.equal(inferCols('no rules here'), Infinity)
 })
+
+import { chatAboutSteps, previewCursorSteps } from '../src/approvals/keys.ts'
+
+// The preview layout (options with previews), as captured from Claude Code 2.1.321.
+const PREVIEW = [
+  '────────────────────────────────────────────────────────────────────────',
+  ` ${MARK_START}☐ Preview${MARK_END}`,
+  '',
+  '│ Preview capture: this question has previews, so the CLI shows a side-by-side layout. Wait',
+  '│ ~10 seconds, then answer there.',
+  '',
+  '❯ 1. Compact layout           ┌──────────────────────────────┐',
+  '  2. Wide layout              │                              │',
+  '  3. Code sample              │  ┌──────────────┐            │',
+  '                              │  │ Header       │            │',
+  '                              │  ├──────────────┤            │',
+  '                              │  │ • item one   │            │',
+  '                              │  │ • item two   │            │',
+  '                              │  └──────────────┘            │',
+  '                              │                              │',
+  '                              └──────────────────────────────┘',
+  '',
+  '                                 Notes: press n to add notes',
+  '',
+  '────────────────────────────────────────────────────────────────────────',
+  '  Chat about this',
+  '',
+  'Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel',
+]
+
+test('parseAskScreen: the preview layout', () => {
+  const s = parseAskScreen(PREVIEW) as ScreenQuestion
+  assert.equal(s?.kind, 'question')
+  assert.equal(s.layout, 'preview')
+  assert.equal(s.question.question, 'Preview capture: this question has previews, so the CLI shows a side-by-side layout. Wait ~10 seconds, then answer there.')
+  assert.deepEqual(s.question.options.map((o) => o.label), ['Compact layout', 'Wide layout', 'Code sample'])
+  assert.equal(s.cursor, 0)
+  assert.equal(s.chatNumber, null)
+  assert.deepEqual(s.tabs, [{ label: 'Preview', done: false }])
+  assert.equal(s.question.header, 'Preview')
+  assert.deepEqual(s.preview, {
+    index: 0,
+    text: ['┌──────────────┐', '│ Header       │', '├──────────────┤', '│ • item one   │', '│ • item two   │', '└──────────────┘'].join('\n'),
+  })
+})
+
+test('preview layout keys: digit then Enter; clicking only moves the cursor; Chat walks down', async () => {
+  const s = parseAskScreen(PREVIEW) as ScreenQuestion
+  assert.deepEqual(keys(screenAskSteps(s, { picked: [2], other: null })), ['3', KEY.enter])
+  assert.deepEqual(keys(previewCursorSteps(1)), ['2'])
+  const written: string[] = []
+  await runSteps({ write: async (d) => void written.push(d), screen: () => PREVIEW, message: async () => {} }, chatAboutSteps(s), { sleep: async () => {} })
+  assert.deepEqual(written, [KEY.down, KEY.down, KEY.down, KEY.enter])
+})

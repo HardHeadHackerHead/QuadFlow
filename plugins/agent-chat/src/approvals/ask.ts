@@ -165,8 +165,15 @@ export interface ScreenQuestion {
   cursor: number
   /** Multi-select: the button below the options ("Submit", "Next"), null if none seen. */
   action: string | null
-  /** Number (1-based, as shown) of the "Chat about this" row, or null. */
+  /** Number (1-based, as shown) of the "Chat about this" row, or null (preview layout: not numbered). */
   chatNumber: number | null
+  /**
+   * `preview`: options with previews — labels in a left column, the focused option's preview on
+   * the right, no "Other" field; a digit only moves the cursor and Enter picks.
+   */
+  layout: 'list' | 'preview'
+  /** Preview layout: the preview shown now (it belongs to the option under the cursor). */
+  preview: { index: number; text: string } | null
 }
 
 export interface ScreenReview {
@@ -185,7 +192,11 @@ const RULE = /^\s*[─━—-]{6,}\s*$/
 const TAB_MARK = /([☐☒✓✔☑■□])\s*([^☐☒✓✔☑■□←→]+)/g
 const BOX_PREFIX = /^[\s│┃▏▕|]+/
 
-const isTabBar = (l: string) => l.includes('←') && l.includes('→') && /[☐☒✓✔☑■□]/.test(l)
+const isTabBar = (l: string) =>
+  (l.includes('←') && l.includes('→') && /[☐☒✓✔☑■□]/.test(l)) ||
+  // One question: just its tab (`☐ Header`), no arrows.
+  /^\s*(?:[☐☒✓✔☑■□]\s*[^☐☒✓✔☑■□│]+\s*)+$/.test(l)
+const PREVIEW_CHAT = /^\s*[❯›>]?\s*Chat about this\s*$/
 const indentOf = (l: string) => l.length - l.replace(/^\s+/, '').length
 
 /**
@@ -226,7 +237,102 @@ function parseTabs(raw: string): { tabs: ScreenAskTab[]; current: number } {
 export function parseAskScreen(screen: readonly string[]): ScreenAsk | null {
   const raw = screen.slice(-70)
   const lines = raw.map(stripMarks)
-  return parseQuestionScreen(lines, raw) ?? parseReviewScreen(lines)
+  return parseQuestionScreen(lines, raw) ?? parsePreviewScreen(lines, raw) ?? parseReviewScreen(lines)
+}
+
+/** The question text above `first` (up to the tab bar or a rule), and the tabs. */
+function questionAbove(lines: readonly string[], raw: readonly string[], first: number) {
+  const text: string[] = []
+  let tabs: ScreenAskTab[] = []
+  let current = -1
+  for (let i = first - 1, seen = 0; i >= 0 && seen < 24; i--, seen++) {
+    const l = lines[i]
+    if (isTabBar(l)) {
+      ;({ tabs, current } = parseTabs(raw[i]))
+      break
+    }
+    if (RULE.test(l)) break
+    text.unshift(l.replace(BOX_PREFIX, '').trim())
+  }
+  if (current < 0 && tabs.length) current = Math.max(0, tabs.findIndex((t) => !t.done))
+  return { question: text.join(' ').replace(/\s+/g, ' ').trim(), tabs, current }
+}
+
+/** The preview layout (options with previews): labels left, the focused option's preview right. */
+function parsePreviewScreen(lines: readonly string[], raw: readonly string[]): ScreenQuestion | null {
+  let chat = -1
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (PREVIEW_CHAT.test(lines[i])) {
+      chat = i
+      break
+    }
+  }
+  if (chat < 0) return null
+  let first = -1
+  for (let i = chat - 1; i >= 0 && i >= chat - 60; i--) {
+    const m = OPTION_ROW.exec(lines[i])
+    if (m && m[2] === '1') {
+      first = i
+      break
+    }
+  }
+  if (first < 0) return null
+  // Option rows: consecutive numbers from `first` on; the label ends at the gap before the preview.
+  const opts: { label: string; cursor: boolean }[] = []
+  let leftWidth = 0
+  let i = first
+  for (; i < chat; i++) {
+    const m = /^(\s*([❯›>]\s*)?(\d{1,2})\.\s+)(.*)$/.exec(lines[i])
+    if (!m || Number(m[3]) !== opts.length + 1) break
+    const rest = m[4]
+    const gap = rest.search(/\s{2,}|[│┌└├]/)
+    const label = (gap < 0 ? rest : rest.slice(0, gap)).trim()
+    opts.push({ label, cursor: !!m[2] })
+    leftWidth = Math.max(leftWidth, m[1].length + label.length)
+  }
+  if (opts.length < 2) return null
+  // The preview: the right column from the first option row down to the notes line / rule.
+  let end = chat
+  for (let k = first; k < chat; k++) {
+    if (RULE.test(lines[k]) || /^\s*Notes:/.test(lines[k])) {
+      end = k
+      break
+    }
+  }
+  let rows = lines.slice(first, end).map((l) => (l.length > leftWidth ? l.slice(leftWidth) : '').replace(/\s+$/, ''))
+  while (rows.length && !rows[0].trim()) rows.shift()
+  while (rows.length && !rows[rows.length - 1].trim()) rows.pop()
+  // Drop the frame Claude Code draws around the preview.
+  if (rows.length >= 2 && /^\s*┌/.test(rows[0]) && /^\s*└/.test(rows[rows.length - 1])) {
+    const left = rows[0].indexOf('┌')
+    rows = rows.slice(1, -1).map((r) => r.slice(left + 1).replace(/\s*│\s*$/, ''))
+    while (rows.length && !rows[0].trim()) rows.shift()
+    while (rows.length && !rows[rows.length - 1].trim()) rows.pop()
+  }
+  const indent = Math.min(...rows.filter((r) => r.trim()).map((r) => r.length - r.replace(/^\s+/, '').length), Infinity)
+  const text = rows.map((r) => r.slice(Number.isFinite(indent) ? indent : 0)).join('\n').replace(/\s+$/, '')
+  const { question, tabs, current } = questionAbove(lines, raw, first)
+  if (!question) return null
+  const cursor = opts.findIndex((o) => o.cursor)
+  const q: AskQuestion = {
+    question,
+    header: current >= 0 && tabs[current] ? tabs[current].label : '',
+    multiSelect: false,
+    options: opts.map((o) => ({ label: o.label, description: '', hasPreview: true, preview: null })),
+  }
+  return {
+    kind: 'question',
+    key: `p|${current}|${question}|${opts.map((o) => o.label).join('|')}|${tabs.map((t) => t.label + (t.done ? '+' : '')).join(',')}`,
+    question: q,
+    checked: opts.map(() => false),
+    tabs,
+    current,
+    cursor: cursor < 0 ? (lines.slice(first, chat + 1).some((l) => /^\s*[❯›>]\s*Chat about this/.test(l)) ? opts.length : -1) : cursor,
+    action: null,
+    chatNumber: null,
+    layout: 'preview',
+    preview: text && cursor >= 0 ? { index: cursor, text } : null,
+  }
 }
 
 function parseQuestionScreen(lines: readonly string[], raw: readonly string[]): ScreenQuestion | null {
@@ -323,6 +429,8 @@ function parseQuestionScreen(lines: readonly string[], raw: readonly string[]): 
     cursor,
     action,
     chatNumber,
+    layout: 'list',
+    preview: null,
   }
 }
 

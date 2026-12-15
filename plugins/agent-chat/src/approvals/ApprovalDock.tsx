@@ -21,7 +21,7 @@ import type { PermissionPrompt } from '../interaction/prompt'
 import { useTerminalWatch, type TerminalWatch } from '../interaction/terminal'
 import { askOnScreen, parseAskInput, parseAskScreen, type AskAnswer, type ScreenAsk, type ScreenQuestion } from './ask'
 import { runSteps, type KeyTarget } from './driver'
-import { askSteps, chatAboutSteps, permissionSteps, reviewSteps, screenAskSteps, tabSteps, type PermissionChoice, type Step } from './keys'
+import { askSteps, chatAboutSteps, permissionSteps, previewCursorSteps, reviewSteps, screenAskSteps, tabSteps, type PermissionChoice, type Step } from './keys'
 import { promptSubject } from './options'
 import { pendingInteraction, type PendingInteraction, type ToolItem } from './pending'
 import { isWaiting, useProcessStatus, useTerminalAgent, type ProcStatus } from './processStatus'
@@ -91,7 +91,7 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
     }
     const read = () => {
       const next = parseAskScreen(watch.markedScreen())
-      setScreenAsk((cur) => (cur?.key === next?.key ? cur : next))
+      setScreenAsk((cur) => (cur?.key === next?.key && sameLive(cur, next) ? cur : next))
     }
     read()
     const t = setInterval(read, 500)
@@ -202,7 +202,10 @@ export function ApprovalDockView({ approvals: a, cwd }: { approvals: Approvals; 
         onTab={s.current >= 0 ? (i) => void a.answer(tabSteps(s.current, i), 800) : undefined}
         submitLabel={submitLabel(s)}
         onSubmit={(answers) => void a.answer(screenAskSteps(s, answers[0] ?? { picked: [], other: null }), 3000)}
-        onChat={s.chatNumber !== null ? () => void a.answer(chatAboutSteps(s.chatNumber!), 1500) : undefined}
+        onChat={() => void a.answer(chatAboutSteps(s), 1500)}
+        noOther={s.layout === 'preview'}
+        livePreview={s.preview}
+        onPick={s.layout === 'preview' ? (i) => void a.answer(previewCursorSteps(i), 300) : undefined}
         onTerminal={a.focusTerminal}
       />
     )
@@ -283,4 +286,10 @@ function submitLabel(s: ScreenQuestion): string {
   if (s.action && /^next$/i.test(s.action)) return 'Next'
   const open = s.tabs.filter((t, i) => !t.done && i !== s.current).length
   return open > 0 ? 'Next' : 'Answer'
+}
+
+/** Same cursor and preview (the parts of a dialog step that change without changing its key). */
+function sameLive(a: ScreenAsk | null, b: ScreenAsk | null): boolean {
+  if (a?.kind !== 'question' || b?.kind !== 'question') return true
+  return a.cursor === b.cursor && a.preview?.index === b.preview?.index && a.preview?.text === b.preview?.text
 }

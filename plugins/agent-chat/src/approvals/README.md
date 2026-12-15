@@ -33,7 +33,11 @@ every answer is "find out the CLI is waiting, then press the keys the CLI's dial
   `N. Chat about this`; or the review step (`Review your answers` … `Ready to submit your
   answers?`). The card shows one question at a time, like the CLI, and follows the CLI's tabs
   (clicking a tab sends ←/→). Answers are keys for the question on screen (`screenAskSteps`;
-  multi-select reads the cursor before walking to Submit). Where the transcript does have the call
+  multi-select reads the cursor before walking to Submit).
+  Options with previews use another layout (labels left, the focused option's preview right, no
+  "Other", unnumbered `Chat about this`; a digit only moves the cursor, Enter picks):
+  `parsePreviewScreen` reads it, the card shows the preview the CLI draws, and clicking an option
+  moves the CLI cursor so its preview appears. Where the transcript does have the call
   while it waits (older versions), the old one-card-for-all-questions path still applies.
 - **Screen width**: ConPTY prints a full row and relies on the terminal wrapping at its width, so
   the screen model must know the width or the next row's text ends up on the same line (this

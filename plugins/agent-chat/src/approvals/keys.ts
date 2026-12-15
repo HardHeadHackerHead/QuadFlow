@@ -162,6 +162,10 @@ export function screenAskSteps(s: ScreenQuestion, a: AskAnswer): Step[] {
   const q = s.question
   const n = q.options.length
   const other = a.other !== null ? fieldText(a.other) : ''
+  if (s.layout === 'preview') {
+    // Digits only move the cursor here; Enter picks. No "Other" field in this layout.
+    return a.picked.length ? [digit(a.picked[0]), pause(120), key(KEY.enter)] : []
+  }
   if (!q.multiSelect) {
     if (other) return [digit(n), pause(150), { t: 'text', data: other }, pause(80), key(KEY.enter)]
     return a.picked.length ? [digit(a.picked[0])] : []
@@ -197,9 +201,32 @@ export function reviewSteps(submit: boolean): Step[] {
   return [key(submit ? '1' : '2')]
 }
 
-/** "Chat about this" (row `number` as shown): leaves the dialog to talk about the question. */
-export function chatAboutSteps(number: number): Step[] {
-  return [key(String(number))]
+/**
+ * "Chat about this": leaves the dialog to talk about the question. Its digit in the list layout;
+ * in the preview layout (not numbered) the cursor goes down to it from where it is, then Enter.
+ */
+export function chatAboutSteps(s: ScreenQuestion): Step[] {
+  if (s.chatNumber !== null) return [key(String(s.chatNumber))]
+  const target = s.question.options.length
+  return [
+    {
+      t: 'screen',
+      build: (screen) => {
+        const now = parseAskScreen(screen)
+        let at = now?.kind === 'question' && now.cursor >= 0 ? now.cursor : 0
+        const out: Step[] = []
+        for (; at < target; at++) out.push(key(KEY.down))
+        for (; at > target; at--) out.push(key(KEY.up))
+        out.push(pause(80), key(KEY.enter))
+        return out
+      },
+    },
+  ]
+}
+
+/** Preview layout: move the cursor to option `index` (shows its preview; picks nothing). */
+export function previewCursorSteps(index: number): Step[] {
+  return [digit(index)]
 }
 
 /** Move the question dialog from tab `from` to tab `to` (←/→; the Submit tab is after the last question). */
