@@ -7,7 +7,8 @@ import { memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Code } from './Code'
-import { RunButton } from './RunButton'
+import { CommandBlock } from './RunButton'
+import { bangCommand } from '../nav/actions'
 import { PathImage } from '../paths/PathImage'
 import { PathLink } from '../paths/PathLink'
 import { remarkPaths } from '../paths/remark'
@@ -23,14 +24,10 @@ const components: Components = {
     const text = String(children ?? '')
     if (lang || text.includes('\n')) {
       const code = text.replace(/\n$/, '')
-      return <Code code={code} language={lang} maxLines={60} actions={<RunButton text={code} />} />
+      // A one-line `! command`: a command card with Copy and Run.
+      return bangCommand(code) ? <CommandBlock code={code} /> : <Code code={code} language={lang} maxLines={60} />
     }
-    return (
-      <>
-        <code className="qf-ac__icode">{children}</code>
-        <RunButton text={text} compact />
-      </>
-    )
+    return <code className="qf-ac__icode">{children}</code>
   },
   pre: ({ children }) => <>{children}</>,
   table: ({ children }) => (

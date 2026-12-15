@@ -1,24 +1,41 @@
 /**
- * "Run" on a `! command` line in a message (Claude Code's shell prefix): types the line into the
- * agent's terminal, which runs it in the session — the output lands in the conversation, like
- * typing it at the prompt. Only in a live Claude Code chat; enabled while the agent is idle (typed
- * while it works, the line would only be queued as a message).
+ * `! command` lines in messages (Claude Code's shell prefix): shown as a one-line command card —
+ * the command, then Copy and Run on its right. Run types the line into the agent's terminal, which
+ * runs it in the session (the output lands in the conversation), like typing it at the prompt.
+ * Run only in a live Claude Code chat, enabled while the agent is idle (typed while it works, the
+ * line would only be queued as a message).
  */
 import { useState } from 'react'
 import { bangCommand, useChatActions } from '../nav/actions'
+import { CopyButton } from './CopyButton'
 
-export function RunButton({ text, compact = false }: { text: string; compact?: boolean }) {
+/** The card for a one-line `! command` code block; null when `code` is not one. */
+export function CommandBlock({ code }: { code: string }) {
+  const line = bangCommand(code)
+  if (!line) return null
+  return (
+    <div className="qf-ac__cmd" data-testid="agent-chat-command">
+      <code className="qf-ac__cmdtext" title={line}>
+        {line}
+      </code>
+      <span className="qf-ac__cmdacts">
+        <CopyButton text={line} />
+        <RunButton line={line} />
+      </span>
+    </div>
+  )
+}
+
+function RunButton({ line }: { line: string }) {
   const actions = useChatActions()
   const [state, setState] = useState<'idle' | 'sent' | 'failed'>('idle')
-  const line = bangCommand(text)
-  if (!line || !actions?.run) return null
+  if (!actions?.run) return null
   const ready = !!actions.canRun
-  const title = ready ? `Run in the agent's terminal:\n${line}` : 'Wait until the agent is idle to run this'
   return (
     <button
-      className={`qf-ac__runbtn${compact ? ' qf-ac__runbtn--compact' : ''}${state === 'sent' ? ' qf-ac__runbtn--sent' : ''}`}
+      className={`qf-ac__runbtn${state === 'sent' ? ' qf-ac__runbtn--sent' : ''}`}
       disabled={!ready}
-      title={title}
+      title={ready ? `Run in the agent's terminal:\n${line}` : 'Wait until the agent is idle to run this'}
       data-testid="agent-chat-run"
       onClick={async (e) => {
         e.stopPropagation()
