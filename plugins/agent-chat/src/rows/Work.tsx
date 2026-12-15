@@ -4,12 +4,15 @@ import { sameItems, summarizeWork, workState, type ToolItem } from './group'
 import { Images } from './Images'
 import { Item } from './Item'
 import { useChatSettings } from '../settings/useChatLook'
+import { useRevealed } from './reveal'
 
 /** A run of tool calls as one row: summary + status; expands to the individual tool rows. */
 export const Work = memo(
   function Work({ items, tools, cwd }: { items: ChatItem[]; tools: ToolItem[]; cwd: string }) {
     const { toolCalls } = useChatSettings()
-    const [open, setOpen] = useState(toolCalls === 'expanded')
+    const [own, setOpen] = useState(toolCalls === 'expanded')
+    const revealed = useRevealed(useMemo(() => items.map((i) => i.id), [items]))
+    const open = own || revealed
     const summary = useMemo(() => summarizeWork(tools), [tools])
     const { state, errors } = workState(tools)
     const images = useMemo(() => tools.flatMap((t) => t.result?.images ?? []), [tools])

@@ -9,6 +9,7 @@ import { AgentCard } from './Agent'
 import { AskCard } from './Ask'
 import { PlanCard } from './Plan'
 import { TodoCard } from './Todo'
+import { TaskCard } from './Tasks'
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 export interface ToolCardProps {
@@ -24,4 +25,9 @@ export const toolCards: Record<string, ComponentType<ToolCardProps>> = {
   Task: AgentCard,
   /** Codex subagents. */
   spawn_agent: AgentCard,
+  /** Claude Code's task list (replaces TodoWrite on most models). */
+  TaskCreate: TaskCard,
+  TaskUpdate: TaskCard,
+  TaskList: TaskCard,
+  TaskGet: TaskCard,
 }

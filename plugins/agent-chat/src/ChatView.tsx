@@ -19,6 +19,11 @@ import { runPath } from './subagents/model'
 import { AgentView } from './subagents/AgentView'
 import { AgentBar } from './subagents/AgentBar'
 import { AgentsStrip } from './subagents/AgentsStrip'
+import { useLive } from './header/useLive'
+import { renameCommand } from './header/data'
+import { useRewind } from './nav/RewindDialog'
+import { ChatActionsContext } from './nav/actions'
+import { encodeMessage } from './interaction/input'
 
 export default function ChatView(props: TileProps) {
   const { ctx, instance } = props
@@ -121,12 +126,42 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
     nav.to(stack.length - 1)
   }
 
+  // Timeline (src/nav/): live status, rewind / edit & resend, rename.
+  const live = useLive(ctx, terminalId, state?.transcript)
+  const rewind = useRewind({ ctx, terminalId, providerId, transcript: state?.transcript, cwd })
+  const rename = useCallback(
+    async (name: string) => {
+      const cmd = renameCommand(name)
+      if (!cmd || !live.watch) return false
+      try {
+        await live.watch.send(encodeMessage(cmd))
+        return true
+      } catch {
+        return false
+      }
+    },
+    [live.watch],
+  )
+
   return (
     <div className="qf-ac" data-testid="agent-chat" style={look.style} {...look.attrs} onKeyDown={onKeyDown}>
+      <ChatActionsContext.Provider value={rewind.actions}>
       <ChatSettingsContext.Provider value={look.settings}>
       <AgentRunsContext.Provider value={runs}>
       <AgentNavContext.Provider value={nav}>
-      <SessionHeader meta={state?.transcript.meta} />
+      <SessionHeader
+        meta={state?.transcript.meta}
+        ctx={ctx}
+        items={state?.transcript.items}
+        providerId={providerId}
+        sessionId={state?.sessionId ?? sessionId}
+        cwd={cwd}
+        terminalId={terminalId}
+        homePath={() => follower?.homePath ?? null}
+        status={live.status}
+        onRename={providerId === 'claude-code' && live.idleTyping ? rename : null}
+      />
+      {rewind.dialog}
       <div className={`qf-ac__stage${drilled ? ' qf-ac__stage--drilled' : ''}`}>
         <ChatScroll
           ctx={ctx}
@@ -136,7 +171,8 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
           state={state}
           follower={follower}
           pending={pending}
-          emptyText="No messages yet. Talk to the agent in the terminal."
+          working={live.status === 'unknown' ? null : live.working || live.status === 'waiting'}
+          emptyText="No messages yet — type below to talk to the agent."
         />
         {drilled && <AgentView ctx={ctx} runs={runs} nav={nav} cwd={cwd} providerId={providerId} sessionId={state?.sessionId ?? sessionId} />}
       </div>
@@ -158,6 +194,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
       </AgentNavContext.Provider>
       </AgentRunsContext.Provider>
       </ChatSettingsContext.Provider>
+      </ChatActionsContext.Provider>
     </div>
   )
 }

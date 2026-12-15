@@ -29,7 +29,7 @@ The chat shows:
   session after `/clear` or `/resume` (the chat follows it there),
 - what you did not type as compact rows instead of your own bubbles: background task
   notifications, messages from other Claude sessions, `!` shell runs, memory notes (older Claude Code versions), interrupts,
-- a header with the session title, the model and the context used by the latest request.
+- turns folded into "Worked for 2m 13s · 4 files +45 −12", hover actions to rewind or edit and resend your messages, find in the conversation, a prompt minimap and a header with status, branch, PR and session stats (see **Timeline** below).
 
 **File paths** in replies are live: `src/foo.ts` / `src/foo.ts:42` in inline code and links to
 files open in QuadFlow's **Editor** (files outside the project, or without the Editor plugin, are
@@ -83,6 +83,44 @@ Long sessions stay fast: only the rows near the viewport are rendered, the first
 ~1.5 MB of the transcript and **Load earlier messages** pages in older history. While you read
 further up, new messages do not move the view; **Jump to latest** (with the number of new items)
 returns to the bottom.
+
+### Timeline
+
+- **Turns fold.** Each prompt's work (tool calls, the agent's notes between them) folds into one
+  line between your message and the answer: **Worked for 2m 13s · 4 files +45 −12 · 23 steps**
+  (hover the file count for the list), **You stopped after 12s** when you interrupted it, and a
+  live **Working for 1m 05s** while it runs. Plans, questions, shown pages, errors, your mid-turn
+  messages and the latest task list stay visible in a folded turn. Click the line to open it; the
+  header menu's **Expand all turns** opens every one. A turn without work shows its time under the
+  answer, and turns far apart get a time separator.
+- **Your messages** have hover actions: **Copy**, **Rewind** and **Edit & resend** (Claude Code).
+  A small tick marks a message Claude Code took a file checkpoint for. Rewind asks first and shows
+  what would be restored — the files Claude edited since, with +/− — and whether to restore the
+  conversation and code, the conversation only, or the code only. Edit & resend rewinds the
+  conversation (optionally the files) and puts the message into the composer to change and send.
+  The chat does it with Claude Code's own `/rewind` menu, checking the terminal screen at every
+  step (details under **How it works**); it needs the agent to be idle.
+- **Copy turn** on a turn's final answer copies the prompt, a line per tool call and the answer as
+  Markdown.
+- **Find** (**Ctrl+F** anywhere in the chat): searches every message, tool call and output, opens
+  the fold or group that hides a match, scrolls to it and highlights it; **Enter** / **Shift+Enter**
+  next / previous, **Esc** closes. **Search older** loads the rest of the session first.
+- **Minimap** on the right edge (wide tiles, three prompts or more): a tick per prompt, the visible
+  part as a band, the turn you read highlighted. Hover a tick for the prompt and the start of its
+  answer; click to jump.
+- **Task lists:** Claude Code's task tools (TaskCreate / TaskUpdate / TaskList, which replace
+  TodoWrite on most models) show as one live card with the latest state; earlier calls are one-line
+  rows ("Added task #3 · …", "Task #3 → done"). Earlier TodoWrite updates are compact the same way.
+
+The **header** shows a status dot (working / needs input / idle), the title (double-click to rename
+it with Claude Code's `/rename`, while the agent is idle), the git branch, the pull request the
+session opened (`#482`, links to it), the session's estimated cost and lines changed, the model and
+the context used. Its menu: Find, Expand all turns, Rename, Copy as Markdown, Copy session ID, Show
+transcript file, Open in session browser, Show the terminal beside.
+
+After a rewind, Claude Code keeps the rewound messages in the session file; the chat drops them as
+soon as the next prompt continues from the earlier point (until then they stay visible, as they
+would come back in Claude Code if you exited before your next prompt).
 
 ### Subagents
 
@@ -189,6 +227,18 @@ The session browser finds the session folders with `agents.sessionRoots()` and l
 the home scope: Claude Code keeps `~/.claude/projects/<project path, non-alphanumerics as
 "-">/<session id>.jsonl`; Codex keeps `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, matched to
 the project by the `cwd` of its first record. Only a few KB of each file are read for the list.
+
+Rewind (`src/nav/rewind.ts`) types `/rewind` into the empty prompt, waits until the screen shows
+the menu (a selected row and one of the newest prompts), presses Up one at a time until the
+selected row shows the start of the message's text (with duplicates, only at the expected
+position), presses Enter, then picks the action by its label on screen ("Restore code and
+conversation", "Restore conversation", "Restore code") — its number key when the menu numbers
+them, else arrows until it is selected and Enter. If a step cannot be confirmed it presses Esc and
+says so. Claude Code then puts the prompt back into its input; the chat clears that with `Ctrl+U`s
+and puts the text into its own composer. Turn durations come from `system/turn_duration` records,
+checkpoints from `file-history-snapshot`, branch / PR / cost from `gitBranch`, `pr-link` and
+`cost-state` (`src/providers/claudeTimeline.ts`); without them (older versions, Codex) durations
+come from timestamps and the chips are absent.
 
 The message list is virtualized (`src/rows/ChatList.tsx`): rows are measured with a
 ResizeObserver, rows out of view are replaced by spacers, and the list keeps the first visible row

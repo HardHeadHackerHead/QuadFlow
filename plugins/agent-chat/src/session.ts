@@ -83,6 +83,11 @@ export class SessionFollower {
     void this.resolve()
   }
 
+  /** The session file being read (home-relative), once it is resolved. */
+  get homePath(): string | null {
+    return this.path
+  }
+
   stop() {
     this.stopped = true
     this.release()

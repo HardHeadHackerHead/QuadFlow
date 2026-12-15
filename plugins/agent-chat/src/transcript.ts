@@ -31,10 +31,34 @@ export interface ToolResult {
   usage?: TaskUsage
   /** Claude: the model an Agent / Task call ran on (`resolvedModel`). */
   model?: string
+  /** Claude task tools: the task a TaskCreate / TaskUpdate / TaskGet call made or touched (`toolUseResult.task`). */
+  task?: TaskRef
+  /** Claude TaskList: the whole list as the tool returned it (`toolUseResult.tasks`). */
+  tasks?: TaskRef[]
+}
+
+/** A task of Claude Code's task list (TaskCreate / TaskUpdate / TaskList). */
+export interface TaskRef {
+  id: string
+  subject?: string
+  status?: string
+  activeForm?: string
+  owner?: string
+  blockedBy?: string[]
 }
 
 export type ChatItem =
-  | { kind: 'user'; id: string; at: string | null; text: string; images: string[]; /** Typed while the agent was working; it read it mid-turn. */ queued?: boolean }
+  | {
+      kind: 'user'
+      id: string
+      at: string | null
+      text: string
+      images: string[]
+      /** Typed while the agent was working; it read it mid-turn. */
+      queued?: boolean
+      /** Claude: a file checkpoint was taken for this prompt (`file-history-snapshot` with its id): rewinding here can restore files. */
+      checkpoint?: boolean
+    }
   | { kind: 'command'; id: string; at: string | null; name: string; args: string; output: string }
   | { kind: 'assistant'; id: string; at: string | null; text: string }
   | { kind: 'thinking'; id: string; at: string | null; text: string }
@@ -99,6 +123,23 @@ export interface TranscriptMeta {
   /** Background agents still running when the latest turn ended (Claude `system/turn_duration`), and when. */
   pendingBackgroundAgents?: number
   pendingBackgroundAgentsAt?: string
+  /** Git branch the session runs on (Claude: `gitBranch` on records). */
+  gitBranch?: string
+  /** Pull request the session opened or worked on (Claude `pr-link`). */
+  pr?: { number?: number; url: string; repository?: string }
+  /** Session totals (Claude `cost-state`): cost in USD (an estimate), lines added / removed. */
+  costUSD?: number
+  /** The cost leaves out a model Claude Code has no price for (`hasUnknownModelCost`). */
+  costUnknown?: boolean
+  linesAdded?: number
+  linesRemoved?: number
+}
+
+/** How a turn ended, as the agent recorded it (Claude `system/turn_duration`). */
+export interface TurnEnd {
+  durationMs: number
+  messageCount?: number
+  at: string | null
 }
 
 /** Parser state across chunks: items so far plus the index of tool calls awaiting results. */
@@ -118,6 +159,8 @@ export interface Transcript {
   meta?: TranscriptMeta
   /** Messages typed while the agent works, waiting in its queue (oldest first). Replaced on change. */
   queued?: { text: string; at: string | null }[]
+  /** Turn ends by the id of the prompt item that started the turn. Replaced on change. */
+  turnEnds?: Record<string, TurnEnd>
 }
 
 /** Apply one transcript line. Returns false for lines that changed nothing. */
@@ -215,6 +258,8 @@ export function prependChunkWith(parse: LineParser, t: Transcript, text: string,
   if (t.sidechain) merged.sidechain = true
   // The newer part's facts win; the older part fills what the newer part does not know.
   if (older.meta || t.meta) merged.meta = mergeMeta(older.meta, t.meta)
+  if (older.turnEnds || t.turnEnds) merged.turnEnds = { ...older.turnEnds, ...t.turnEnds }
+  if (t.queued) merged.queued = t.queued
   const offset = older.items.length
   merged.items.push(...t.items)
   t.tools.forEach((i, k) => merged.tools.set(k, i + offset))
