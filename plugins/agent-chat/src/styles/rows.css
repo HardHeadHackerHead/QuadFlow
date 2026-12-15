@@ -1,0 +1,215 @@
+/* Rendering area: rows, tool calls, diffs, images, cards. */
+/* rows */
+.qf-ac__row--user {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.qf-ac__bubble,
+.qf-ac__command {
+  max-width: 85%;
+  padding: 7px 11px;
+  border-radius: 12px 12px 3px 12px;
+  background: rgb(var(--qf-primary) / 0.16);
+  border: 1px solid rgb(var(--qf-primary) / 0.3);
+}
+.qf-ac__usertext {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.qf-ac__command code {
+  font-family: var(--qf-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.qf-ac__commandout {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-size: 11px;
+  color: rgb(var(--qf-text-muted));
+  max-height: 200px;
+  overflow: auto;
+}
+.qf-ac__row--assistant {
+  overflow-wrap: anywhere;
+}
+.qf-ac__md > :first-child {
+  margin-top: 0;
+}
+.qf-ac__md > :last-child {
+  margin-bottom: 0;
+}
+
+.qf-ac__thinking {
+  font-size: 12px;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ac__thinking summary {
+  cursor: pointer;
+  font-style: italic;
+  width: fit-content;
+}
+.qf-ac__thinkingtext {
+  white-space: pre-wrap;
+  margin: 4px 0 0 12px;
+  padding-left: 8px;
+  border-left: 2px solid rgb(var(--qf-border));
+}
+
+.qf-ac__notice {
+  align-self: center;
+  font-size: 11px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: rgb(var(--qf-text-muted));
+  border: 1px dashed rgb(var(--qf-border));
+}
+.qf-ac__notice--error {
+  color: rgb(var(--qf-danger, 239 68 68));
+  border-color: rgb(var(--qf-danger, 239 68 68) / 0.5);
+}
+
+/* tool calls */
+.qf-ac__tool {
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 6px;
+  background: rgb(var(--qf-surface));
+  font-size: 12px;
+}
+.qf-ac__toolhead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qf-ac__tooldot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgb(var(--qf-success, 34 197 94));
+}
+.qf-ac__tool--running .qf-ac__tooldot {
+  background: rgb(var(--qf-warning, 245 158 11));
+  animation: qf-ac-pulse 1s ease-in-out infinite;
+}
+.qf-ac__tool--error .qf-ac__tooldot {
+  background: rgb(var(--qf-danger, 239 68 68));
+}
+@keyframes qf-ac-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.qf-ac__toolname {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.qf-ac__toolsum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgb(var(--qf-text-muted));
+  font-family: var(--qf-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.qf-ac__chev {
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ac__toolbody {
+  border-top: 1px solid rgb(var(--qf-border));
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qf-ac__resulttext {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--qf-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-ac__resulttext--error {
+  color: rgb(var(--qf-danger, 239 68 68));
+}
+.qf-ac__more {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 11px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: rgb(var(--qf-primary));
+  cursor: pointer;
+}
+
+/* diffs */
+.qf-ac__diff {
+  font-family: var(--qf-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 4px;
+}
+.qf-ac__hunkhead {
+  padding: 1px 8px;
+  color: rgb(var(--qf-text-muted));
+  background: rgb(var(--qf-border) / 0.3);
+}
+.qf-ac__dl {
+  padding: 0 8px;
+  white-space: pre;
+}
+.qf-ac__dl--add {
+  background: rgb(34 197 94 / 0.14);
+}
+.qf-ac__dl--del {
+  background: rgb(239 68 68 / 0.14);
+}
+
+/* images */
+.qf-ac__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0;
+}
+.qf-ac__tool > .qf-ac__images {
+  padding: 0 8px 8px;
+}
+.qf-ac__thumb {
+  max-width: min(320px, 100%);
+  max-height: 220px;
+  border-radius: 4px;
+  border: 1px solid rgb(var(--qf-border));
+  cursor: zoom-in;
+  object-fit: contain;
+}
+.qf-ac__lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+  padding: 24px;
+}
+.qf-ac__lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+}

@@ -1,0 +1,94 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { applyChunk, emptyTranscript, prependChunk, toolSummary } from '../src/parse.ts'
+
+const L = (o: unknown) => JSON.stringify(o)
+const user = (content: unknown, extra: object = {}) => L({ type: 'user', uuid: `u${Math.random()}`, message: { role: 'user', content }, ...extra })
+const asst = (content: unknown[], extra: object = {}) => L({ type: 'assistant', uuid: `a${Math.random()}`, message: { role: 'assistant', content }, ...extra })
+const PNG = { type: 'base64', media_type: 'image/png', data: 'iVBORw0K' }
+
+test('user text, assistant markdown, thinking', () => {
+  const t = emptyTranscript()
+  applyChunk(t, [user('hello'), asst([{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: '**hi**' }])].join('\n'))
+  assert.deepEqual(t.items.map((i) => i.kind), ['user', 'thinking', 'assistant'])
+  assert.equal(t.rev, 1)
+})
+
+test('tool calls get their results, including patches and images', () => {
+  const t = emptyTranscript()
+  applyChunk(t, asst([{ type: 'tool_use', id: 'T1', name: 'Edit', input: { file_path: 'C:/p/a.ts', old_string: 'x', new_string: 'y' } }]))
+  const tool = t.items[0]
+  assert.ok(tool.kind === 'tool' && tool.result === null)
+  applyChunk(
+    t,
+    user([{ type: 'tool_result', tool_use_id: 'T1', content: [{ type: 'text', text: 'ok' }, { type: 'image', source: PNG }] }], {
+      toolUseResult: { structuredPatch: [{ oldStart: 3, newStart: 3, lines: ['-x', '+y'] }] },
+    }),
+  )
+  const done = t.items[0]
+  assert.ok(done.kind === 'tool' && done.result)
+  assert.equal(done.result.text, 'ok')
+  assert.equal(done.result.images[0], 'data:image/png;base64,iVBORw0K')
+  assert.deepEqual(done.result.patch?.[0].lines, ['-x', '+y'])
+  assert.equal(t.items.length, 1, 'a tool result is not a user message')
+})
+
+test('pasted images and slash commands', () => {
+  const t = emptyTranscript()
+  applyChunk(
+    t,
+    [
+      user([{ type: 'text', text: 'look' }, { type: 'image', source: PNG }]),
+      user('<command-name>/model</command-name>\n<command-args>opus</command-args>'),
+      user('<local-command-stdout>Set model to opus</local-command-stdout>'),
+    ].join('\n'),
+  )
+  assert.equal(t.items.length, 2)
+  const [u, c] = t.items
+  assert.ok(u.kind === 'user' && u.images.length === 1 && u.text === 'look')
+  assert.ok(c.kind === 'command' && c.name === '/model' && c.args === 'opus' && c.output === 'Set model to opus')
+})
+
+test('skips meta, sidechains, reminders, unknown records and bad lines', () => {
+  const t = emptyTranscript()
+  const changed = applyChunk(
+    t,
+    [
+      user('note', { isMeta: true }),
+      asst([{ type: 'text', text: 'sub' }], { isSidechain: true }),
+      user('<system-reminder>x</system-reminder>'),
+      L({ type: 'file-history-snapshot' }),
+      L({ type: 'attachment', attachment: { type: 'date' } }),
+      '{not json',
+      '',
+    ].join('\n'),
+  )
+  assert.equal(t.items.length, 0)
+  assert.equal(changed, true) // records were recognised even though none rendered
+})
+
+test('compaction and API errors are notices', () => {
+  const t = emptyTranscript()
+  applyChunk(t, [L({ type: 'system', subtype: 'compact_boundary', uuid: 's1' }), asst([{ type: 'text', text: 'rate limited' }], { isApiErrorMessage: true })].join('\n'))
+  assert.deepEqual(
+    t.items.map((i) => (i.kind === 'notice' ? i.tone : i.kind)),
+    ['info', 'error'],
+  )
+})
+
+test('prepending older history links results to calls across the boundary', () => {
+  const newer = emptyTranscript()
+  applyChunk(newer, [user([{ type: 'tool_result', tool_use_id: 'T9', content: 'done' }]), asst([{ type: 'text', text: 'after' }])].join('\n'))
+  assert.equal(newer.items.length, 1)
+  const merged = prependChunk(newer, [user('start'), asst([{ type: 'tool_use', id: 'T9', name: 'Bash', input: { command: 'ls' } }])].join('\n'))
+  assert.deepEqual(merged.items.map((i) => i.kind), ['user', 'tool', 'assistant'])
+  const tool = merged.items[1]
+  assert.ok(tool.kind === 'tool' && tool.result?.text === 'done')
+  assert.equal(merged.tools.get('T9'), 1)
+})
+
+test('tool summaries', () => {
+  assert.equal(toolSummary('Read', { file_path: 'C:\\p\\src\\a.ts' }, 'C:\\p'), 'src/a.ts')
+  assert.equal(toolSummary('Bash', { command: 'ls -la', description: 'List files' }), 'List files')
+  assert.equal(toolSummary('Grep', { pattern: 'foo', path: '/r/src' }, '/r'), 'foo in src')
+})

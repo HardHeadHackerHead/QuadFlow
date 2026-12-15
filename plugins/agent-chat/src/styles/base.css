@@ -1,0 +1,48 @@
+/* Shipped as dist/index.css (manifest ui.style); themed with the host's --qf-* tokens. */
+.qf-ac {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  color: rgb(var(--qf-text));
+  background: rgb(var(--qf-bg));
+  font-size: 13px;
+  line-height: 1.5;
+}
+.qf-ac--empty {
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--qf-text-muted));
+  padding: 24px;
+  text-align: center;
+}
+.qf-ac__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qf-ac__status {
+  color: rgb(var(--qf-text-muted));
+  font-size: 12px;
+  margin: 4px 0;
+}
+.qf-ac__status--error {
+  color: rgb(var(--qf-danger, 239 68 68));
+}
+.qf-ac__earlier {
+  align-self: center;
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--qf-border));
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+  cursor: pointer;
+}
+.qf-ac__earlier:hover:not(:disabled) {
+  color: rgb(var(--qf-text));
+}
