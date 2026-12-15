@@ -2,6 +2,32 @@
 
 All notable changes to QuadFlow.
 
+## v2.3.0 — 2026-12-15
+
+- Agent Chat: show a ! command started with Run as running until its output arrives (282f8fb)
+- Agent Chat: `! command` lines as a command card with Copy and Run (13ef4ad)
+- Agent Chat: Run button on `! command` lines (abbe91f)
+- package-lock: plugin API 1.6.0, plugin versions, token-spend (dcd7321)
+- Agent Chat 0.3.2: Artifacts panel; scroll stays where you put it (6466407)
+- Token Spend plugin: monthly token use and cost of every coding agent (f6ce26a)
+- Claude Code: run the usage check from the home folder (9ba15de)
+- History panel: named, searchable agent sessions; plugin API 1.6 sessionInfo hook (34e1538)
+- Agent Chat: show teammates (agent teams) as running agents (26a2afd)
+- Pop-out terminals show their plugin view (Agent Chat) and its switcher (b8e3649)
+- Agent Chat: a command that only mentions quadflow show is not a shown page (70fc2e9)
+- Agent Chat: show Claude Code's spinner word and token count while it works (a870ac2)
+- Agent Chat: background commands that finish mid-turn no longer stay "running" (95b17b1)
+- Agent Chat: stick to the bottom again when scrolled back down (3548805)
+- Agent Chat: a small scroll up no longer snaps back to the bottom (8bdeaff)
+- Plugin index: agent-chat 0.3.1 (7adfcde)
+- Agent Chat 0.3.1 (1cf7e0a)
+- CLI: put back the quadflow shims an app update removed (7e400a9)
+- Agent Chat: recognize quadflow show run through quadflow-tauri.exe (d323814)
+- Agent Chat: answered questions show just the answer, options behind a toggle (74691f1)
+- Agent Chat: questions with previews answerable from the chat (69bc147)
+- Agent Chat: answer AskUserQuestion from the chat again (read from the screen) (a082b7e)
+- Plugin index: agent-chat 0.3.0, claude-code 1.1.2, codex 1.0.2 (fff71a9)
+
 ## v2.2.0 — 2026-12-15
 
 - Agent Chat 0.3.0: timeline — turn folds, rewind / edit & resend, find, minimap, header, task cards (9348895)
