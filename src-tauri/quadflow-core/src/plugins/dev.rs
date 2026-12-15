@@ -9,12 +9,19 @@
 //!   module (tile instances keep their persisted `state`) and restarts a running sidecar.
 //!   Source files (`src/**`, `sidecar/src/**`, `node_modules/**`) are ignored: the plugin's own
 //!   `npm run dev` turns them into build output, which is what is watched.
+//! - [`dev_trusted`] / [`set_dev_trusted`] read and write `plugins.devTrusted` ("Trust
+//!   first-party dev plugins" in Settings → Plugins, `quadflow plugins dev trust on|off`): a dev
+//!   plugin whose folder is `plugins/<id>` in a QuadFlow checkout then runs trusted (§8.1).
+//!
+//! Every write here also records a `plugins` change, so a running app (another process, e.g.
+//! after `quadflow plugins dev …`) refreshes its registry and switches the plugin live.
 
-use super::registry::{PluginOrigin, PluginRegistry, SETTINGS_NAMESPACE, SETTING_DEV_PATHS};
+use super::registry::{PluginOrigin, PluginRegistry, SETTINGS_NAMESPACE, SETTING_DEV_PATHS, SETTING_DEV_TRUSTED};
 use super::{current_target, Manifest, MANIFEST_FILE};
 use crate::domains::app::settings;
 use crate::error::{CoreError, Result};
-use crate::store::AppDb;
+use crate::events::{ChangeKind, Domain};
+use crate::store::{AppChange, AppDb};
 use notify::{RecursiveMode, Watcher};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, FileIdMap};
 use serde::Serialize;
@@ -31,6 +38,27 @@ pub fn dev_paths(db: &AppDb) -> Result<Vec<String>> {
     Ok(settings::get_value(db, SETTINGS_NAMESPACE, SETTING_DEV_PATHS)?
         .and_then(|v| serde_json::from_value::<Vec<String>>(v).ok())
         .unwrap_or_default())
+}
+
+/// Write one `plugins.*` setting and announce it as a registry change (`plugins` / `dev`), so
+/// every running app reloads its plugin registry (the shell follows `DataChanged { plugins }`).
+fn set_dev_setting(db: &AppDb, key: &str, value: serde_json::Value) -> Result<()> {
+    db.transact(|tx, ch| {
+        settings::set_in_tx(tx, SETTINGS_NAMESPACE, key, &value)?;
+        ch.push(AppChange::new(Domain::Settings, ChangeKind::Updated, Some(format!("{SETTINGS_NAMESPACE}/{key}"))));
+        ch.push(AppChange::new(Domain::Plugins, ChangeKind::Updated, Some("dev")));
+        Ok(())
+    })
+}
+
+/// `plugins.devTrusted`: dev plugins at `plugins/<id>` in a QuadFlow checkout run trusted.
+pub fn dev_trusted(db: &AppDb) -> Result<bool> {
+    Ok(settings::get_value(db, SETTINGS_NAMESPACE, SETTING_DEV_TRUSTED)?.and_then(|v| v.as_bool()).unwrap_or(false))
+}
+
+/// Turn "Trust first-party dev plugins" on or off. Takes effect on the next registry load.
+pub fn set_dev_trusted(db: &AppDb, on: bool) -> Result<()> {
+    set_dev_setting(db, SETTING_DEV_TRUSTED, serde_json::json!(on))
 }
 
 /// `dunce`-canonical form of a path (no `\\?\` prefix on Windows), or the path itself when it
@@ -64,7 +92,7 @@ pub fn add_dev_path(db: &AppDb, dir: &Path) -> Result<PathBuf> {
     let mut paths = dev_paths(db)?;
     if !paths.iter().any(|p| same_path(p, &canon)) {
         paths.push(canon.display().to_string());
-        settings::set(db, SETTINGS_NAMESPACE, SETTING_DEV_PATHS, serde_json::json!(paths))?;
+        set_dev_setting(db, SETTING_DEV_PATHS, serde_json::json!(paths))?;
     }
     Ok(canon)
 }
@@ -77,7 +105,7 @@ pub fn remove_dev_path(db: &AppDb, dir: &Path) -> Result<bool> {
     if paths.len() == before {
         return Ok(false);
     }
-    settings::set(db, SETTINGS_NAMESPACE, SETTING_DEV_PATHS, serde_json::json!(paths))?;
+    set_dev_setting(db, SETTING_DEV_PATHS, serde_json::json!(paths))?;
     Ok(true)
 }
 
@@ -295,6 +323,20 @@ mod tests {
             ui_files: ["dist/index.js".to_string(), "dist/index.css".to_string()].into(),
             sidecar_files: ["bin/x.exe".to_string(), "bin/sidecar.mjs".to_string()].into(),
         }
+    }
+
+    #[test]
+    fn dev_trusted_round_trip_announces_a_plugins_change() {
+        let a = crate::domains::app::test_util::app();
+        assert!(!dev_trusted(&a.db).unwrap());
+        a.take_events();
+        set_dev_trusted(&a.db, true).unwrap();
+        assert!(dev_trusted(&a.db).unwrap());
+        let ev = a.take_events();
+        assert!(ev.iter().any(|e| e.domain == Domain::Settings && e.ids == vec!["plugins/devTrusted".to_string()]), "{ev:?}");
+        assert!(ev.iter().any(|e| e.domain == Domain::Plugins && e.ids == vec!["dev".to_string()]), "{ev:?}");
+        set_dev_trusted(&a.db, false).unwrap();
+        assert!(!dev_trusted(&a.db).unwrap());
     }
 
     #[test]

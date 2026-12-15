@@ -109,6 +109,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::plugin_dev::plugins_dev_paths,
             commands::plugin_dev::plugins_dev_add,
             commands::plugin_dev::plugins_dev_remove,
+            commands::plugin_dev::plugins_dev_trusted,
+            commands::plugin_dev::plugins_dev_set_trusted,
             commands::import_v1::import_v1_check_project,
             commands::import_v1::import_v1_detect,
             commands::import_v1::import_v1_dismiss,

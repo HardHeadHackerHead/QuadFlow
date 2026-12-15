@@ -104,16 +104,19 @@ export default function PluginsSettingsPage() {
   const [newSource, setNewSource] = useState('')
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [devTrusted, setDevTrusted] = useState(false)
 
   const reload = useCallback(async () => {
     try {
-      const [p, u, s, a] = await Promise.all([
+      const [p, u, s, a, t] = await Promise.all([
         pluginsApi.list(showIncompatible),
         pluginsApi.availableUpdates(),
         pluginsApi.sources(),
         pluginsApi.browse(null),
+        pluginsApi.devTrusted(),
       ])
       setPlugins(p)
+      setDevTrusted(t)
       setUpdates(u)
       setSources(s)
       setAvailable(a)
@@ -295,6 +298,25 @@ export default function PluginsSettingsPage() {
         </div>
       ) : tab === 'installed' ? (
         <div className="space-y-2">
+          <Card padding="sm" data-testid="plugins-developer">
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-qf-text-muted">Plugin development</div>
+            <div data-testid="plugins-dev-trusted">
+              <Switch
+                id="plugins-dev-trusted-switch"
+                checked={devTrusted}
+                disabled={busy === 'dev-trust'}
+                onChange={(on) =>
+                  run(
+                    'dev-trust',
+                    () => pluginsApi.setDevTrusted(on),
+                    on ? 'First-party dev plugins now run trusted' : 'Dev plugins run sandboxed again',
+                  )
+                }
+                label="Trust first-party dev plugins"
+                description="Unpacked plugins loaded from plugins/<id> inside a QuadFlow checkout run trusted: in the app itself, with full host access (terminals, native windows, files). Only turn this on to develop QuadFlow's own plugins from a checkout you trust; every other unpacked plugin stays sandboxed. Also: quadflow plugins dev trust on|off."
+              />
+            </div>
+          </Card>
           <Checkbox checked={showIncompatible} onChange={setShowIncompatible} label="Show plugins for other platforms" />
           {plugins.length === 0 && (
             <EmptyState title="No plugins" description="Browse a source to install plugins." />
@@ -315,6 +337,7 @@ export default function PluginsSettingsPage() {
                       <span className="text-xs text-qf-text-muted">{p.version ?? '-'}</span>
                       <Badge>{p.origin}</Badge>
                       {p.isolation === 'sandboxed' && <Badge tone="secondary">sandboxed</Badge>}
+                      {p.origin === 'dev' && p.isolation === 'trusted' && <Badge tone="warning">trusted</Badge>}
                       <Badge tone={st.tone} data-testid={`plugin-status-${p.id}`}>
                         {st.label}
                       </Badge>
@@ -323,6 +346,14 @@ export default function PluginsSettingsPage() {
                     {p.origin === 'dev' && !open && (
                       <div className="mt-0.5 truncate font-mono text-[11px] text-qf-text-muted" title={p.root}>
                         {p.root}
+                      </div>
+                    )}
+                    {p.origin === 'dev' && (
+                      <div
+                        className={`mt-0.5 text-[11px] ${p.isolation === 'trusted' ? 'text-qf-warning' : 'text-qf-text-muted'}`}
+                        data-testid={`plugin-isolation-${p.id}`}
+                      >
+                        {p.isolationReason}
                       </div>
                     )}
                     {st.detail && <div className="mt-0.5 text-xs text-qf-error">{st.detail}</div>}

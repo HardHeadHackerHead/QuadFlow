@@ -41,6 +41,8 @@ export const pluginsApi = {
   devPaths: () => call(commands.pluginsDevPaths()),
   devAdd: (path: string) => call(commands.pluginsDevAdd(path)),
   devRemove: (path: string) => call(commands.pluginsDevRemove(path)),
+  devTrusted: () => call(commands.pluginsDevTrusted()),
+  setDevTrusted: (on: boolean) => call(commands.pluginsDevSetTrusted(on)),
 }
 
 declare global {

@@ -2944,6 +2944,8 @@ export type PluginInfo_Deserialize = {
 	platforms: Platform[],
 	origin: PluginOrigin,
 	isolation: Isolation,
+	/**  Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)". */
+	isolationReason: string,
 	status: PluginStatus,
 	enabled: boolean,
 	root: string,
@@ -2970,6 +2972,8 @@ export type PluginInfo_Serialize = {
 	platforms: Platform[],
 	origin: PluginOrigin,
 	isolation: Isolation,
+	/**  Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)". */
+	isolationReason: string,
 	status: PluginStatus,
 	enabled: boolean,
 	root: string,

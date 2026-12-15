@@ -181,6 +181,14 @@ export const commands = {
 	pluginsDevAdd: (path: string) => typedError<PluginInfo_Serialize, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_add", { path })),
 	/**  Stop loading an unpacked plugin folder (its bundled/installed copy, if any, takes over). */
 	pluginsDevRemove: (path: string) => typedError<boolean, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_remove", { path })),
+	/**  "Trust first-party dev plugins" (`plugins.devTrusted`). */
+	pluginsDevTrusted: () => typedError<boolean, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_trusted")),
+	/**
+	 *  Turn "Trust first-party dev plugins" on or off. Dev plugins at `plugins/<id>` in a QuadFlow
+	 *  checkout switch between sandboxed and trusted right away (the shell reloads them on the
+	 *  `plugins` change this writes).
+	 */
+	pluginsDevSetTrusted: (on: boolean) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("plugins_dev_set_trusted", { on })),
 	/**
 	 *  Before opening a project: a 1.x `.quadflow/` is moved aside and a fresh one
 	 *  created (release), or only reported (dev). `null` = nothing to do.
@@ -3405,6 +3413,8 @@ export type PluginInfo_Deserialize = {
 	platforms: Platform[],
 	origin: PluginOrigin,
 	isolation: Isolation,
+	/**  Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)". */
+	isolationReason: string,
 	status: PluginStatus,
 	enabled: boolean,
 	root: string,
@@ -3431,6 +3441,8 @@ export type PluginInfo_Serialize = {
 	platforms: Platform[],
 	origin: PluginOrigin,
 	isolation: Isolation,
+	/**  Why it runs trusted or sandboxed, e.g. "sandboxed: … (terminal:io needs trusted)". */
+	isolationReason: string,
 	status: PluginStatus,
 	enabled: boolean,
 	root: string,

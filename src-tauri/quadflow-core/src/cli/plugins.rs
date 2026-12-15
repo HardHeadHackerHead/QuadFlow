@@ -102,6 +102,20 @@ pub enum DevAction {
     Add { dir: PathBuf },
     /// Stop loading an unpacked plugin folder.
     Remove { dir: PathBuf },
+    /// "Trust first-party dev plugins": run dev plugins at `plugins/<id>` in a QuadFlow
+    /// checkout trusted (full host access, in the app itself). Only for developing QuadFlow's
+    /// own plugins. Without an argument: show the setting and each dev plugin's isolation.
+    Trust {
+        #[arg(value_enum)]
+        state: Option<TrustArg>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum TrustArg {
+    On,
+    Off,
+    Status,
 }
 
 #[derive(Subcommand, Debug)]
@@ -308,6 +322,7 @@ fn print_info(w: &mut dyn Write, p: &PluginInfo) -> std::io::Result<()> {
     writeln!(w, "{} ({})", p.name, p.id)?;
     writeln!(w, "  version:    {}", p.version.as_deref().unwrap_or("-"))?;
     writeln!(w, "  origin:     {} ({:?})", p.origin_str(), p.isolation)?;
+    writeln!(w, "  isolation:  {}", p.isolation_reason)?;
     writeln!(w, "  status:     {}", p.status.label())?;
     writeln!(w, "  root:       {}", p.root)?;
     if let Some(api) = &p.api_version {
@@ -578,6 +593,49 @@ pub struct DevAddResult {
     plugin: Option<PluginInfo>,
 }
 
+/// `plugins dev trust` result.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevTrustResult {
+    /// `plugins.devTrusted`.
+    trusted: bool,
+    /// Every dev plugin with how it runs now.
+    plugins: Vec<DevPluginIsolation>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevPluginIsolation {
+    id: String,
+    root: String,
+    isolation: crate::plugins::registry::Isolation,
+    reason: String,
+    status: String,
+}
+
+fn dev_trust(ctx: &Ctx, state: TrustArg) -> Result<DevTrustResult> {
+    use crate::plugins::dev;
+    let e = env(ctx)?;
+    match state {
+        TrustArg::On => dev::set_dev_trusted(&e.db, true)?,
+        TrustArg::Off => dev::set_dev_trusted(&e.db, false)?,
+        TrustArg::Status => {}
+    }
+    let reg = PluginRegistry::load_with(&e.paths, &e.db, &load_opts(ctx))?;
+    let plugins = reg
+        .all()
+        .filter(|p| p.origin == PluginOrigin::Dev)
+        .map(|p| DevPluginIsolation {
+            id: p.id.clone(),
+            root: p.root.display().to_string(),
+            isolation: p.isolation,
+            reason: p.isolation_reason(),
+            status: p.status.label(),
+        })
+        .collect();
+    Ok(DevTrustResult { trusted: dev::dev_trusted(&e.db)?, plugins })
+}
+
 fn dev_cmd(ctx: &Ctx, out: &mut Out, action: DevAction) -> i32 {
     use crate::plugins::dev;
     match action {
@@ -607,6 +665,20 @@ fn dev_cmd(ctx: &Ctx, out: &mut Out, action: DevAction) -> i32 {
                     Some(p) => writeln!(w, "  {} {}  {}", p.id, p.version.as_deref().unwrap_or("-"), p.status.label()),
                     None => writeln!(w, "  (no valid manifest yet; `quadflow plugins validate {}`)", v.dir),
                 }
+            })
+        }
+        DevAction::Trust { state } => {
+            let r = dev_trust(ctx, state.unwrap_or(TrustArg::Status));
+            out.result(r, |w, v| {
+                writeln!(
+                    w,
+                    "Trust first-party dev plugins: {}",
+                    if v.trusted { "on (plugins/<id> in a QuadFlow checkout run trusted, with full host access)" } else { "off" }
+                )?;
+                for p in &v.plugins {
+                    writeln!(w, "  {:<24} {}  [{}]", p.id, p.reason, p.status)?;
+                }
+                Ok(())
             })
         }
         DevAction::Remove { dir } => {

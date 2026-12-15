@@ -129,3 +129,60 @@ fn validate_reports_errors_with_exit_2() {
     assert_eq!(code, 0);
     assert!(out.contains("would not activate"), "{out}");
 }
+
+#[test]
+fn dev_trust_switches_checkout_plugins_between_sandboxed_and_trusted() {
+    let env = Env::new();
+    // A fake QuadFlow checkout: <co>/packages/plugin-api + <co>/plugins/<id>.
+    let co = env.data.path().join("checkout");
+    std::fs::create_dir_all(co.join("packages").join("plugin-api")).unwrap();
+    let first = co.join("plugins").join("termy");
+    write_manifest(&first, "termy", json!({"permissions": ["terminal:io"]}));
+    let other = env.data.path().join("elsewhere").join("acme.tool");
+    write_manifest(&other, "acme.tool", json!({}));
+    for d in [&first, &other] {
+        let (code, out, err) = env.cli(&["plugins", "dev", "add", d.to_str().unwrap(), "--json"]);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    let by_id = |v: &Value, id: &str| -> Value {
+        v["data"]["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id} missing: {v}"))
+    };
+
+    let (code, out, _) = env.cli(&["plugins", "dev", "trust", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let v = json_of(&out);
+    assert_eq!(v["data"]["trusted"], false);
+    let t = by_id(&v, "termy");
+    assert_eq!(t["isolation"], "sandboxed");
+    let reason = t["reason"].as_str().unwrap();
+    assert!(reason.contains("Trust first-party dev plugins") && reason.contains("terminal:io needs trusted"), "{reason}");
+    assert!(t["status"].as_str().unwrap().starts_with("failed"), "{t}");
+
+    let (code, out, _) = env.cli(&["plugins", "dev", "trust", "on", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let v = json_of(&out);
+    assert_eq!(v["data"]["trusted"], true);
+    assert_eq!(by_id(&v, "termy")["isolation"], "trusted");
+    let o = by_id(&v, "acme.tool");
+    assert_eq!(o["isolation"], "sandboxed", "only checkout plugins are trusted");
+    assert!(o["reason"].as_str().unwrap().contains("inside a QuadFlow checkout"), "{o}");
+
+    // `plugins info` carries the reason too.
+    let (_, out, _) = env.cli(&["plugins", "info", "termy", "--json"]);
+    assert!(json_of(&out)["data"]["isolationReason"].as_str().unwrap().starts_with("trusted:"), "{out}");
+    let (_, out, _) = env.cli(&["plugins", "dev", "trust", "status"]);
+    assert!(out.contains("Trust first-party dev plugins: on"), "{out}");
+
+    let (code, out, _) = env.cli(&["plugins", "dev", "trust", "off", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let v = json_of(&out);
+    assert_eq!(v["data"]["trusted"], false);
+    assert_eq!(by_id(&v, "termy")["isolation"], "sandboxed");
+}

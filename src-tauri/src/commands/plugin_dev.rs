@@ -84,3 +84,33 @@ pub async fn plugins_dev_remove(webview: Webview, core: State<'_, CoreState>, pa
     })
     .await
 }
+
+/// "Trust first-party dev plugins" (`plugins.devTrusted`).
+#[tauri::command]
+#[specta::specta]
+pub async fn plugins_dev_trusted(webview: Webview, core: State<'_, CoreState>) -> Result<bool, CoreError> {
+    check_caller(&webview)?;
+    let c = Arc::clone(&core.core);
+    blocking(move || dev::dev_trusted(&*c.app_db()?)).await
+}
+
+/// Turn "Trust first-party dev plugins" on or off. Dev plugins at `plugins/<id>` in a QuadFlow
+/// checkout switch between sandboxed and trusted right away (the shell reloads them on the
+/// `plugins` change this writes).
+#[tauri::command]
+#[specta::specta]
+pub async fn plugins_dev_set_trusted(webview: Webview, core: State<'_, CoreState>, on: bool) -> Result<(), CoreError> {
+    check_caller(&webview)?;
+    let c = Arc::clone(&core.core);
+    let app = webview.app_handle().clone();
+    blocking(move || {
+        let db = c.app_db()?;
+        dev::set_dev_trusted(&db, on)?;
+        let reg = PluginRegistry::load(&c.paths, &db)?;
+        crate::plugin_protocol::refresh(&app, &reg);
+        plugin_host::invalidate(&app);
+        plugin_host::dev::sync(&app, &reg);
+        Ok(())
+    })
+    .await
+}
