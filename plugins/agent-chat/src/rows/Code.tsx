@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { escapeHtml, highlight, highlightLines, resolveLanguage } from './highlight'
 import { CopyButton } from './CopyButton'
 
@@ -14,10 +14,12 @@ export interface CodeProps {
   maxLines?: number
   copyable?: boolean
   tone?: 'normal' | 'error' | 'muted'
+  /** Extra controls in the header, before Copy (e.g. Run). */
+  actions?: ReactNode
 }
 
 /** A code block: syntax highlighted (highlight.js, theme from `--qf-term-*`), copy, collapse. */
-export const Code = memo(function Code({ code, language, label, startLine, maxLines = 40, copyable = true, tone = 'normal' }: CodeProps) {
+export const Code = memo(function Code({ code, language, label, startLine, maxLines = 40, copyable = true, tone = 'normal', actions }: CodeProps) {
   const [all, setAll] = useState(false)
   const lineCount = useMemo(() => countLines(code), [code])
   const collapsed = !all && maxLines > 0 && lineCount > maxLines + 5
@@ -31,9 +33,10 @@ export const Code = memo(function Code({ code, language, label, startLine, maxLi
   const head = label ?? language ?? ''
   return (
     <div className={`qf-ac__code qf-ac__code--${tone}`}>
-      {(head || copyable) && (
+      {(head || copyable || actions) && (
         <div className="qf-ac__codehead">
           <span className="qf-ac__codelang">{head}</span>
+          {actions}
           {copyable && <CopyButton text={code} />}
         </div>
       )}

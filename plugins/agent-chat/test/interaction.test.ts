@@ -261,3 +261,12 @@ test('spinnerOnScreen: the spinner word and tokens from real lines', async () =>
   assert.equal(spinnerOnScreen(['● Reading the file…', '  - item one', '❯']), null)
   assert.equal(spinnerOnScreen(['· see the notes below for more details and context on this…']), null)
 })
+
+test('bangCommand: a single "! command" line is runnable', async () => {
+  const { bangCommand } = await import('../src/nav/actions.ts')
+  assert.equal(bangCommand('! qwick auth logout && qwick auth login'), '! qwick auth logout && qwick auth login')
+  assert.equal(bangCommand('  !npm test\n'), '!npm test')
+  assert.equal(bangCommand('npm test'), null)
+  assert.equal(bangCommand('!'), null)
+  assert.equal(bangCommand('! one\n! two'), null)
+})

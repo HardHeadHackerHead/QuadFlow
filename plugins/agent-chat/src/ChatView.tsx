@@ -135,6 +135,24 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
   // Timeline (src/nav/): live status, rewind / edit & resend, rename.
   const live = useLive(ctx, terminalId, state?.transcript)
   const rewind = useRewind({ ctx, terminalId, providerId, transcript: state?.transcript, cwd })
+  // Rows' actions: rewind, and "Run" on `! command` lines (Claude Code's shell prefix).
+  const runLine = useCallback(
+    async (line: string) => {
+      if (!live.watch) return false
+      try {
+        await live.watch.send(encodeMessage(line))
+        return true
+      } catch {
+        return false
+      }
+    },
+    [live.watch],
+  )
+  const claudeChat = providerId === 'claude-code'
+  const actions = useMemo(
+    () => ({ ...rewind.actions, run: claudeChat ? runLine : undefined, canRun: claudeChat && !!live.idleTyping }),
+    [rewind.actions, claudeChat, runLine, live.idleTyping],
+  )
   const rename = useCallback(
     async (name: string) => {
       const cmd = renameCommand(name)
@@ -151,7 +169,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
 
   return (
     <div className="qf-ac" data-testid="agent-chat" style={look.style} {...look.attrs} onKeyDown={onKeyDown}>
-      <ChatActionsContext.Provider value={rewind.actions}>
+      <ChatActionsContext.Provider value={actions}>
       <ChatSettingsContext.Provider value={look.settings}>
       <AgentRunsContext.Provider value={runs}>
       <AgentNavContext.Provider value={nav}>
