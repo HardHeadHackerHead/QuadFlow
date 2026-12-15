@@ -5,4 +5,4 @@
  * and this package's `version` field — asserted by
  * `src-tauri/quadflow-core/tests/plugin_api_version.rs`.
  */
-export const PLUGIN_API_VERSION = '1.6.0'
+export const PLUGIN_API_VERSION = '1.7.0'

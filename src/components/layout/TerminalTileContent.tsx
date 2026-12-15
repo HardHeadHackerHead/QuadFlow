@@ -24,6 +24,7 @@ export default function TerminalTileContent({ terminal }: TerminalTileContentPro
   const viewState = terminalViewOf(terminal)
   const entry = viewState.view ? views.find((v) => v.key === viewState.view) ?? null : null
   const layout = entry ? viewState.layout : null
+  const viewResumes = !!entry?.view.handlesResume
   const split = Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, viewState.split ?? 0.5))
 
   const termBoxRef = useRef<HTMLDivElement>(null)
@@ -98,6 +99,8 @@ export default function TerminalTileContent({ terminal }: TerminalTileContentPro
           aria-hidden={layout === 'replace' ? true : undefined}
         >
           <TerminalView terminalId={terminal.id} />
+          {/* A view that resumes the agent itself: the Resume card covers only the terminal. */}
+          {viewResumes && layout === 'split' && <TerminalAgentOverlay terminal={terminal} />}
         </div>
         {layout === 'split' && (
           <div
@@ -117,8 +120,8 @@ export default function TerminalTileContent({ terminal }: TerminalTileContentPro
           </div>
         )}
         {/* Over the whole tile, view included: until the agent is resumed or relaunched there is
-            nothing for a view (e.g. a chat composer) to talk to. */}
-        <TerminalAgentOverlay terminal={terminal} focusTerminal={layout !== 'replace'} />
+            nothing for a view to talk to (unless the view offers resuming itself). */}
+        {!viewResumes && <TerminalAgentOverlay terminal={terminal} focusTerminal={layout !== 'replace'} />}
       </div>
     </div>
   )

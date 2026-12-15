@@ -5021,6 +5021,12 @@ export type TerminalViewSpec_Deserialize = {
 	 *  plain shells included.
 	 */
 	providers?: string[] | null,
+	/**
+	 *  API 1.7: the view offers resuming the terminal's agent itself (it reads
+	 *  `instance.state.terminal.resumePending`), so after a restart the host does not cover it with
+	 *  its Resume card.
+	 */
+	handlesResume?: boolean,
 };
 
 /**
@@ -5041,6 +5047,12 @@ export type TerminalViewSpec_Serialize = {
 	 *  plain shells included.
 	 */
 	providers?: string[] | null,
+	/**
+	 *  API 1.7: the view offers resuming the terminal's agent itself (it reads
+	 *  `instance.state.terminal.resumePending`), so after a restart the host does not cover it with
+	 *  its Resume card.
+	 */
+	handlesResume?: boolean,
 };
 
 export type Tile = Tile_Serialize | Tile_Deserialize;

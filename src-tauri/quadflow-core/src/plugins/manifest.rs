@@ -378,6 +378,11 @@ pub struct TerminalViewSpec {
     /// plain shells included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub providers: Option<Vec<String>>,
+    /// API 1.7: the view offers resuming the terminal's agent itself (it reads
+    /// `instance.state.terminal.resumePending`), so after a restart the host does not cover it with
+    /// its Resume card.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handles_resume: bool,
 }
 
 impl TerminalViewSpec {
@@ -1105,6 +1110,7 @@ mod tests {
             icon: None,
             tile: "t".into(),
             providers: providers.map(|l| l.into_iter().map(String::from).collect()),
+            handles_resume: false,
         };
         assert!(view(None).applies_to(Some("agent-b")) && !view(None).applies_to(None));
         assert!(view(Some(vec!["agent-a"])).applies_to(Some("agent-a")));

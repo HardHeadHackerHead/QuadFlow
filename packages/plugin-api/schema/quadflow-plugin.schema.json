@@ -624,6 +624,10 @@
             "type": "string"
           },
           "description": "Agent provider ids whose terminals offer the view. Absent: every agent terminal. [\"*\"]: every terminal, plain shells included."
+        },
+        "handlesResume": {
+          "type": "boolean",
+          "description": "The view offers resuming the terminal's agent itself (it reads instance.state.terminal.resumePending), so the host does not cover it with its Resume card after a restart (API 1.7)."
         }
       }
     },

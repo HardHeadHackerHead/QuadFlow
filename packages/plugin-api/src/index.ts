@@ -78,6 +78,13 @@ export interface TerminalViewContext {
   title: string
   /** The agent running in it (`sessionId` once linked); `null` for a plain shell. */
   agent: G.AgentBinding | null
+  /**
+   * API 1.7 — the terminal was restored (e.g. after an app restart) and its `agent` is not running
+   * yet: it waits to be resumed. A view whose manifest sets `handlesResume` offers that itself —
+   * `agents.launch({ providerId, terminalId: id, placement: 'terminal', resumeSessionId, … })` —
+   * and should not send input meanwhile; other views are covered by the host's Resume card.
+   */
+  resumePending?: boolean
 }
 /** {@link TerminalViewContext} of a tile rendered as a terminal view, else `null`. */
 export function terminalViewContext(instance: TileProps['instance']): TerminalViewContext | null {

@@ -21,15 +21,17 @@ export default function TerminalPluginView({ terminal, entry, visible }: Props) 
   const own = terminal.view?.states?.[key]
   const agent = terminal.agent ?? null
   const title = terminal.title || terminal.originalPrompt || 'Terminal'
+  // Restored, not resumed yet (the host's Resume card shows on the terminal itself).
+  const resumePending = !!agent && !terminal.hasAutoResumed
 
   const instance = useMemo(() => {
     const base = own && typeof own === 'object' && !Array.isArray(own) ? own : {}
     const state = {
       ...base,
-      terminal: { id: terminal.id, cwd: terminal.workingDirectory, title, agent: agent as unknown as JsonValue },
+      terminal: { id: terminal.id, cwd: terminal.workingDirectory, title, agent: agent as unknown as JsonValue, resumePending },
     } as JsonValue
     return { id: `tview:${terminal.id}:${key}`, title: view.title, state }
-  }, [own, terminal.id, terminal.workingDirectory, title, agent, key, view.title])
+  }, [own, terminal.id, terminal.workingDirectory, title, agent, resumePending, key, view.title])
 
   const config = useMemo(() => ({ id: `tview:${key}`, name: view.title, settings: {} as JsonValue }), [key, view.title])
 

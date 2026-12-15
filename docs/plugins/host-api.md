@@ -121,7 +121,7 @@ To follow the agent session running in the terminal, look up its transcript and 
 incrementally — only the new lines on every change:
 
 ```ts
-const term = terminalViewContext(props.instance)            // { id, cwd, agent } | null
+const term = terminalViewContext(props.instance)            // { id, cwd, title, agent, resumePending? } | null
 const file = await ctx.agents.sessionFile({ providerId: term.agent.providerId, sessionId: term.agent.sessionId, cwd: term.cwd })
 let r = await ctx.fs.tail(file.homePath, 'home', { maxBytes: 512 * 1024, lines: true }) // recent history first
 const off = ctx.fs.watch(file.homePath, 'home', async () => {
@@ -134,6 +134,20 @@ const off = ctx.fs.watch(file.homePath, 'home', async () => {
 for the next read) and a single long line whole; `tail` starts at a line start. Both need the same
 permission as `readText` for the scope. `ctx.ui.showTerminalView({ terminalId, viewId, layout })`
 opens a view from code (e.g. a command).
+
+After an app restart a restored agent terminal does not run its agent until it is resumed. Meanwhile
+the host covers the tile, your view included, with its Resume card. A view that would rather offer
+that itself (e.g. a Resume button where its composer goes) sets `"handlesResume": true` on its
+`terminalViews` entry (API 1.7): `term.resumePending` is then `true` while the agent waits, and the
+view resumes it in the same terminal, keeping the binding's settings:
+
+```ts
+await ctx.agents.launch({
+  providerId: term.agent.providerId, terminalId: term.id, placement: 'terminal', cwd: term.cwd,
+  resumeSessionId: term.agent.sessionId, model: term.agent.model, effort: term.agent.effort,
+  approvalMode: term.agent.approvalMode,
+})
+```
 
 ## Files dropped from the OS (API 1.5)
 

@@ -270,6 +270,7 @@ No other fields are allowed.
 | `icon` | string |  | Path of an icon in the plugin folder |
 | `tile` | id | yes | Id of the tile in contributes.tiles that renders the view; it receives the terminal in instance.state.terminal |
 | `providers` | string[] |  | Agent provider ids whose terminals offer the view. Absent: every agent terminal. ["*"]: every terminal, plain shells included |
+| `handlesResume` | boolean |  | The view offers resuming the terminal's agent itself (it reads instance.state.terminal.resumePending), so the host does not cover it with its Resume card after a restart (API 1.7) |
 
 No other fields are allowed.
 

@@ -2293,6 +2293,15 @@ the wrapper into the built-in `core` plugin (§5.5).
   - `@quadflow/plugin-build` Node sidecars: `package.json` → `quadflow.sidecarExternal: string[]`
     leaves optional native add-ons as runtime imports, and bundled CommonJS uses
     `strictRequires: true` (require cycles in discord.js broke at load otherwise).
+- 2026-12-15 — **`PLUGIN_API_VERSION` 1.6.0 → 1.7.0** (additive): resuming from a terminal view.
+  A restored agent terminal (after an app restart) waits behind the host's Resume card; a view
+  covering the terminal now gets **`instance.state.terminal.resumePending`** (`TerminalViewContext`)
+  while it waits. Before, the card sat inside the hidden terminal pane, so a chat view's composer
+  typed into the bare shell. The card now covers the whole tile, view included, unless the view sets
+  **`contributes.terminalViews[].handlesResume: true`**: then the view offers resuming itself
+  (`agents.launch` with `terminalId`, `placement: "terminal"`, `resumeSessionId` and the binding's
+  model / effort / approval mode, which marks the terminal resumed) and the card covers only the
+  terminal side of a split. Views with `handlesResume` need `apiVersion` `^1.7.0`.
 - 2026-12-15 — **`PLUGIN_API_VERSION` 1.5.0 → 1.6.0** (additive): agent-provider hook
   **`sessionInfo`** (`AgentHook::SessionInfo`, `AgentProviderImpl.sessionInfo`, sidecar
   `agentProvider/sessionInfo {session}`) → `AgentSessionPreview { title, firstPrompt, empty }`,
