@@ -2,6 +2,15 @@
 
 All notable changes to QuadFlow.
 
+## v2.1.0 — 2026-12-15
+
+- Plugin API 1.5: incremental file reads, agent session files, terminal views (de2aad5)
+- Plugin index: code-quality 1.1.0 (aec4740)
+- Plugin index: Code Quality description (92c12a9)
+- Code Quality 1.1.0: tokei sidecar, source/config/docs split, "Built with" stack (3f55564)
+- Terminals: keep scrollback across project switches; copy joins TUI-wrapped lines (02872d4)
+- Changelog: 2.0.1 notes (cd7681e)
+
 ## v2.0.1 — 2026-10-24
 
 ### Plugin changes apply live
