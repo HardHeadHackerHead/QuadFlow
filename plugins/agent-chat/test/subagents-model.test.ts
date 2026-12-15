@@ -314,3 +314,25 @@ test('runs: a Codex spawn_agent call is an agent run without a thread', () => {
   assert.equal(r.status, 'running')
   assert.equal(deriveRuns([{ ...item, result: { isError: false, text: 'ok', images: [] } }], null).byKey.get('call_1')!.status, 'done')
 })
+
+test('stopped background commands and idle teammates are not running', async () => {
+  const { deriveRuns } = await import('../src/subagents/model.ts')
+  type Item = import('../src/transcript.ts').ChatItem
+  const ok = (text: string, extra: Record<string, unknown> = {}) => ({ isError: false, text, images: [] as string[], ...extra })
+  const tool = (id: string, at: string, name: string, input: Record<string, unknown>, result: ReturnType<typeof ok> | null): Item => ({ kind: 'tool', id, at, toolUseId: id, name, input, result })
+  const peer = (id: string, at: string, from: string, text: string): Item => ({ kind: 'peer', id, at, from, text })
+  const base: Item[] = [
+    tool('b1', '2026-12-15T08:00:00Z', 'Bash', { command: 'sleep 99', run_in_background: true }, ok('started', { backgroundTaskId: 'bg1' })),
+    tool('s1', '2026-12-15T08:01:00Z', 'TaskStop', { task_id: 'bg1' }, ok('{"message":"Successfully stopped task: bg1"}')),
+    tool('a1', '2026-12-15T08:02:00Z', 'Agent', { name: 'lead-speed', description: 'Fix stalls', prompt: 'go' }, ok('Spawned successfully.', { agentId: 'alead-1', async: true })),
+    peer('p1', '2026-12-15T08:10:00Z', 'lead-speed', 'Fixed and pushed.'),
+    peer('p2', '2026-12-15T08:10:05Z', 'lead-speed', '{"type":"idle_notification","from":"lead-speed","idleReason":"available"}'),
+  ]
+  let runs = deriveRuns(base, null)
+  assert.equal(runs.shells[0].status, 'stopped')
+  assert.equal(runs.byKey.get('a1')!.status, 'done', 'idle teammate')
+  assert.equal(runs.runningAgents + runs.runningShells, 0)
+  // Given new work, the teammate runs again.
+  runs = deriveRuns([...base, tool('m1', '2026-12-15T08:20:00Z', 'SendMessage', { to: 'lead-speed', message: 'one more thing' }, ok('{"success":true}'))], null)
+  assert.equal(runs.byKey.get('a1')!.status, 'running')
+})

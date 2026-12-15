@@ -156,6 +156,27 @@ interface Facts {
   /** Hand-back messages by sender (agent id). */
   peers: Map<string, PeerItem[]>
   pending?: { count: number; at: number | null }
+  /** Tasks stopped with TaskStop / KillShell (no notification follows): task id → when. */
+  stopped: Map<string, string | null>
+  /** Teammates (agent teams) by name: their latest state from the lead's side. */
+  teammates: Map<string, { state: 'idle' | 'busy' | 'shutdown'; at: string | null }>
+}
+
+const STOP_TOOLS = new Set(['TaskStop', 'KillShell', 'KillBash'])
+const str0 = (v: unknown) => (typeof v === 'string' ? v : '')
+
+/** A teammate message's state: an idle notification / an approved shutdown, else null. */
+function teammateEvent(text: string): 'idle' | 'shutdown' | null {
+  if (!text.trimStart().startsWith('{')) return null
+  try {
+    const o = JSON.parse(text) as { type?: string; approve?: boolean }
+    if (o.type === 'idle_notification') return 'idle'
+    if (o.type === 'shutdown_response' && o.approve === true) return 'shutdown'
+    if (o.type === 'shutdown_approved') return 'shutdown'
+  } catch {
+    // not a protocol message
+  }
+  return null
 }
 
 function factsOf(items: readonly ChatItem[], meta: Transcript['meta']): Facts {
@@ -167,15 +188,31 @@ function factsOf(items: readonly ChatItem[], meta: Transcript['meta']): Facts {
     if (l) l.push(v)
     else m.set(k, [v])
   }
+  const stopped = new Map<string, string | null>()
+  const teammates = new Map<string, { state: 'idle' | 'busy' | 'shutdown'; at: string | null }>()
   for (const it of items) {
     if (it.kind === 'task') {
       add(tasks, it.taskId, it)
       if (it.toolUseId && it.toolUseId !== it.taskId) add(tasks, it.toolUseId, it)
     } else if (it.kind === 'peer') {
       add(peers, it.taskId || it.from, it)
+      const ev = teammateEvent(it.text)
+      if (ev && it.from) teammates.set(it.from, { state: ev, at: it.at })
+      else if (it.from && teammates.get(it.from)?.state !== 'shutdown') teammates.set(it.from, { state: 'busy', at: it.at })
+    } else if (it.kind === 'tool') {
+      // A stop that worked ends the task (no notification is written for it).
+      if (STOP_TOOLS.has(it.name) && it.result && !it.result.isError) {
+        const id = str0(it.input.task_id) || str0(it.input.shell_id) || str0(it.input.bash_id)
+        if (id && !/not found|no (such|running) task|failed/i.test(it.result.text)) stopped.set(id, it.at)
+      }
+      // A message to a teammate puts it to work again.
+      if (it.name === 'SendMessage') {
+        const to = str0(it.input.to).replace(/^@/, '')
+        if (to && to !== '*' && teammates.get(to)?.state !== 'shutdown') teammates.set(to, { state: 'busy', at: it.at })
+      }
     }
   }
-  const f: Facts = { tasks, peers }
+  const f: Facts = { tasks, peers, stopped, teammates }
   if (meta?.pendingBackgroundAgents !== undefined) f.pending = { count: meta.pendingBackgroundAgents, at: time(meta.pendingBackgroundAgentsAt) }
   return f
 }
@@ -232,7 +269,11 @@ function runOf(item: ToolItem, thread: SubagentThreadData | null, facts: Facts, 
     run.error = r.text.trim()
   } else if (r.async) {
     run.background = true
+    const mate = s(item.input.name) ? facts.teammates.get(s(item.input.name)) : undefined
     if (note) run.status = notificationStatus(note.status)
+    else if (agentId && facts.stopped.has(agentId)) run.status = 'stopped'
+    // A teammate is done when it reported idle (or shut down) and nobody gave it work since.
+    else if (mate && mate.state !== 'busy' && (time(mate.at) ?? 0) >= (startedAt ?? 0)) run.status = 'done'
     else if (thread && thread.running === false) run.status = 'done'
     else if (facts.pending && facts.pending.count === 0 && startedAt !== null && facts.pending.at !== null && facts.pending.at > startedAt) run.status = 'done'
     else run.status = 'running'
@@ -290,9 +331,9 @@ function shellOf(item: ToolItem, facts: Facts): ShellTask | null {
     taskId,
     label: s(item.input.description) || command,
     command,
-    status: note ? notificationStatus(note.status) : 'running',
+    status: note ? notificationStatus(note.status) : facts.stopped.has(taskId) ? 'stopped' : 'running',
     startedAt: time(item.at),
-    endedAt: note ? time(note.at) : null,
+    endedAt: note ? time(note.at) : facts.stopped.has(taskId) ? time(facts.stopped.get(taskId) ?? null) : null,
   }
   if (note?.outputFile) t.outputFile = note.outputFile
   return t
