@@ -79,6 +79,7 @@ function toSessionTerminal(t: TerminalState, minimized: string[]): SessionTermin
     status: t.status,
     bufferContent: getTerminalBuffer(t.id) ?? undefined,
     agent: t.agent ?? null,
+    view: t.view,
     role: t.role,
     customRoleLabel: t.customRoleLabel,
     isMinimized: minimized.includes(t.id),

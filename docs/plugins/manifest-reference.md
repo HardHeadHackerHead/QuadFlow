@@ -84,6 +84,7 @@ No other fields are allowed.
 | `agentContextDocs` | [agentContextDoc](#agentcontextdoc)[] |  |  |
 | `paletteProviders` | [paletteProvider](#paletteprovider)[] |  | Command-palette entity search; the UI module exports paletteProviders[id] |
 | `titleGenerators` | [titleGenerator](#titlegenerator)[] |  | Terminal-title generators (API 1.3); the UI module exports titleGenerators[id] |
+| `terminalViews` | [terminalView](#terminalview)[] |  | Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles |
 | `agentProvider` | [agentProvider](#agent-provider) |  |  |
 
 No other fields are allowed.
@@ -256,6 +257,19 @@ No other fields are allowed.
 |---|---|---|---|
 | `id` | id | yes |  |
 | `title` | string | yes | Name shown in Settings → Integrations → Auto Titles |
+
+No other fields are allowed.
+
+<a id="terminalview"></a>
+### `terminalView`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | id | yes |  |
+| `title` | string | yes | Label of the view switcher button in the terminal tile's toolbar |
+| `icon` | string |  | Path of an icon in the plugin folder |
+| `tile` | id | yes | Id of the tile in contributes.tiles that renders the view; it receives the terminal in instance.state.terminal |
+| `providers` | string[] |  | Agent provider ids whose terminals offer the view. Absent: every agent terminal. ["*"]: every terminal, plain shells included |
 
 No other fields are allowed.
 

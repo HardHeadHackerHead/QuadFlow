@@ -8,7 +8,7 @@
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "other",
-  "apiVersion": "^1.4.0",
+  "apiVersion": "^1.5.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -34,8 +34,16 @@
         "icon": "assets/icon.svg",
         "modes": ["pane", "flyout"],
         "flyout": { "defaultSize": [460, 560] }
+      },
+      {
+        "id": "hello-view",
+        "title": "Hello view",
+        "description": "Terminal view example (API 1.5): shown inside terminal tiles.",
+        "icon": "assets/icon.svg",
+        "modes": ["pane"]
       }
     ],
+    "terminalViews": [{ "id": "hello-view", "title": "Hello view", "tile": "hello-view", "icon": "assets/icon.svg", "providers": ["*"] }],
     "commands": [{ "id": "ping", "title": "Hello: Ping", "category": "Hello" }],
     "cliCommands": [
       {

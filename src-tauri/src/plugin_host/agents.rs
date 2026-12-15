@@ -40,6 +40,11 @@ pub trait AgentsBackend: Send + Sync {
     fn session_roots(&self) -> Result<Value, CoreError> {
         Ok(Value::Array(Vec::new()))
     }
+    /// The transcript file of session `session_id` of `provider_id` started in `cwd`:
+    /// `{ path, homePath, size, modifiedAt }` or `null`. API 1.5.
+    fn session_file(&self, _provider_id: &str, _session_id: &str, _cwd: &std::path::Path) -> Result<Value, CoreError> {
+        Ok(Value::Null)
+    }
     /// Root of the active project (default `cwd` of `agents.oneShot`).
     fn active_project_root(&self) -> Option<std::path::PathBuf> {
         None
@@ -176,9 +181,29 @@ impl AgentsBackend for AppAgentsBackend {
             .collect();
         Ok(Value::Array(roots))
     }
+    fn session_file(&self, provider_id: &str, session_id: &str, cwd: &std::path::Path) -> Result<Value, CoreError> {
+        let (a, c) = self.parts()?;
+        let e = a.provider(&c, provider_id)?;
+        let Some(s) = a.list_sessions(&e, cwd)?.into_iter().find(|s| s.id == session_id) else {
+            return Ok(Value::Null);
+        };
+        Ok(session_file_json(&s.path, s.size_bytes, s.modified_at))
+    }
     fn active_project_root(&self) -> Option<std::path::PathBuf> {
         self.app.try_state::<crate::core_state::CoreState>()?.active_project_root()
     }
+}
+
+/// `agents.sessionFile` result. `homePath`: the path relative to the user's home
+/// (`/`-separated) when the file is inside it, for `fs.*` with the `home` scope.
+fn session_file_json(path: &str, size: u64, modified_at: i64) -> Value {
+    let home_path = dirs::home_dir()
+        .and_then(|h| std::fs::canonicalize(h).ok())
+        .and_then(|h| {
+            let p = std::fs::canonicalize(path).ok()?;
+            p.strip_prefix(&h).ok().map(|r| r.to_string_lossy().replace('\\', "/"))
+        });
+    serde_json::json!({ "path": path, "homePath": home_path, "size": size, "modifiedAt": modified_at })
 }
 
 /// Install [`AppAgentsBackend`] when the app manages AP-1's `AgentsState`.
@@ -196,6 +221,7 @@ pub(super) const METHODS: &[&str] = &[
     "agents.launch",
     "agents.oneShot",
     "agents.sessionRoots",
+    "agents.sessionFile",
     "agents.prepareWorktree",
     "agents.onSessionLinked",
 ];
@@ -300,6 +326,15 @@ pub(super) fn methods(ext: &AppExtension) -> Vec<MethodSpec> {
     let s = Arc::clone(&ext.agents);
     v.push(MethodSpec::new("agents.sessionRoots", PermReq::One("agents:read"), move |_e: &HostEnv, _c: &HostCall| {
         s.get()?.session_roots()
+    }));
+    // API 1.5: the transcript file of one session (agent chat views, exporters).
+    let s = Arc::clone(&ext.agents);
+    v.push(MethodSpec::new("agents.sessionFile", PermReq::One("agents:read"), move |_e: &HostEnv, c: &HostCall| {
+        let cwd = std::path::PathBuf::from(c.arg::<String>("cwd")?);
+        if !cwd.is_absolute() {
+            return Err(CoreError::invalid_input(format!("agents.sessionFile: cwd {} is not absolute", cwd.display())));
+        }
+        s.get()?.session_file(&c.arg::<String>("providerId")?, &c.arg::<String>("sessionId")?, &cwd)
     }));
     let s = Arc::clone(&ext.agents);
     v.push(MethodSpec::new("agents.oneShot", PermReq::One("agents:launch"), move |_e: &HostEnv, c: &HostCall| {

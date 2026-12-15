@@ -725,7 +725,7 @@ export interface TerminalsApi {
   focus(id: string): Promise<void>                                         // own, or terminal:io; make it the active terminal (1.4)
   attach(id: string, el: HTMLElement): Disposable                          // trusted only: mount the shell's xterm view
 }
-export interface TerminalSummary { id: string; title: string; cwd: string; ownerPluginId: string | null; agent: AgentBinding | null }
+export interface TerminalSummary { id: string; title: string; cwd: string; ownerPluginId: string | null; agent: AgentBinding | null }  // agent filled since 1.5
 
 export interface AgentsApi {
   providers(): Promise<ProviderInfo[]>                                     // agents:read; ProviderInfo.isDefault (1.4)
@@ -740,6 +740,8 @@ export interface AgentsApi {
   // agents:launch (1.4): Rust checks the path and resolves "default"; the shell runs the hook
   prepareWorktree(providerId: string, w: { worktreePath: string; contextMarkdown: string; scope: WorktreeScope }): Promise<boolean>
   onSessionLinked(cb: (e: { terminalId: string; providerId: string; sessionId: string }) => void): Disposable
+  // agents:read (1.5): the transcript file of a session (`homePath` for the `home` fs scope); reading it needs fs perms
+  sessionFile(o: { providerId: string; sessionId: string; cwd: string }): Promise<{ path: string; homePath: string | null; size: number; modifiedAt: number } | null>
 }
 // ProviderInfo, DetectionResult, ModelInfo, LaunchAgentOptions, AgentBinding: agent-providers.md §5
 ```
@@ -785,6 +787,10 @@ export type FsScope = 'project' | 'pluginData' | 'projectPluginData' | 'projectP
 export interface FsApi {      // paths are relative to the scope root; 'absolute' requires fs:*:any
   readText(path: string, scope?: FsScope): Promise<string>
   readBytes(path: string, scope?: FsScope): Promise<Uint8Array>
+  // 1.5: incremental reads of append-only files; `lines` = complete lines only (a partial last
+  // line waits; one long line comes whole, ≤ 50 MiB). → { text, offset, nextOffset, size, eof, truncated }
+  readRange(path: string, scope?: FsScope, o?: { offset?: number; maxBytes?: number; lines?: boolean }): Promise<FsRange>
+  tail(path: string, scope?: FsScope, o?: { maxBytes?: number; lines?: boolean }): Promise<FsRange>
   writeText(path: string, content: string, scope?: FsScope): Promise<void>        // atomic (data-layer.md §4.1)
   writeBytes(path: string, content: Uint8Array, scope?: FsScope): Promise<void>
   list(path: string, scope?: FsScope): Promise<{ name: string; kind: 'file' | 'dir'; size: number; modifiedAt: number }[]>
@@ -2284,6 +2290,22 @@ the wrapper into the built-in `core` plugin (§5.5).
   - `@quadflow/plugin-build` Node sidecars: `package.json` → `quadflow.sidecarExternal: string[]`
     leaves optional native add-ons as runtime imports, and bundled CommonJS uses
     `strictRequires: true` (require cycles in discord.js broke at load otherwise).
+- 2026-12-14 — **`PLUGIN_API_VERSION` 1.4.0 → 1.5.0** (additive): the host pieces for agent chat
+  views, so they can be built as plugins without further app releases.
+  - **`fs.readRange` / `fs.tail`** (`plugins/host/fs.rs`, same permission as `readText`): byte
+    ranges of a file with `nextOffset`; `lines: true` returns complete lines only. Followed with
+    `fs.watch`, a plugin reads only what an agent appended to its transcript instead of the whole
+    file (up to 50 MiB) on every change.
+  - **`agents.sessionFile`** (`agents:read`): the transcript of `(providerId, sessionId, cwd)` from
+    the provider's `sessions` spec (`SessionScanner`), with `homePath` for the `home` scope.
+    **`terminals.list`** now fills `agent` (the shell's binding, added in `hostApi`).
+  - **`contributes.terminalViews`** `{ id, title, icon?, tile, providers? }`: a view a terminal
+    tile switches to or shows side by side (toolbar: Terminal / views / Side by side; the terminal
+    stays mounted and sized while covered). It renders the plugin's `tile` through `TileHost`
+    (trusted and sandboxed) with `instance.state.terminal = { id, cwd, title, agent }`
+    (`terminalViewContext()`); the view's own state and the selection (`TerminalState.view`) are
+    saved with the terminal in the workspace. **`ui.showTerminalView`** opens one of the plugin's
+    own views from code.
 - 2026-10-24 — API-gaps pass (the host methods the lite migrations MIG-ship, MIG-chat,
   MIG-missions, MIG-github, MIG-code-quality feature-detected). **`PLUGIN_API_VERSION` 1.3.0 →
   1.4.0** (additive minor; ship, chat, missions, github, code-quality, editor, tui, web-preview and

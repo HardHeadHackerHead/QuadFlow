@@ -58,20 +58,20 @@ Permissions: see [permissions.md](permissions.md). "—" means no permission nee
 | `ctx.project` | `current()`, `list()`, `onDidChange(cb)` | — |
 | `ctx.workspace` | `current()`, `onDidChange(cb)` | — |
 | `ctx.data.<domain>` | ideas, issues, plans, discovery, scripts, ship, chat, missions — the same operations as the `quadflow` CLI (`list`, `get`, `create`, `update`, …); every method takes an optional trailing `{ projectRoot }` | `data:<domain>:read` / `:write` |
-| `ctx.terminals` | `spawn` (`shell` name or absolute `shellPath`, `environmentId`, `initCommands`, `placement`), `list`, `write`, `resize`, `kill`, `onData`, `onExit`, `readBuffer`, `attach` (trusted) | `terminal:spawn` (own) / `terminal:io` (any) |
-| `ctx.agents` | `providers`, `detect`, `models`, `launch` (a terminal it creates is the caller's own, like a spawned one), `onSessionLinked` | `agents:read` / `agents:launch` |
+| `ctx.terminals` | `spawn` (`shell` name or absolute `shellPath`, `environmentId`, `initCommands`, `placement`), `list` (each with its `agent` binding since 1.5), `write`, `resize`, `kill`, `onData`, `onExit`, `readBuffer`, `attach` (trusted) | `terminal:spawn` (own) / `terminal:io` (any) |
+| `ctx.agents` | `providers`, `detect`, `models`, `launch` (a terminal it creates is the caller's own, like a spawned one), `onSessionLinked`, `sessionFile` (1.5: the transcript file of a session) | `agents:read` / `agents:launch` |
 | `ctx.events` | `on(topic)` host topics (`project.changed`, `theme.changed`, `terminal.created`, …), `emit(topic)` / `onPlugin(id, topic)` plugin bus | — |
 | `ctx.storage` | `get/set/delete/keys`, scope `global` or `project` (1 MiB per value, 50 MiB per plugin) | — |
 | `ctx.settings` | `get` (sync), `getAll`, `set`, `onDidChange` — values of `contributes.settings`, validated against its schema | — |
 | `ctx.secrets` | `get/set/delete` in the OS keychain, namespaced to the plugin | `secrets` |
 | `ctx.notifications` | `toast`, `system` (OS notification), `attention(instanceId, on)` | `notifications` for `system` |
-| `ctx.fs` | `readText/readBytes/writeText/writeBytes/list/stat/remove/mkdir/watch` in a scope: `project`, `pluginData`, `projectPluginData`, `projectPluginLocal`, `home`, `absolute` | `fs:read|write:project|home|any`; plugin scopes need none |
+| `ctx.fs` | `readText/readBytes/writeText/writeBytes/list/stat/remove/mkdir/watch`, `readRange`/`tail` (1.5: incremental reads of append-only files) in a scope: `project`, `pluginData`, `projectPluginData`, `projectPluginLocal`, `home`, `absolute` | `fs:read|write:project|home|any`; plugin scopes need none |
 | `ctx.shell` | `exec`, `spawn` (program by name, argv, no shell), `openExternal`, `revealInFileManager` | `shell:exec:<program>`, `shell:open-external` |
 | `ctx.http` | `fetch(url, init)` (runs in Rust; redirects returned, not followed) | `network:<host>` / `network:*` |
 | `ctx.clipboard` | `readText`, `writeText`, `writeImage` | `clipboard:read` / `clipboard:write` |
 | `ctx.sidecar` | `request`, `notify`, `onNotification`, `status`, `onStatus`, `restart`, `logs` — the plugin's own sidecar ([sidecars.md](sidecars.md)) | — |
 | `ctx.commands` | `register(id, handler)`, `execute('<plugin>/<cmd>' \| 'core/<cmd>', args)` | — |
-| `ctx.ui` | `openTile` (with initial `state`), `closeTile`, `focusTile`, `onTileClosed` (1.2), `confirm`, `prompt`, `pickFile`, `theme`, `onThemeChange` | — |
+| `ctx.ui` | `openTile` (with initial `state`), `closeTile`, `focusTile`, `onTileClosed` (1.2), `showTerminalView` (1.5), `confirm`, `prompt`, `pickFile`, `theme`, `onThemeChange` | — |
 | `ctx.overlay` | `isAnyOpen`, `onChange`, `register` (overlays not built with `@quadflow/ui`) | — |
 | `ctx.native` (trusted only) | `mainWindowHandle`, `tileGeometry`, `onTileGeometry`, `createChildWebview` (`anchor` selector, 1.2), `captureRegion` | `native:windows|webview|screen-capture` |
 
@@ -102,6 +102,38 @@ Run a program (needs `"shell:exec:git"` in `permissions`):
 ```ts
 const { code, stdout } = await ctx.shell.exec({ program: 'git', args: ['status', '--porcelain'] })
 ```
+
+## Terminal views and agent sessions (API 1.5)
+
+A plugin can add a view to terminal tiles (`contributes.terminalViews`): the tile's toolbar then
+offers *Terminal*, the view, and *Side by side*. A view renders one of the plugin's tiles; the
+terminal it belongs to is in `instance.state.terminal` (`terminalViewContext(instance)`), the rest of
+`instance.state` is the view's own, saved with the terminal.
+
+```jsonc
+"contributes": {
+  "tiles": [{ "id": "chat", "title": "Chat", "modes": ["pane"] }],
+  "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/chat.svg" }]
+}
+```
+
+To follow the agent session running in the terminal, look up its transcript and read it
+incrementally — only the new lines on every change:
+
+```ts
+const term = terminalViewContext(props.instance)            // { id, cwd, agent } | null
+const file = await ctx.agents.sessionFile({ providerId: term.agent.providerId, sessionId: term.agent.sessionId, cwd: term.cwd })
+let r = await ctx.fs.tail(file.homePath, 'home', { maxBytes: 512 * 1024, lines: true }) // recent history first
+const off = ctx.fs.watch(file.homePath, 'home', async () => {
+  const next = await ctx.fs.readRange(file.homePath, 'home', { offset: r.nextOffset, lines: true })
+  if (next.truncated) { /* rewritten: start over */ } else { r = next /* parse next.text */ }
+})
+```
+
+`readRange` with `lines: true` returns only complete lines (a line the agent is still writing waits
+for the next read) and a single long line whole; `tail` starts at a line start. Both need the same
+permission as `readText` for the scope. `ctx.ui.showTerminalView({ terminalId, viewId, layout })`
+opens a view from code (e.g. a command).
 
 ## UI building blocks
 

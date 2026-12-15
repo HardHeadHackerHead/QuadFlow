@@ -22,7 +22,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
-import { definePlugin, usePluginContext, type SidecarStatus, type TileProps } from '@quadflow/plugin-api'
+import { definePlugin, terminalViewContext, usePluginContext, type SidecarStatus, type TileProps } from '@quadflow/plugin-api'
 import { Badge, Button, useTheme } from '@quadflow/ui'
 import { CHECKS, SANDBOX_CHECKS, activatedAt, checksFor, markActivated, runCheck, type ApiCheck, type CheckResult } from './apiTests'
 import './hello.css'
@@ -282,12 +282,39 @@ function HelloTile({ mode, instance, setTitle, setState }: TileProps) {
   )
 }
 
+/** Terminal view example (API 1.5): the terminal it belongs to, and own state kept per terminal. */
+function HelloTerminalView({ instance, setState }: TileProps) {
+  const term = terminalViewContext(instance)
+  const saved = instance.state && typeof instance.state === 'object' && !Array.isArray(instance.state) ? instance.state.count : 0
+  const [count, setCount] = useState(typeof saved === 'number' ? saved : 0)
+  return (
+    <div className="qf-hello" data-testid="hello-terminal-view">
+      <h2 className="qf-hello__title">Hello terminal view</h2>
+      <dl className="qf-hello__facts">
+        <dt>Terminal</dt>
+        <dd data-testid="hello-terminal-view-id">{term?.id ?? 'none'}</dd>
+        <dt>Agent</dt>
+        <dd>{term?.agent ? `${term.agent.providerId} ${term.agent.sessionId ?? '(no session yet)'}` : 'plain shell'}</dd>
+      </dl>
+      <Button
+        data-testid="hello-terminal-view-bump"
+        onClick={() => {
+          setCount(count + 1)
+          setState({ count: count + 1 })
+        }}
+      >
+        Count <span data-testid="hello-terminal-view-count">{count}</span>
+      </Button>
+    </div>
+  )
+}
+
 export default definePlugin({
   activate(ctx) {
     markActivated()
     ctx.log.info('activated', { api: ctx.api.version, project: ctx.project.current()?.name ?? null })
   },
-  tiles: { hello: HelloTile },
+  tiles: { hello: HelloTile, 'hello-view': HelloTerminalView },
   commands: {
     ping: (_ctx, args) => ({ pong: args ?? null, activatedAt }),
   },

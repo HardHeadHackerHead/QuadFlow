@@ -80,6 +80,8 @@ fn missing_permission_is_denied_in_rust() {
     assert_eq!(denied_perm(call(&e, &none, "fs.readText", json!({ "path": "a.txt" }))), "fs:read:project");
     assert_eq!(denied_perm(call(&e, &none, "fs.writeText", json!({ "path": "a.txt", "content": "x" }))), "fs:write:project");
     assert_eq!(denied_perm(call(&e, &none, "fs.readText", json!({ "path": "x", "scope": "home" }))), "fs:read:home");
+    assert_eq!(denied_perm(call(&e, &none, "fs.readRange", json!({ "path": "x", "scope": "home" }))), "fs:read:home");
+    assert_eq!(denied_perm(call(&e, &none, "fs.tail", json!({ "path": "a.txt" }))), "fs:read:project");
     assert_eq!(
         denied_perm(call(&e, &none, "shell.exec", json!({ "options": { "program": "git", "args": ["--version"] } }))),
         "shell:exec:git"
@@ -164,6 +166,10 @@ fn fs_rejects_dotdot_and_absolute_in_relative_scopes() {
     let p = plugin(&["fs:write:project"]);
     std::fs::write(e.project.path().join("ok.txt"), "hi").unwrap();
     assert_eq!(call(&e, &p, "fs.readText", json!({ "path": "ok.txt" })).unwrap(), json!("hi"));
+    let r = call(&e, &p, "fs.readRange", json!({ "path": "ok.txt", "offset": 1 })).unwrap();
+    assert_eq!((r["text"].clone(), r["nextOffset"].clone(), r["eof"].clone()), (json!("i"), json!(2), json!(true)));
+    assert_eq!(call(&e, &p, "fs.tail", json!({ "path": "ok.txt", "maxBytes": 1 })).unwrap()["text"], json!("i"));
+    assert_eq!(call(&e, &p, "fs.readRange", json!({ "path": "../x" })).unwrap_err().code, ErrorCode::PermissionDenied);
     for bad in ["../outside.txt", "sub/../../outside.txt", "..\\outside.txt", "a/..", "C:/Windows/win.ini", "/etc/passwd", "a:b"] {
         let err = call(&e, &p, "fs.readText", json!({ "path": bad })).unwrap_err();
         assert_eq!(err.code, ErrorCode::PermissionDenied, "{bad}: {err:?}");

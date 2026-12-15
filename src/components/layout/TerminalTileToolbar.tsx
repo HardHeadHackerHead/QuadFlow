@@ -16,6 +16,7 @@ import { terminalApi } from '../../lib/tauri-api'
 import ContextUsageIndicator from './ContextUsageIndicator'
 import { runPluginCommand } from '../../plugins/commands'
 import StoredPromptsModal from '../terminal/StoredPromptsModal'
+import TerminalViewSwitcher from './TerminalViewSwitcher'
 
 // Width breakpoints for progressive element hiding
 const BP_COMPACT = 350   // hide model badge, regen title, context usage
@@ -382,6 +383,8 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
 
       {/* Action buttons */}
       <div className="flex items-center gap-0.5 flex-shrink-0">
+        {/* Plugin terminal views (API 1.5): terminal / view / side by side */}
+        {showNarrow && <TerminalViewSwitcher terminal={terminal} />}
         {/* Overflow menu */}
         <div className="relative" ref={overflowRef}>
           <button

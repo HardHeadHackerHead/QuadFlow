@@ -66,6 +66,27 @@ export interface TileProps {
   setAttention(needsAttention: boolean): void
   close(): void
 }
+/**
+ * API 1.5 — the terminal a `contributes.terminalViews` tile is showing. The host puts it in the
+ * tile's `instance.state.terminal` (and refreshes it when, e.g., the agent session gets linked);
+ * the rest of `instance.state` is the view's own state (`setState`, saved with the terminal).
+ */
+export interface TerminalViewContext {
+  id: string
+  /** The terminal's working directory (where the agent was started). */
+  cwd: string
+  title: string
+  /** The agent running in it (`sessionId` once linked); `null` for a plain shell. */
+  agent: G.AgentBinding | null
+}
+/** {@link TerminalViewContext} of a tile rendered as a terminal view, else `null`. */
+export function terminalViewContext(instance: TileProps['instance']): TerminalViewContext | null {
+  const s = instance.state
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null
+  const t = (s as Record<string, unknown>).terminal
+  if (!t || typeof t !== 'object' || typeof (t as { id?: unknown }).id !== 'string') return null
+  return t as unknown as TerminalViewContext
+}
 export interface MiniWidgetProps {
   ctx: PluginContext
   config: TileProps['config']
@@ -485,7 +506,10 @@ export interface TerminalSummary {
   title: string
   cwd: string
   ownerPluginId: string | null
-  /** Not filled by the host yet (always `null`; use `agents.onSessionLinked`). */
+  /**
+   * The agent running in the terminal (provider, model, `sessionId` once linked), `null` for a
+   * plain shell. Filled since API 1.5; follow later links with `agents.onSessionLinked`.
+   */
   agent: G.AgentBinding | null
 }
 export interface TerminalsApi {
@@ -587,6 +611,22 @@ export interface AgentsApi {
    */
   prepareWorktree(providerId: string, w: AgentPrepareWorktreeOptions): Promise<boolean>
   onSessionLinked(cb: (e: { terminalId: string; providerId: string; sessionId: string }) => void): Disposable
+  /**
+   * `agents:read` (API 1.5) — the transcript file of one session, `null` when it does not exist
+   * (yet). `cwd` is the directory the agent was started in (the terminal's `cwd`). Reading it needs
+   * the matching `fs` permission: `fs:read:home` with `homePath` and the `home` scope, or `fs:read:any`
+   * with `path` and the `absolute` scope.
+   */
+  sessionFile(o: { providerId: string; sessionId: string; cwd: string }): Promise<AgentSessionFile | null>
+}
+/** {@link AgentsApi.sessionFile} (API 1.5). */
+export interface AgentSessionFile {
+  /** Absolute path. */
+  path: string
+  /** Path relative to the user's home (`/`-separated), when inside it. */
+  homePath: string | null
+  size: number
+  modifiedAt: number
 }
 
 // ---------------------------------------------------------------------------
@@ -658,6 +698,31 @@ export interface FsStat {
   size: number
   modifiedAt: number
 }
+/** Options of {@link FsApi.readRange} / {@link FsApi.tail} (API 1.5). */
+export interface FsRangeOptions {
+  /** Most bytes to read (default 1 MiB, at most 16 MiB). With `lines`, one line longer than this is still returned whole. */
+  maxBytes?: number
+  /**
+   * Return only complete lines (cut after the last `
+`). A partial last line — one the writer is
+   * still appending — is left for the next read. Use it for JSONL and log files.
+   */
+  lines?: boolean
+}
+/** A chunk of a file (API 1.5). */
+export interface FsRange {
+  /** UTF-8 text of `[offset, nextOffset)`; invalid sequences are replaced. */
+  text: string
+  offset: number
+  /** Pass this as `offset` to read on from where this chunk ended. */
+  nextOffset: number
+  /** File size when read. */
+  size: number
+  /** This read reached the end of the file (with `lines`: only a partial line, if anything, is left). */
+  eof: boolean
+  /** `offset` was past the end: the file shrank or was replaced. Nothing returned — start over (`0` or `tail`). */
+  truncated: boolean
+}
 /**
  * Paths are relative to the scope root (default `'project'`); `..`, absolute
  * paths and symlink escapes are rejected in Rust. `'absolute'` needs
@@ -667,6 +732,13 @@ export interface FsStat {
 export interface FsApi {
   readText(path: string, scope?: FsScope): Promise<string>
   readBytes(path: string, scope?: FsScope): Promise<Uint8Array>
+  /**
+   * API 1.5 — read from byte `offset` (default 0) on, for incremental reads of append-only files:
+   * keep `nextOffset` and call again when `watch` reports a change. Same permission as `readText`.
+   */
+  readRange(path: string, scope?: FsScope, o?: FsRangeOptions & { offset?: number }): Promise<FsRange>
+  /** API 1.5 — the last `maxBytes` of the file (with `lines`: starting at a line start). Then `readRange` from `nextOffset`. */
+  tail(path: string, scope?: FsScope, o?: FsRangeOptions): Promise<FsRange>
   /** Atomic (data-layer.md §4.1); creates parent folders. */
   writeText(path: string, content: string, scope?: FsScope): Promise<void>
   writeBytes(path: string, content: Uint8Array, scope?: FsScope): Promise<void>
@@ -796,6 +868,13 @@ export interface UiApi {
   prompt(o: { title: string; label?: string; initial?: string }): Promise<string | null>
   /** Open Settings at one of this plugin's `contributes.settingsPages` (API 1.4); unknown ids reject `not_found`. */
   openSettings(pageId: string): Promise<void>
+  /**
+   * API 1.5 — show one of this plugin's `contributes.terminalViews` in a terminal's tile:
+   * `replace` (the view covers the terminal; default) or `split` (side by side). `viewId: null`
+   * or `layout: 'terminal'` goes back to the terminal alone. Rejects `not_found` for unknown
+   * terminals / views and `invalid_input` when the view does not apply to the terminal.
+   */
+  showTerminalView(o: { terminalId: string; viewId: string | null; layout?: 'terminal' | 'replace' | 'split' }): Promise<void>
   /** Picked paths join this plugin's fs `'absolute'` allowlist for the session. */
   pickFile(o?: { directory?: boolean; multiple?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<string[] | null>
   theme(): ThemeSnapshot

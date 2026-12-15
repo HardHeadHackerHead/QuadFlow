@@ -23,6 +23,7 @@ import type {
   PluginContext,
   ProjectInfo,
   TerminalHandle,
+  TerminalSummary,
   ToolConfigInfo,
   ThemeSnapshot,
   TileGeometry,
@@ -36,6 +37,7 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { useAppSettingsStore } from '../../stores/appSettingsStore'
 import { useOverlayStore } from '../../stores/overlayStore'
 import { useToolStore } from '../../stores/toolStore'
+import { useTerminalStore } from '../../stores/terminalStore'
 import type { ToolConfig } from '../../types'
 import { rootKeyOf } from '../../lib/core/project'
 import type { PluginInfo } from '../registry'
@@ -63,7 +65,7 @@ const LOCAL_METHODS = [
   'data.issues.displayRef',
   'terminals.attach',
   'commands.register', 'commands.execute',
-  'ui.openTile', 'ui.closeTile', 'ui.focusTile', 'ui.onTileClosed', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.confirm', 'ui.prompt', 'ui.theme', 'ui.onThemeChange',
+  'ui.openTile', 'ui.closeTile', 'ui.focusTile', 'ui.onTileClosed', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView', 'ui.confirm', 'ui.prompt', 'ui.theme', 'ui.onThemeChange',
   'overlay.isAnyOpen', 'overlay.onChange', 'overlay.register',
   'native.tileGeometry', 'native.onTileGeometry',
 ]
@@ -456,7 +458,13 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
       if (placement !== 'none') getShellBridge().placeTerminal(h, placement)
       return h
     },
-    list: () => inv('terminals.list'),
+    // Rust filters by ownership / `terminal:io`; the agent bindings live in the
+    // shell's terminal store, so they are filled in here (API 1.5).
+    list: async () => {
+      const rows = await inv<TerminalSummary[]>('terminals.list')
+      const terms = useTerminalStore.getState().terminals
+      return rows.map((r) => ({ ...r, agent: terms.get(r.id)?.agent ?? null }))
+    },
     write: (termId, d) => voidInv('terminals.write', { id: termId, data: d }),
     resize: (termId, cols, rows) => voidInv('terminals.resize', { id: termId, cols, rows }),
     kill: (termId) => voidInv('terminals.kill', { id: termId }),
@@ -590,6 +598,7 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
       },
       oneShot: (o) => inv('agents.oneShot', { prompt: o.prompt, cwd: o.cwd, providerId: o.providerId }),
       sessionRoots: () => inv('agents.sessionRoots'),
+      sessionFile: (o) => inv('agents.sessionFile', { providerId: o.providerId, sessionId: o.sessionId, cwd: o.cwd }),
       // Rust checks `agents:launch`, the path and resolves `"default"`; the hook is UI code of the
       // provider's plugin, run here (like `usage`).
       prepareWorktree: async (providerId, w) => {
@@ -644,6 +653,8 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
     fs: {
       readText: (path, scope) => fsInv('fs.readText', path, scope) as Promise<string>,
       readBytes: async (path, scope) => fromBase64((await fsInv('fs.readBytes', path, scope)) as string),
+      readRange: (path, scope, o) => fsInv('fs.readRange', path, scope, { offset: o?.offset, maxBytes: o?.maxBytes, lines: o?.lines }) as never,
+      tail: (path, scope, o) => fsInv('fs.tail', path, scope, { maxBytes: o?.maxBytes, lines: o?.lines }) as never,
       writeText: async (path, content, scope) => void (await fsInv('fs.writeText', path, scope, { content })),
       writeBytes: async (path, content, scope) => void (await fsInv('fs.writeBytes', path, scope, { contentBase64: toBase64(content) })),
       list: (path, scope) => fsInv('fs.list', path, scope) as never,
@@ -765,6 +776,25 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
           throw new HostError('not_found', `plugin ${JSON.stringify(id)} has no settings page ${JSON.stringify(pageId)}`)
         }
         useAppSettingsStore.getState().openSettingsModalAt(`plugin:${id}/${pageId}`)
+      },
+      showTerminalView: async (o) => {
+        const { showTerminalView, viewKey, findTerminalView } = await import('../terminalViews')
+        if (!useTerminalStore.getState().terminals.has(o.terminalId)) {
+          throw new HostError('not_found', `terminal ${JSON.stringify(o.terminalId)} not found`)
+        }
+        if (o.viewId === null || o.layout === 'terminal') {
+          showTerminalView(o.terminalId, null)
+          return
+        }
+        const key = viewKey(id, o.viewId)
+        if (!findTerminalView(key)) {
+          throw new HostError('not_found', `plugin ${JSON.stringify(id)} has no terminal view ${JSON.stringify(o.viewId)}`)
+        }
+        try {
+          showTerminalView(o.terminalId, key, o.layout ?? 'replace')
+        } catch (e) {
+          throw new HostError('invalid_input', e instanceof Error ? e.message : String(e))
+        }
       },
       pickFile: (o) => inv('ui.pickFile', { directory: o?.directory, multiple: o?.multiple, filters: o?.filters }),
       theme: () => getThemeSnapshot() as ThemeSnapshot,

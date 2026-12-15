@@ -556,6 +556,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
             lastActivityAt: restoredNow,
             pendingBufferContent: isReattached ? undefined : saved.bufferContent,
             agent: saved.agent ?? null,
+            view: saved.view,
             role: saved.role,
             customRoleLabel: saved.customRoleLabel,
             isLocked: saved.isLocked,

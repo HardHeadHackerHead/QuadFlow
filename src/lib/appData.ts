@@ -181,6 +181,7 @@ export function toWorkspaceTerminal(t: SessionTerminal): WorkspaceTerminal {
       bufferContent: t.bufferContent,
       status: t.status,
       originalPrompt: t.originalPrompt,
+      view: t.view,
     }),
     locked: !!t.isLocked,
     minimized: !!t.isMinimized,
@@ -204,6 +205,7 @@ export function fromWorkspaceTerminal(w: WorkspaceTerminal): SessionTerminal {
     isLocked: w.locked,
     createdAt: w.createdAt,
     agent: w.agent ?? null,
+    view: (state.view as SessionTerminal['view']) ?? undefined,
     role: w.agent?.role ?? undefined,
     customRoleLabel: w.agent?.roleLabel ?? undefined,
   }

@@ -1,5 +1,20 @@
 // Shared type definitions for QuadFlow
-import type { AgentBinding } from '../generated/bindings'
+import type { AgentBinding, JsonValue } from '../generated/bindings'
+
+/**
+ * A plugin view shown in a terminal tile (`contributes.terminalViews`, plugin API 1.5),
+ * saved with the terminal.
+ */
+export interface TerminalViewState {
+  /** `<pluginId>/<viewId>` of the selected view; `null` = the terminal only. */
+  view: string | null
+  /** `replace`: the view covers the terminal; `split`: both side by side. */
+  layout: 'replace' | 'split'
+  /** The terminal's share of the tile width in the split layout (0.15–0.85). */
+  split?: number
+  /** Plugin-owned state per view key (the view tile's `setState`). */
+  states?: Record<string, JsonValue>
+}
 
 // Re-export layout types
 export * from './layout'
@@ -114,6 +129,8 @@ export interface TerminalState extends Terminal {
   pendingBufferContent?: string
   /** Agent running in this terminal (`null`/absent = plain shell), agent-providers.md §5.4. */
   agent?: AgentBinding | null
+  /** Plugin view shown in the tile (API 1.5); absent = the terminal only. */
+  view?: TerminalViewState
   role?: AgentRole
   customRoleLabel?: string // For custom roles
   needsAttention?: boolean // Whether this terminal needs user attention (e.g., waiting for input)
@@ -217,6 +234,7 @@ export interface SessionTerminal {
   status: string
   bufferContent?: string
   agent?: AgentBinding | null
+  view?: TerminalViewState
   role?: AgentRole
   customRoleLabel?: string
   isMinimized?: boolean // Whether this terminal is minimized

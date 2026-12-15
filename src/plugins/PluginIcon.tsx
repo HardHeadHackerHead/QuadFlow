@@ -9,15 +9,19 @@ import { pluginUrl } from './urls'
 export interface PluginIconProps {
   pluginId: string
   contributionId?: string
+  /** Icon of a `contributes.terminalViews` entry (API 1.5) instead of a tile / toolbar item. */
+  terminalViewId?: string
   size?: number
   className?: string
 }
 
-export default function PluginIcon({ pluginId, contributionId, size, className }: PluginIconProps) {
+export default function PluginIcon({ pluginId, contributionId, terminalViewId, size, className }: PluginIconProps) {
   const icon = usePluginRegistry((s) => {
     const plugin = s.plugins.find((p) => p.id === pluginId)
     const m = plugin?.manifest
-    const c = contributionId
+    const c = terminalViewId
+      ? m?.contributes?.terminalViews?.find((v) => v.id === terminalViewId)?.icon
+      : contributionId
       ? (m?.contributes?.tiles?.find((t) => t.id === contributionId)?.icon ??
         m?.contributes?.toolbarItems?.find((t) => t.id === contributionId)?.icon)
       : undefined

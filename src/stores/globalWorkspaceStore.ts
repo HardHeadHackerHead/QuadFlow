@@ -273,6 +273,7 @@ async function restoreGlobalTerminals(wanted: Set<string>): Promise<Set<string>>
           lastActivityAt: now,
           pendingBufferContent: info.reattached ? undefined : t.bufferContent,
           agent: t.agent ?? null,
+          view: t.view,
           role: t.role,
           customRoleLabel: t.customRoleLabel,
           isLocked: t.isLocked,

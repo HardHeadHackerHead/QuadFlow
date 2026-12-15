@@ -126,6 +126,9 @@ pub struct Contributes {
     /// Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub title_generators: Vec<TitleGeneratorSpec>,
+    /// Views shown inside terminal tiles, next to or instead of the terminal (API 1.5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terminal_views: Vec<TerminalViewSpec>,
     /// Agent provider spec (agent-providers.md §3); interpreted by `agents::spec`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(type = Option<crate::model::JsonValue>)]
@@ -355,6 +358,38 @@ pub struct TitleGeneratorSpec {
     pub id: String,
     /// Shown in Settings → Integrations → Auto Titles (e.g. "Local model (llama.cpp)").
     pub title: String,
+}
+
+/// `contributes.terminalViews[]` (API 1.5): a view of a terminal that its tile can
+/// switch to, or show beside the terminal. It renders one of the plugin's `tiles`
+/// (`tile`); the host passes the terminal in the tile's `instance.state.terminal`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalViewSpec {
+    pub id: String,
+    /// Label of the view switcher button (e.g. "Chat").
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Id of a tile in this plugin's `contributes.tiles` that renders the view.
+    pub tile: String,
+    /// Offer the view only for terminals running one of these agent providers
+    /// (provider ids). Absent: every agent terminal. `["*"]`: every terminal,
+    /// plain shells included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub providers: Option<Vec<String>>,
+}
+
+impl TerminalViewSpec {
+    /// Does the view apply to a terminal running `provider` (`None` = plain shell)?
+    pub fn applies_to(&self, provider: Option<&str>) -> bool {
+        match (&self.providers, provider) {
+            (Some(list), _) if list.iter().any(|p| p == "*") => true,
+            (_, None) => false,
+            (None, Some(_)) => true,
+            (Some(list), Some(p)) => list.iter().any(|x| x == p),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -627,6 +662,14 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
             file(format!("/contributes/toolbarItems/{i}/icon"), icon, &mut err);
         }
     }
+    for (i, v) in c.terminal_views.iter().enumerate() {
+        if let Some(icon) = &v.icon {
+            file(format!("/contributes/terminalViews/{i}/icon"), icon, &mut err);
+        }
+        if !c.tiles.iter().any(|t| t.id == v.tile) {
+            err(format!("/contributes/terminalViews/{i}/tile"), format!("tile {:?} is not declared in contributes.tiles", v.tile));
+        }
+    }
     for (i, t) in c.commands.iter().enumerate() {
         if let Some(icon) = &t.icon {
             file(format!("/contributes/commands/{i}/icon"), icon, &mut err);
@@ -710,6 +753,11 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
     dup(
         "title generator",
         c.title_generators.iter().enumerate().map(|(i, t)| (format!("/contributes/titleGenerators/{i}/id"), t.id.as_str())).collect(),
+        &mut err,
+    );
+    dup(
+        "terminal view",
+        c.terminal_views.iter().enumerate().map(|(i, t)| (format!("/contributes/terminalViews/{i}/id"), t.id.as_str())).collect(),
         &mut err,
     );
     dup(
@@ -1032,6 +1080,36 @@ mod tests {
                                                {"id": "c", "title": "C", "shortcut": "Ctrl+"}]});
         let e = errs(&v);
         assert!(has(&e, "/contributes/commands/2/shortcut") && e.len() == 1, "{e:?}");
+    }
+
+    #[test]
+    fn terminal_views_reference_a_tile_and_match_providers() {
+        let mut v = base();
+        v["ui"] = json!({"entry": "dist/index.js"});
+        v["contributes"] = json!({
+            "tiles": [{"id": "chat", "title": "Chat"}],
+            "terminalViews": [
+                {"id": "chat", "title": "Chat", "tile": "chat", "providers": ["agent-a"]},
+                {"id": "bad", "title": "Bad", "tile": "missing"},
+                {"id": "chat", "title": "Dup", "tile": "chat"}
+            ]
+        });
+        let e = errs(&v);
+        assert!(has(&e, "/contributes/terminalViews/1/tile"), "{e:?}");
+        assert!(has(&e, "/contributes/terminalViews/2/id"), "{e:?}");
+        assert_eq!(e.len(), 2, "{e:?}");
+
+        let view = |providers: Option<Vec<&str>>| TerminalViewSpec {
+            id: "v".into(),
+            title: "V".into(),
+            icon: None,
+            tile: "t".into(),
+            providers: providers.map(|l| l.into_iter().map(String::from).collect()),
+        };
+        assert!(view(None).applies_to(Some("agent-b")) && !view(None).applies_to(None));
+        assert!(view(Some(vec!["agent-a"])).applies_to(Some("agent-a")));
+        assert!(!view(Some(vec!["agent-a"])).applies_to(Some("agent-b")));
+        assert!(view(Some(vec!["*"])).applies_to(None));
     }
 
     #[test]

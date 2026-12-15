@@ -7,7 +7,7 @@
 
 use super::manifest::{
     validate_dir, AgentContextDoc, Author, Category, CliCommand, Command, ContextMenu, Manifest, ManifestIssue,
-    PaletteProviderSpec, SettingsPage, Tile, TitleGeneratorSpec, ToolbarItem, ValidateOptions, ValidationReport,
+    PaletteProviderSpec, SettingsPage, Tile, TerminalViewSpec, TitleGeneratorSpec, ToolbarItem, ValidateOptions, ValidationReport,
 };
 use super::permissions::{self, Permission, Risk};
 use super::{host_api_version, is_bare_id, resource_dir, schema, Platform, ENV_RESOURCE_DIR, MANIFEST_FILE};
@@ -250,6 +250,7 @@ contribution!(CliCommandContribution, CliCommand);
 contribution!(AgentContextDocContribution, AgentContextDoc);
 contribution!(PaletteProviderContribution, PaletteProviderSpec);
 contribution!(TitleGeneratorContribution, TitleGeneratorSpec);
+contribution!(TerminalViewContribution, TerminalViewSpec);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -274,6 +275,8 @@ pub struct Contributions {
     pub agent_context_docs: Vec<AgentContextDocContribution>,
     pub palette_providers: Vec<PaletteProviderContribution>,
     pub title_generators: Vec<TitleGeneratorContribution>,
+    /// API 1.5.
+    pub terminal_views: Vec<TerminalViewContribution>,
     pub agent_providers: Vec<JsonContribution>,
 }
 
@@ -514,6 +517,9 @@ impl PluginRegistry {
             );
             c.title_generators.extend(
                 k.title_generators.iter().map(|x| TitleGeneratorContribution { plugin_id: pid(), contribution: x.clone() }),
+            );
+            c.terminal_views.extend(
+                k.terminal_views.iter().map(|x| TerminalViewContribution { plugin_id: pid(), contribution: x.clone() }),
             );
             if let Some(a) = &k.agent_provider {
                 c.agent_providers.push(JsonContribution { plugin_id: pid(), contribution: a.clone() });

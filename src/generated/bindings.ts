@@ -1110,6 +1110,8 @@ export type Contributes_Deserialize = {
 	paletteProviders?: PaletteProviderSpec[],
 	/**  Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3). */
 	titleGenerators?: TitleGeneratorSpec[],
+	/**  Views shown inside terminal tiles, next to or instead of the terminal (API 1.5). */
+	terminalViews?: TerminalViewSpec_Deserialize[],
 	/**  Agent provider spec (agent-providers.md §3); interpreted by `agents::spec`. */
 	agentProvider?: JsonValue | null,
 };
@@ -1128,6 +1130,8 @@ export type Contributes_Serialize = {
 	paletteProviders?: PaletteProviderSpec[],
 	/**  Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3). */
 	titleGenerators?: TitleGeneratorSpec[],
+	/**  Views shown inside terminal tiles, next to or instead of the terminal (API 1.5). */
+	terminalViews?: TerminalViewSpec_Serialize[],
 	/**  Agent provider spec (agent-providers.md §3); interpreted by `agents::spec`. */
 	agentProvider?: JsonValue | null,
 };
@@ -1148,6 +1152,8 @@ export type Contributions_Deserialize = {
 	agentContextDocs: AgentContextDocContribution[],
 	paletteProviders: PaletteProviderContribution[],
 	titleGenerators: TitleGeneratorContribution[],
+	/**  API 1.5. */
+	terminalViews: TerminalViewContribution_Deserialize[],
 	agentProviders: JsonContribution[],
 };
 
@@ -1164,6 +1170,8 @@ export type Contributions_Serialize = {
 	agentContextDocs: AgentContextDocContribution[],
 	paletteProviders: PaletteProviderContribution[],
 	titleGenerators: TitleGeneratorContribution[],
+	/**  API 1.5. */
+	terminalViews: TerminalViewContribution_Serialize[],
 	agentProviders: JsonContribution[],
 };
 
@@ -4881,6 +4889,65 @@ export type TerminalEnvironment_Serialize = {
 	available: boolean,
 	createdAt: number,
 	updatedAt: number,
+};
+
+export type TerminalViewContribution = TerminalViewContribution_Serialize | TerminalViewContribution_Deserialize;
+
+export type TerminalViewContribution_Deserialize = {
+	pluginId: string,
+	contribution: TerminalViewSpec_Deserialize,
+};
+
+export type TerminalViewContribution_Serialize = {
+	pluginId: string,
+	contribution: TerminalViewSpec_Serialize,
+};
+
+/**
+ *  `contributes.terminalViews[]` (API 1.5): a view of a terminal that its tile can
+ *  switch to, or show beside the terminal. It renders one of the plugin's `tiles`
+ *  (`tile`); the host passes the terminal in the tile's `instance.state.terminal`.
+ */
+export type TerminalViewSpec = TerminalViewSpec_Serialize | TerminalViewSpec_Deserialize;
+
+/**
+ *  `contributes.terminalViews[]` (API 1.5): a view of a terminal that its tile can
+ *  switch to, or show beside the terminal. It renders one of the plugin's `tiles`
+ *  (`tile`); the host passes the terminal in the tile's `instance.state.terminal`.
+ */
+export type TerminalViewSpec_Deserialize = {
+	id: string,
+	/**  Label of the view switcher button (e.g. "Chat"). */
+	title: string,
+	icon?: string | null,
+	/**  Id of a tile in this plugin's `contributes.tiles` that renders the view. */
+	tile: string,
+	/**
+	 *  Offer the view only for terminals running one of these agent providers
+	 *  (provider ids). Absent: every agent terminal. `["*"]`: every terminal,
+	 *  plain shells included.
+	 */
+	providers?: string[] | null,
+};
+
+/**
+ *  `contributes.terminalViews[]` (API 1.5): a view of a terminal that its tile can
+ *  switch to, or show beside the terminal. It renders one of the plugin's `tiles`
+ *  (`tile`); the host passes the terminal in the tile's `instance.state.terminal`.
+ */
+export type TerminalViewSpec_Serialize = {
+	id: string,
+	/**  Label of the view switcher button (e.g. "Chat"). */
+	title: string,
+	icon?: string | null,
+	/**  Id of a tile in this plugin's `contributes.tiles` that renders the view. */
+	tile: string,
+	/**
+	 *  Offer the view only for terminals running one of these agent providers
+	 *  (provider ids). Absent: every agent terminal. `["*"]`: every terminal,
+	 *  plain shells included.
+	 */
+	providers?: string[] | null,
 };
 
 export type Tile = Tile_Serialize | Tile_Deserialize;

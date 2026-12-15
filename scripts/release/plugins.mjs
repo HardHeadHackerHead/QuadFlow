@@ -119,7 +119,9 @@ function upload() {
     const assets = view.status === 0 ? JSON.parse(view.stdout).assets.map((x) => x.name) : null
     if (assets === null) {
       const notes = `${a.name} ${a.version} for QuadFlow. Install from Settings → Plugins (official source).`
-      const r = gh(['release', 'create', tag, '--repo', REPO, '--title', `${a.name} v${a.version}`, '--notes', notes, ...(draft ? ['--draft'] : [])], { dryRun })
+      // `--latest=false`: GitHub's "latest release" must stay the app's — the updater fetches
+      // `releases/latest/download/latest.json`, which a plugin release does not have.
+      const r = gh(['release', 'create', tag, '--repo', REPO, '--title', `${a.name} v${a.version}`, '--notes', notes, '--latest=false', ...(draft ? ['--draft'] : [])], { dryRun })
       if (r.status !== 0) fail(`gh release create ${tag} failed`)
     }
     if (a.universal && assets?.includes(a.file)) {

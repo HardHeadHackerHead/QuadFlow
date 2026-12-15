@@ -180,6 +180,13 @@
           },
           "description": "Terminal-title generators (API 1.3); the UI module exports titleGenerators[id]."
         },
+        "terminalViews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/terminalView"
+          },
+          "description": "Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles."
+        },
         "agentProvider": {
           "$ref": "https://quadflow.dev/schema/agent-provider.schema.json"
         }
@@ -584,6 +591,39 @@
         "title": {
           "type": "string",
           "description": "Group label of the results in the palette."
+        }
+      }
+    },
+    "terminalView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "tile"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/contribId"
+        },
+        "title": {
+          "type": "string",
+          "description": "Label of the view switcher button in the terminal tile's toolbar."
+        },
+        "icon": {
+          "type": "string",
+          "description": "Path of an icon in the plugin folder."
+        },
+        "tile": {
+          "$ref": "#/$defs/contribId",
+          "description": "Id of the tile in contributes.tiles that renders the view; it receives the terminal in instance.state.terminal."
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Agent provider ids whose terminals offer the view. Absent: every agent terminal. [\"*\"]: every terminal, plain shells included."
         }
       }
     },
