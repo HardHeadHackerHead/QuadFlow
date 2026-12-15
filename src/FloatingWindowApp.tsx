@@ -11,7 +11,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { getFloatingWindowParams, windowSync, windowSyncListeners } from './lib/windowSync'
 import { TerminalState, ToolInstance, ToolConfig } from './types'
-import TerminalView from './components/terminal/TerminalView'
+import TerminalTileContent from './components/layout/TerminalTileContent'
+import TerminalViewSwitcher from './components/layout/TerminalViewSwitcher'
 import ToolTileContent from './components/tools/ToolTileContent'
 import FloatingWindowToolbar from './components/layout/FloatingWindowToolbar'
 import { installLiveReload } from './plugins/liveReload'
@@ -68,6 +69,25 @@ export default function FloatingWindowApp() {
       console.error('[FloatingWindow] Failed to pop in:', error)
     }
   }, [state.panelId, state.panelType])
+
+  // The popped-out terminal as the local store has it (its plugin view changes here).
+  const floatingTerminal = useTerminalStore((s) => (state.terminalState ? s.terminals.get(state.terminalState.id) : undefined))
+
+  // Tell the main window when this terminal switches views (Terminal / chat / side by side), so
+  // it matches after Pop In and is saved with the workspace. Compared by value: the update comes
+  // back to this window too and must not be sent again.
+  useEffect(() => {
+    const id = state.terminalState?.id
+    if (!id) return
+    let last = JSON.stringify(useTerminalStore.getState().terminals.get(id)?.view ?? null)
+    return useTerminalStore.subscribe((st) => {
+      const view = st.terminals.get(id)?.view
+      const now = JSON.stringify(view ?? null)
+      if (now === last) return
+      last = now
+      void windowSync.broadcastStateUpdate({ type: 'terminal', panelId: id, state: { view } })
+    })
+  }, [state.terminalState?.id])
 
   // A popped-out plugin tile follows live plugin updates too (the main window shows the toasts).
   useEffect(() => installLiveReload({ notify: false }), [])
@@ -287,9 +307,11 @@ export default function FloatingWindowApp() {
           title={state.terminalState.title || 'Terminal'}
           panelType="terminal"
           onPopIn={handlePopIn}
+          actions={floatingTerminal ? <TerminalViewSwitcher terminal={floatingTerminal} /> : null}
         />
-        <div className="flex-1 min-h-0 bg-[rgb(var(--qf-term-bg))]">
-          <TerminalView terminalId={state.terminalState.id} />
+        <div className="flex-1 min-h-0">
+          {/* The whole tile body: the terminal and, when chosen, a plugin view (chat) over or beside it. */}
+          <TerminalTileContent terminal={floatingTerminal ?? state.terminalState} />
         </div>
       </div>
     )

@@ -2,16 +2,21 @@
  * FloatingWindowToolbar - Toolbar for floating windows with pop-in button
  */
 
+import type { ReactNode } from 'react'
+
 interface FloatingWindowToolbarProps {
   title: string
   panelType: 'terminal' | 'tool'
   onPopIn: () => void
+  /** Extra controls before Pop In (a terminal's view switcher). */
+  actions?: ReactNode
 }
 
 export default function FloatingWindowToolbar({
   title,
   panelType,
   onPopIn,
+  actions,
 }: FloatingWindowToolbarProps) {
   return (
     <div className="flex items-center justify-between gap-2 px-3 py-2 bg-vibe-surface border-b border-vibe-border select-none">
@@ -40,6 +45,7 @@ export default function FloatingWindowToolbar({
 
       {/* Action buttons */}
       <div className="flex items-center gap-2 flex-shrink-0">
+        {actions}
         {/* Pop-in button */}
         <button
           onClick={onPopIn}

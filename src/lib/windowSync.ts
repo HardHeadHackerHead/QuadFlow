@@ -177,7 +177,9 @@ export const windowSyncListeners = {
 export async function initMainWindowSync(
   getTerminalState: (id: string) => TerminalState | undefined,
   getToolState: (id: string) => { instance: unknown; config: unknown } | undefined,
-  getProjectContext?: () => { id: string; workingDirectory: string } | undefined
+  getProjectContext?: () => { id: string; workingDirectory: string } | undefined,
+  /** A popped-out terminal changed what it shows (its plugin view): apply it here too. */
+  applyTerminalView?: (id: string, view: TerminalState['view']) => void,
 ): Promise<UnlistenFn[]> {
   console.log('[WindowSync] initMainWindowSync called - setting up listeners')
   const unlisteners: UnlistenFn[] = []
@@ -216,6 +218,17 @@ export async function initMainWindowSync(
     }
   })
   unlisteners.push(unlistenStateRequest)
+
+  // A floating terminal switched views (Terminal / a plugin view / side by side): keep the main
+  // window's copy in step, so it shows the same after Pop In and it is saved with the workspace.
+  if (applyTerminalView) {
+    const unlistenUpdate = await windowSyncListeners.onStateUpdate((update) => {
+      if (update.type !== 'terminal') return
+      const st = update.state as Partial<TerminalState> | null
+      if (st && 'view' in st) applyTerminalView(update.panelId, st.view)
+    })
+    unlisteners.push(unlistenUpdate)
+  }
 
   console.log('[WindowSync] initMainWindowSync complete - listeners set up')
   return unlisteners

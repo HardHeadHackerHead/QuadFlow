@@ -85,3 +85,28 @@ test("the view's state survives switching back and forth", async () => {
   assert.equal(n.trim(), "2");
   assert.equal(s.pageErrors.length, 0, JSON.stringify(s.pageErrors));
 });
+
+test("a popped-out terminal shows its view, and switching there reaches the main window", async () => {
+  // The terminal shows the hello view (previous test). Pop it out from the toolbar's overflow menu.
+  const context = s.page.context();
+  const popped = context.waitForEvent("page", { timeout: 30_000 });
+  await s.page.locator('button[title="More actions"]').first().click();
+  await s.page.getByText("Pop out", { exact: true }).first().click();
+  const win = await popped;
+  await win.waitForSelector('[data-testid="hello-terminal-view"]', { timeout: 30_000 });
+  try { await win.screenshot({ path: path.join(process.env.QF_UI_SHOTS_DIR || s.runDir, "tv-04-popout.png") }); } catch { /* best effort */ }
+  // The switcher is in the floating window's toolbar: back to the plain terminal there.
+  await win.locator('[data-testid="terminal-view-switcher"] button[title="Terminal"]').click();
+  await win.waitForFunction(() => !document.querySelector('[data-testid="hello-terminal-view"]'), null, { timeout: 15_000 });
+  // Pop In: the main window shows what was chosen in the floating window (the terminal), not the
+  // view it had when the terminal was popped out.
+  const closed = win.waitForEvent("close", { timeout: 30_000 });
+  await win.locator('button[title^="Return to main window"]').click();
+  await closed;
+  await waitUntil(async () => (await s.page.locator("[data-terminal-pane]").count()) > 0, { msg: "terminal back in the main window" });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(await s.page.locator('[data-testid="hello-terminal-view"]').count(), 0, "the main window took the floating window's choice");
+  assert.equal(await s.page.locator("[data-terminal-pane]").first().evaluate((el) => getComputedStyle(el).visibility), "visible");
+  await shot("tv-05-popped-in");
+  assert.equal(s.pageErrors.length, 0, JSON.stringify(s.pageErrors));
+});

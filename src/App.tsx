@@ -108,6 +108,12 @@ export default function App() {
         () => {
           const project = useProjectStore.getState().activeProject
           return project ? { id: project.id, workingDirectory: project.workingDirectory } : undefined
+        },
+        // A popped-out terminal switched its view: same here (shown after Pop In, saved).
+        (id, view) => {
+          const store = useTerminalStore.getState()
+          const t = store.terminals.get(id)
+          if (t && JSON.stringify(t.view ?? null) !== JSON.stringify(view ?? null)) store.updateTerminal(id, { view })
         }
       )
     }
