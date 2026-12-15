@@ -169,12 +169,22 @@ function VirtualList(p: {
   useEffect(() => {
     const el = scroller.current
     if (!el) return
+    const setStick = (on: boolean) => {
+      if (on === stick.current) return
+      stick.current = on
+      onStickChange.current?.(on)
+    }
+    // Any move up by the user lets go of the bottom at once — also a small one inside
+    // BOTTOM_SLACK, which the next render would otherwise snap back. (The content getting
+    // shorter also lowers scrollTop; that is not the user.) Back at the bottom: stick again.
+    let prevTop = el.scrollTop
+    let prevHeight = el.scrollHeight
     const onScroll = () => {
+      const movedUp = el.scrollTop < prevTop - 0.5 && el.scrollHeight >= prevHeight - 0.5
+      prevTop = el.scrollTop
+      prevHeight = el.scrollHeight
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK
-      if (atBottom !== stick.current) {
-        stick.current = atBottom
-        onStickChange.current?.(atBottom)
-      }
+      setStick(!movedUp && atBottom)
       viewH.current = el.clientHeight
       const top = el.getBoundingClientRect().top
       anchor.current = null
@@ -199,6 +209,11 @@ function VirtualList(p: {
       }
     }
     el.addEventListener('scroll', onScroll, { passive: true })
+    // A wheel turn up lets go before the (smooth) scroll starts, so no render pulls it back.
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) setStick(false)
+    }
+    el.addEventListener('wheel', onWheel, { passive: true })
     const size = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
       viewH.current = el.clientHeight
       settle()
@@ -208,6 +223,7 @@ function VirtualList(p: {
     viewH.current = el.clientHeight
     return () => {
       el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('wheel', onWheel)
       size?.disconnect()
       if (frame.current) cancelAnimationFrame(frame.current)
       frame.current = 0
