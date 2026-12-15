@@ -98,7 +98,6 @@ export default function TerminalTileContent({ terminal }: TerminalTileContentPro
           aria-hidden={layout === 'replace' ? true : undefined}
         >
           <TerminalView terminalId={terminal.id} />
-          {layout !== 'replace' && <TerminalAgentOverlay terminal={terminal} />}
         </div>
         {layout === 'split' && (
           <div
@@ -117,6 +116,9 @@ export default function TerminalTileContent({ terminal }: TerminalTileContentPro
             <TerminalPluginView terminal={terminal} entry={entry} visible />
           </div>
         )}
+        {/* Over the whole tile, view included: until the agent is resumed or relaunched there is
+            nothing for a view (e.g. a chat composer) to talk to. */}
+        <TerminalAgentOverlay terminal={terminal} focusTerminal={layout !== 'replace'} />
       </div>
     </div>
   )

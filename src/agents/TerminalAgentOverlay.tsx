@@ -14,7 +14,8 @@ import { AGENT_ROLE_CONFIG, type TerminalState } from '../types'
 import { restartAgentInTerminal } from './launch'
 import { APPROVAL_MODE_INFO, providerColor, providerName, useProviderInfo } from './providers'
 
-export default function TerminalAgentOverlay({ terminal }: { terminal: TerminalState }) {
+/** `focusTerminal`: focus the terminal once the agent starts (not while a view covers it). */
+export default function TerminalAgentOverlay({ terminal, focusTerminal = true }: { terminal: TerminalState; focusTerminal?: boolean }) {
   const b = terminal.agent
   const provider = useProviderInfo(b?.providerId)
   const [sessionExists, setSessionExists] = useState<boolean | null>(null)
@@ -37,7 +38,7 @@ export default function TerminalAgentOverlay({ terminal }: { terminal: TerminalS
   if (!visible || !b) return null
 
   const update = useTerminalStore.getState().updateTerminal
-  const focus = () => requestAnimationFrame(() => getTerminal(terminal.id)?.focus())
+  const focus = () => focusTerminal && requestAnimationFrame(() => getTerminal(terminal.id)?.focus())
   const run = (o: { resume: boolean; approvalMode?: 'default' }) => (e: React.MouseEvent) => {
     e.stopPropagation()
     setError(null)
@@ -66,7 +67,7 @@ export default function TerminalAgentOverlay({ terminal }: { terminal: TerminalS
   const primary = elevated ? 'bg-gradient-to-r from-amber-500 to-red-500' : 'bg-gradient-to-r from-vibe-primary to-vibe-secondary'
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm rounded-b-lg z-10" data-testid="agent-overlay">
+    <div className="absolute inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm rounded-b-lg z-30" data-testid="agent-overlay">
       <div className="bg-vibe-surface border border-vibe-border rounded-lg p-6 max-w-sm w-full mx-4 shadow-2xl">
         <div className="flex items-center justify-center gap-2 mb-3 flex-wrap">
           <span className="px-2 py-0.5 rounded-full text-xs font-medium text-white" style={{ backgroundColor: color }}>
