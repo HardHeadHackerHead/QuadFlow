@@ -8,7 +8,7 @@
  * Compaction stays in the same file (a `system`/`compact_boundary` record). `/clear` and
  * `/resume` continue in ANOTHER session file: see `claudeProcess.ts`.
  */
-import { addResult, imageDataUrl, isObj, pushItem, pushTool, setMeta, setTitle, str, type DiffHunk, type Json, type ToolResult, type Transcript } from '../transcript.ts'
+import { addResult, imageDataUrl, isObj, pushItem, pushTool, setMeta, setTitle, str, type DiffHunk, type Json, type TaskUsage, type ToolResult, type Transcript } from '../transcript.ts'
 import { classifyUserText, type SpecialText } from './claudeSpecial.ts'
 
 function imageUrl(b: Json): string | null {
@@ -83,8 +83,54 @@ function resultOf(b: Json, toolUseResult: unknown): ToolResult {
     }
   }
   const r: ToolResult = { isError: b.is_error === true, text: texts.join('\n'), images, patch: patchOf(toolUseResult) }
-  if (isObj(toolUseResult) && typeof toolUseResult.agentId === 'string' && toolUseResult.agentId) r.agentId = toolUseResult.agentId
+  if (isObj(toolUseResult)) backgroundFacts(r, toolUseResult)
   return r
+}
+
+const finite = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
+/**
+ * Subagent / background facts of a tool result's `toolUseResult`: the agent it ran, whether it was
+ * launched in the background (`isAsync`, `status: "async_launched"`), a backgrounded command's
+ * task id, and the totals of a finished agent run.
+ */
+function backgroundFacts(r: ToolResult, u: Json) {
+  if (str(u.agentId)) r.agentId = str(u.agentId)
+  if (u.isAsync === true || u.status === 'async_launched') r.async = true
+  if (str(u.backgroundTaskId)) r.backgroundTaskId = str(u.backgroundTaskId)
+  if (str(u.resolvedModel)) r.model = str(u.resolvedModel)
+  const usage: TaskUsage = {}
+  const d = finite(u.totalDurationMs)
+  const tok = finite(u.totalTokens)
+  const tools = finite(u.totalToolUseCount)
+  if (d !== undefined) usage.durationMs = d
+  if (tok !== undefined) usage.tokens = tok
+  if (tools !== undefined) usage.toolUses = tools
+  if (Object.keys(usage).length) r.usage = usage
+}
+
+/**
+ * A message from another agent, annotated from the record's `origin` (`kind: "peer"`): a
+ * subagent's final report (`handback`) with the report alone and the sending task. True when an
+ * item changed.
+ */
+function annotatePeer(t: Transcript, o: Json, from: number): boolean {
+  const origin = isObj(o.origin) ? o.origin : null
+  if (!origin || origin.kind !== 'peer') return false
+  let changed = false
+  for (let i = from; i < t.items.length; i++) {
+    const it = t.items[i]
+    if (it.kind !== 'peer') continue
+    const next = { ...it }
+    if (origin.handback === true) next.handback = true
+    if (str(origin.senderTaskId)) next.taskId = str(origin.senderTaskId)
+    if (str(origin.handbackReportText)) next.report = str(origin.handbackReportText)
+    if (next.handback !== it.handback || next.taskId !== it.taskId || next.report !== it.report) {
+      t.items[i] = next
+      changed = true
+    }
+  }
+  return changed
 }
 
 /**
@@ -243,14 +289,17 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
   if (o.type === 'summary') return setTitle(t, str(o.summary), 'summary')
   if (o.type === 'queue-operation') return queueOperation(t, o, at)
   if (o.type === 'attachment' && isObj(o.attachment) && o.attachment.type === 'queued_command') return queuedCommand(t, o.attachment, id, at)
-  if (o.type === 'user' && msg) userRecord(t, o, msg, id, at)
-  else if (o.type === 'assistant' && msg) {
+  if (o.type === 'user' && msg) {
+    userRecord(t, o, msg, id, at)
+    annotatePeer(t, o, before)
+  } else if (o.type === 'assistant' && msg) {
     const metaChanged = assistantMeta(t, msg)
     assistantRecord(t, o, msg, id, at)
     // A usage-only change still counts (the header re-renders on `rev`).
     if (metaChanged && t.items.length === before) return true
   } else if (o.type === 'system' && o.subtype === 'compact_boundary') pushItem(t, { kind: 'notice', id, at, tone: 'info', text: 'Conversation compacted' })
   else if (o.type === 'system' && o.subtype === 'local_command' && typeof o.content === 'string') return commandText(t, o.content, id, at)
+  else if (o.type === 'system' && o.subtype === 'turn_duration') return setMeta(t, { pendingBackgroundAgents: finite(o.pendingBackgroundAgentCount) ?? 0, pendingBackgroundAgentsAt: at ?? undefined })
   else return false
   return true
 }

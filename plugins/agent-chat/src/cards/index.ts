@@ -22,4 +22,6 @@ export const toolCards: Record<string, ComponentType<ToolCardProps>> = {
   AskUserQuestion: AskCard,
   Agent: AgentCard,
   Task: AgentCard,
+  /** Codex subagents. */
+  spawn_agent: AgentCard,
 }

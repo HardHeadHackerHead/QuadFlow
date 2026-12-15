@@ -39,6 +39,19 @@ export interface SubagentThreadData {
   items: ChatItem[]
   agentType?: string
   running?: boolean
+  /** The subagent's id (its file `agent-<id>.jsonl`; `SendMessage` / task-notification id). */
+  agentId?: string
+  /** Its name, when it was spawned with one (meta `name`; how the CLI's agent panel labels it). */
+  name?: string
+  description?: string
+  /** 1 = spawned by the main session, 2 = by a subagent, … (meta `spawnDepth`). */
+  spawnDepth?: number
+  /** The subagent that spawned it (meta `parentAgentId`), for nested agents. */
+  parentAgentId?: string
+  /** Launched in the background (meta `requestShape: "background"`). */
+  background?: boolean
+  /** The model it runs on (meta `pickedEffortModel` / `model`). */
+  model?: string
 }
 
 /** Follows a session's subagents. A thread object is replaced (never mutated) when it changes. */
@@ -50,4 +63,10 @@ export interface SubagentSource {
   /** Parent tool call id → thread. */
   threads(): ReadonlyMap<string, SubagentThreadData>
   stop(): void
+  /**
+   * Keep re-reading while someone watches closely (an open agent view, a conversation with a
+   * subagent that may resume it), even when no subagent is running. Counted: call with `false`
+   * once per `true`.
+   */
+  keepAlive?(on: boolean): void
 }

@@ -23,6 +23,14 @@ export interface ToolResult {
   patch?: DiffHunk[]
   /** Claude: the subagent an Agent / Task call ran (`toolUseResult.agentId`). */
   agentId?: string
+  /** Claude: an Agent / Task call that was launched in the background (`toolUseResult.isAsync`): this result is only the launch. */
+  async?: boolean
+  /** Claude: a shell command that runs in the background (`toolUseResult.backgroundTaskId`; `run_in_background` or Ctrl+B). */
+  backgroundTaskId?: string
+  /** Claude: totals of a finished Agent / Task call (`totalDurationMs`, `totalTokens`, `totalToolUseCount`). */
+  usage?: TaskUsage
+  /** Claude: the model an Agent / Task call ran on (`resolvedModel`). */
+  model?: string
 }
 
 export type ChatItem =
@@ -48,7 +56,20 @@ export type ChatItem =
       usage?: TaskUsage
     }
   /** A message from another agent session (Claude `<agent-message>` / `<teammate-message>`). */
-  | { kind: 'peer'; id: string; at: string | null; from: string; text: string; color?: string }
+  | {
+      kind: 'peer'
+      id: string
+      at: string | null
+      from: string
+      text: string
+      color?: string
+      /** A subagent's final report delivered to this session (record `origin.handback`). */
+      handback?: boolean
+      /** The sending task (a subagent's agent id; record `origin.senderTaskId`). */
+      taskId?: string
+      /** The report alone, without the hand-back frame (record `origin.handbackReportText`). */
+      report?: string
+    }
   /** A shell command the user ran directly (Claude `!cmd`); `done` once its output arrived. */
   | { kind: 'shell'; id: string; at: string | null; command: string; stdout: string; stderr: string; done: boolean }
   /** A note the user saved to memory (Claude `#note`). */
@@ -71,6 +92,9 @@ export interface TranscriptMeta {
   contextTokens?: number
   /** Context window, only when it is known for certain. */
   contextWindow?: number
+  /** Background agents still running when the latest turn ended (Claude `system/turn_duration`), and when. */
+  pendingBackgroundAgents?: number
+  pendingBackgroundAgentsAt?: string
 }
 
 /** Parser state across chunks: items so far plus the index of tool calls awaiting results. */

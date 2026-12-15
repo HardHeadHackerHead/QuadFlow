@@ -11,12 +11,14 @@ export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 export type ChatRow =
   | { kind: 'item'; id: string; item: ChatItem }
   | { kind: 'work'; id: string; items: ChatItem[]; tools: ToolItem[] }
+  /** Subagents launched together: consecutive Agent / Task calls (thinking between them is dropped). */
+  | { kind: 'agents'; id: string; tools: ToolItem[] }
 
 /**
  * Tools that always get their own row: rich cards and subagents carry content the user wants to
  * see without expanding a group. Shell calls running `quadflow show` (an inline page) too.
  */
-export const STANDALONE_TOOLS = new Set(['TodoWrite', 'ExitPlanMode', 'AskUserQuestion', 'Agent', 'Task'])
+export const STANDALONE_TOOLS = new Set(['TodoWrite', 'ExitPlanMode', 'AskUserQuestion', 'Agent', 'Task', 'spawn_agent'])
 
 const groupable = (it: ChatItem): it is ToolItem => it.kind === 'tool' && !STANDALONE_TOOLS.has(it.name) && !isShowTool(it)
 
@@ -39,7 +41,26 @@ export function groupItems(items: ChatItem[]): ChatRow[] {
     for (const it of run.slice(end)) rows.push({ kind: 'item', id: it.id, item: it })
     run = []
   }
-  for (const it of items) {
+  const isAgent = (it: ChatItem | undefined): it is ToolItem => it?.kind === 'tool' && (it.name === 'Agent' || it.name === 'Task')
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]
+    if (isAgent(it)) {
+      // Agents launched together: the calls of one message follow each other.
+      const tools: ToolItem[] = [it]
+      let j = i + 1
+      for (; j < items.length; j++) {
+        const x = items[j]
+        if (isAgent(x)) tools.push(x)
+        else if (x.kind !== 'thinking') break
+      }
+      while (j > i + 1 && !isAgent(items[j - 1])) j-- // trailing thinking stays outside
+      if (tools.length >= 2) {
+        if (run.length) flush()
+        rows.push({ kind: 'agents', id: `agents:${it.id}`, tools })
+        i = j - 1
+        continue
+      }
+    }
     if (groupable(it)) run.push(it)
     else if (it.kind === 'thinking' && run.length > 0) run.push(it)
     else {

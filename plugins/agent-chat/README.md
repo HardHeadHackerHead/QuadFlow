@@ -23,7 +23,8 @@ The chat shows:
   expand a call for its command, input, output and, for edits, the diff with line numbers. Todo
   lists, plans (ExitPlanMode) and questions (AskUserQuestion) show as cards. Images a tool
   returned (screenshots) stay visible,
-- Claude Code subagents (Agent / Task calls) as nested threads under their call,
+- Claude Code subagents (Agent / Task calls) as compact live rows where they were launched (see
+  **Subagents** below),
 - "Conversation compacted", API errors, and a notice when Claude Code continued in another
   session after `/clear` or `/resume` (the chat follows it there),
 - what you did not type as compact rows instead of your own bubbles: background task
@@ -51,6 +52,36 @@ Long sessions stay fast: only the rows near the viewport are rendered, the first
 ~1.5 MB of the transcript and **Load earlier messages** pages in older history. While you read
 further up, new messages do not move the view; **Jump to latest** (with the number of new items)
 returns to the bottom.
+
+### Subagents
+
+- **Where they were launched:** one compact row per Agent / Task call — status, type, description,
+  live elapsed time, tool count and, while it runs, what it does now ("Read src/foo.ts"). Agents
+  launched together are one card, "3 agents · 2 running · 1m 05s". A background agent's row stays
+  live until it finishes and then shows its report; its completion (the hand-back message / task
+  notification) is a one-liner linked to it ("Explore finished · 2m 10s · Report · Open") instead
+  of an unrelated row. The disclosure shows the prompt and the report in place.
+- **Agents strip** (above the composer, while anything runs): running agents (nested ones marked)
+  and background commands with elapsed times; a pill opens the agent, the label lists everything
+  the session started (Stop per agent). **Background** presses Ctrl+B (send the running foreground
+  agent or command to the background), **Stop all** presses Ctrl+X Ctrl+K twice (stop every
+  background agent; click twice to confirm).
+- **Agent view:** clicking an agent shows its own transcript instead of the timeline (same rows and
+  cards; nested agents open deeper), with a breadcrumb back ("Main session › Explore: …"; Esc goes
+  up one level, the main view keeps its scroll position). Instead of the composer, a bar shows the
+  agent's state, and for a running agent:
+  - **Talk to this agent** — Claude Code lets you message a running subagent yourself from its
+    agent panel below the prompt. The chat does that with keys: ↓ from the empty prompt into the
+    panel, ↓ to the agent's row, Enter. It checks each step on the terminal screen and only
+    enables its composer once the CLI shows `Message @name…`; every message is checked against
+    that again before it is typed. **Back to main** (and leaving the agent view) opens the `main`
+    row again, so the normal composer talks to the main session. When a step cannot be confirmed
+    it says so and offers **Talk in the terminal**.
+  - **Stop** — selects the agent in the panel and presses `x`.
+
+  Finished agents leave the CLI's panel, so their bar is read-only.
+- Codex `spawn_agent` calls show as agent rows (Codex does not keep their transcripts in the
+  session file).
 
 ### On its own (session browser)
 

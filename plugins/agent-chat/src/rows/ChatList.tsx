@@ -14,6 +14,7 @@ import type { ChatItem } from '../parse'
 import { groupItems, type ChatRow } from './group'
 import { Item } from './Item'
 import { Work } from './Work'
+import { AgentGroup } from '../subagents/AgentGroup'
 
 /** Assumed height of a row not measured yet (px). */
 const EST_ROW = 90
@@ -25,6 +26,7 @@ const VIRTUAL_MIN = 60
 export const BOTTOM_SLACK = 40
 
 function Row({ r, cwd }: { r: ChatRow; cwd: string }) {
+  if (r.kind === 'agents') return <AgentGroup tools={r.tools} cwd={cwd} />
   return r.kind === 'work' ? <Work items={r.items} tools={r.tools} cwd={cwd} /> : <Item item={r.item} cwd={cwd} />
 }
 
