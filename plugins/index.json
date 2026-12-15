@@ -4,6 +4,38 @@
   "homepage": "https://github.com/HardHeadHackerHead/QuadFlow",
   "plugins": [
     {
+      "id": "agent-chat",
+      "name": "Agent Chat",
+      "description": "See the agent session running in a terminal as a chat — Markdown, tool calls, diffs and images — instead of or beside the CLI. Follows the session live; type to the agent from the chat or the terminal, and browse or resume the project's past sessions.",
+      "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/agent-chat/assets/icon.svg",
+      "category": "ai-agents",
+      "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/agent-chat",
+      "bundled": false,
+      "versions": [
+        {
+          "version": "0.3.0",
+          "apiVersion": "^1.5.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "agents:launch",
+            "fs:read:home",
+            "fs:read:project",
+            "terminal:io",
+            "sidecar:runtime:node"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-agent-chat-v0.3.0/agent-chat-0.3.0.zip",
+          "sha256": "c666765ef7a9917567b563492b3b15ca1ab781d52948475e0d1b07d64064bf7a",
+          "size": 233825,
+          "releasedAt": "2026-12-15T07:45:20Z"
+        }
+      ]
+    },
+    {
       "id": "chat",
       "name": "Chat",
       "description": "Chat with an OpenAI-compatible LLM endpoint (Ollama, LM Studio, OpenRouter, OpenAI, …): conversations, streamed replies, endpoint settings.",
@@ -41,6 +73,26 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/claude-code",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.1.2",
+          "apiVersion": "^1.0.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project",
+            "terminal:spawn",
+            "terminal:io"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-claude-code-v1.1.2/claude-code-1.1.2.zip",
+          "sha256": "6061918ccf3f269e67242e69f0e109ee9924f7f7a986aed35f3e3a6fad519f29",
+          "size": 99143,
+          "releasedAt": "2026-12-15T07:45:20Z"
+        },
         {
           "version": "1.1.0",
           "apiVersion": "^1.0.0",
@@ -141,6 +193,24 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/codex",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.0.2",
+          "apiVersion": "^1.0.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-codex-v1.0.2/codex-1.0.2.zip",
+          "sha256": "32043edec3d0aa7b694210fb066ccad182ef87989a910280b5e93de4aa586b1c",
+          "size": 4575,
+          "releasedAt": "2026-12-15T07:45:20Z"
+        },
         {
           "version": "1.0.1",
           "apiVersion": "^1.0.0",
