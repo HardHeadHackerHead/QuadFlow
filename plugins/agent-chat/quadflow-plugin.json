@@ -25,5 +25,5 @@
     ],
     "terminalViews": [{ "id": "chat", "title": "Chat", "tile": "chat", "icon": "assets/icon.svg", "providers": ["claude-code", "codex"] }]
   },
-  "permissions": ["agents:read", "fs:read:home"]
+  "permissions": ["agents:read", "fs:read:home", "terminal:io"]
 }
