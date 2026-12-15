@@ -189,13 +189,13 @@
   font-size: 14px;
   line-height: 1;
 }
-.qf-ac__thumbs {
+.qf-ac__atts {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   padding: 8px 10px 0;
 }
-.qf-ac__thumb {
+.qf-ac__att {
   position: relative;
   width: 56px;
   height: 56px;
@@ -204,13 +204,13 @@
   border: 1px solid rgb(var(--qf-border));
   background: rgb(var(--qf-bg));
 }
-.qf-ac__thumb img {
+.qf-ac__att img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.qf-ac__thumbx {
+.qf-ac__attx {
   position: absolute;
   top: 2px;
   right: 2px;

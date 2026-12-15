@@ -244,6 +244,18 @@
             }
           ]
         },
+        "imageSize": {
+          "type": "string",
+          "title": "Image size",
+          "description": "How large images show in the chat (click one for full size).",
+          "default": "medium",
+          "oneOf": [
+            { "const": "small", "title": "Small (280px)" },
+            { "const": "medium", "title": "Medium (520px)" },
+            { "const": "large", "title": "Large (800px)" },
+            { "const": "fit", "title": "Fit the chat width" }
+          ]
+        },
         "userStyle": {
           "type": "string",
           "title": "Your messages",

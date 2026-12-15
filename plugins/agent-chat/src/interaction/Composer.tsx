@@ -182,11 +182,11 @@ export function Composer({ ctx, terminalId, transcript, onSent }: ComposerProps)
         </div>
       )}
       {images.length > 0 && (
-        <div className="qf-ac__thumbs">
+        <div className="qf-ac__atts">
           {images.map((i) => (
-            <div key={i.id} className="qf-ac__thumb" title={i.name}>
+            <div key={i.id} className="qf-ac__att" title={i.name}>
               <img src={i.url} alt={i.name} />
-              <button className="qf-ac__thumbx" onClick={() => removeImage(i.id)} aria-label={`Remove ${i.name}`}>
+              <button className="qf-ac__attx" onClick={() => removeImage(i.id)} aria-label={`Remove ${i.name}`}>
                 ×
               </button>
             </div>

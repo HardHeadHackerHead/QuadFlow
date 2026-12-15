@@ -26,6 +26,7 @@ export interface ChatSettings {
   lineHeight: number
   density: 'compact' | 'comfortable' | 'spacious'
   contentWidth: 'full' | 'readable' | 'narrow'
+  imageSize: 'small' | 'medium' | 'large' | 'fit'
   userStyle: 'bubble' | 'plain'
   thinking: 'expanded' | 'collapsed' | 'hidden'
   timestamps: 'hover' | 'always' | 'never'
@@ -47,6 +48,7 @@ export const DEFAULT_SETTINGS: ChatSettings = {
   lineHeight: 1.6,
   density: 'comfortable',
   contentWidth: 'readable',
+  imageSize: 'medium',
   userStyle: 'bubble',
   thinking: 'collapsed',
   timestamps: 'hover',
@@ -62,6 +64,7 @@ const ENUMS: { [K in keyof ChatSettings]?: readonly string[] } = {
   monoFamily: ['modern', 'cascadia', 'host', 'system', 'custom'],
   density: ['compact', 'comfortable', 'spacious'],
   contentWidth: ['full', 'readable', 'narrow'],
+  imageSize: ['small', 'medium', 'large', 'fit'],
   userStyle: ['bubble', 'plain'],
   thinking: ['expanded', 'collapsed', 'hidden'],
   timestamps: ['hover', 'always', 'never'],
@@ -302,11 +305,22 @@ export function settingsToCssVars(s: ChatSettings, mode: Mode): Record<string, s
   v['--ac-bubble-py'] = d.bubbleY
   v['--ac-bubble-px'] = d.bubbleX
   v['--ac-max-width'] = WIDTH[s.contentWidth]
+  const img = IMAGE_SIZES[s.imageSize]
+  v['--ac-img-w'] = img.w
+  v['--ac-img-h'] = img.h
   if (s.codeTheme !== 'terminal') {
     const hl = CODE_THEMES[s.codeTheme][mode]
     for (const [k, val] of Object.entries(hl)) v[`--ac-hl-${k}`] = val
   }
   return v
+}
+
+/** Largest box an image in the chat is scaled into (keeps its aspect ratio; click for full size). */
+const IMAGE_SIZES: Record<ChatSettings['imageSize'], { w: string; h: string }> = {
+  small: { w: '280px', h: '220px' },
+  medium: { w: '520px', h: '400px' },
+  large: { w: '800px', h: '640px' },
+  fit: { w: '100%', h: '80vh' },
 }
 
 /** `data-*` attributes on the chat root for the switches CSS handles. */
