@@ -26,6 +26,9 @@ import { ChatActionsContext } from './nav/actions'
 import { encodeMessage } from './interaction/input'
 import { collectArtifacts } from './artifacts/model'
 
+/** The longest a Run command is shown as running without its output arriving. */
+const RUNNING_SHELL_MS = 30 * 60 * 1000
+
 export default function ChatView(props: TileProps) {
   const { ctx, instance } = props
   const term = terminalViewContext(instance)
@@ -136,11 +139,26 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
   const live = useLive(ctx, terminalId, state?.transcript)
   const rewind = useRewind({ ctx, terminalId, providerId, transcript: state?.transcript, cwd })
   // Rows' actions: rewind, and "Run" on `! command` lines (Claude Code's shell prefix).
+  // A `! command` started from Run: Claude Code writes it and its output to the transcript only
+  // when it finishes, so the chat shows it as running until then.
+  const doneShells = (state?.transcript.items ?? []).reduce((n, it) => n + (it.kind === 'shell' && it.done ? 1 : 0), 0)
+  const [runningShell, setRunningShell] = useState<{ line: string; at: number; base: number } | null>(null)
+  const doneShellsRef = useRef(doneShells)
+  doneShellsRef.current = doneShells
+  useEffect(() => {
+    if (runningShell && doneShells > runningShell.base) setRunningShell(null)
+  }, [runningShell, doneShells])
+  useEffect(() => {
+    if (!runningShell) return
+    const t = setTimeout(() => setRunningShell(null), Math.max(0, runningShell.at + RUNNING_SHELL_MS - Date.now()))
+    return () => clearTimeout(t)
+  }, [runningShell])
   const runLine = useCallback(
     async (line: string) => {
       if (!live.watch) return false
       try {
         await live.watch.send(encodeMessage(line))
+        setRunningShell({ line, at: Date.now(), base: doneShellsRef.current })
         return true
       } catch {
         return false
@@ -196,6 +214,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
           state={state}
           follower={follower}
           pending={pending}
+          runningShell={runningShell}
           working={live.status === 'unknown' ? null : live.working || live.status === 'waiting'}
           emptyText="No messages yet — type below to talk to the agent."
           artifacts={artsOpen ? artifacts : null}

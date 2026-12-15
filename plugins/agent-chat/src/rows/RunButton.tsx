@@ -5,7 +5,7 @@
  * Run only in a live Claude Code chat, enabled while the agent is idle (typed while it works, the
  * line would only be queued as a message).
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { bangCommand, useChatActions } from '../nav/actions'
 import { CopyButton } from './CopyButton'
 
@@ -49,5 +49,27 @@ function RunButton({ line }: { line: string }) {
       </svg>
       {state === 'sent' ? 'Sent' : state === 'failed' ? 'Failed' : 'Run'}
     </button>
+  )
+}
+
+/**
+ * A `! command` started with Run, while it runs: Claude Code writes the command and its output to
+ * the transcript only when it finishes, so until then this card says it is running.
+ */
+export function RunningShell({ line, at }: { line: string; at: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.max(0, Math.floor((now - at) / 1000))
+  const elapsed = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  return (
+    <div className="qf-ac__shellrun" role="status" data-testid="agent-chat-shell-running">
+      <span className="qf-ac__spin" aria-hidden />
+      <code className="qf-ac__cmdtext">{line}</code>
+      <span className="qf-ac__shellrunmeta">Running · {elapsed}</span>
+      <span className="qf-ac__shellrunhint">The output shows here when it finishes; the terminal shows it live.</span>
+    </div>
   )
 }

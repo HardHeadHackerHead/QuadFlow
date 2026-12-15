@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArtifactsPanel } from './artifacts/ArtifactsPanel'
+import { RunningShell } from './rows/RunButton'
 import type { Artifacts } from './artifacts/model'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { ChatList, scrollToBottom, type ChatListApi } from './rows/ChatList'
@@ -55,6 +56,8 @@ export interface ChatScrollProps {
   /** Whether the agent is working now (terminal view); unknown (null) in the session browser. */
   working?: boolean | null
   children?: ReactNode
+  /** A `! command` started from the chat, until its output is in the transcript. */
+  runningShell?: { line: string; at: number } | null
   /** The Artifacts panel, when open. */
   artifacts?: Artifacts | null
   onCloseArtifacts?: () => void
@@ -265,6 +268,9 @@ export function ChatScroll(p: ChatScrollProps) {
   useEffect(() => {
     if (pending) scrollToBottom(scroller.current, stick)
   }, [pending])
+  useEffect(() => {
+    if (p.runningShell) scrollToBottom(scroller.current, stick)
+  }, [p.runningShell])
   const prompts = items.reduce((n, it) => n + (isPrompt(it) ? 1 : 0), 0)
 
   return (
@@ -305,6 +311,7 @@ export function ChatScroll(p: ChatScrollProps) {
             </div>
           </div>
         )}
+        {p.runningShell && <RunningShell line={p.runningShell.line} at={p.runningShell.at} />}
         {p.children}
       </div>
       {prompts >= 3 && <Minimap entries={mm.entries} rowIndex={mm.rowIndex} api={api} scroller={scroller} rev={layoutRev} />}

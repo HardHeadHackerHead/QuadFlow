@@ -1444,3 +1444,40 @@ summary.qf-ac__evhead:hover {
 .qf-ac__runbtn--sent {
   background: rgb(var(--qf-success, 34 197 94));
 }
+
+/* A `! command` started with Run, while it runs (rows/RunButton.tsx RunningShell). */
+.qf-ac__shellrun {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid rgb(var(--qf-primary) / 0.45);
+  border-radius: 8px;
+  background: rgb(var(--qf-primary) / 0.07);
+}
+.qf-ac__shellrunmeta {
+  color: rgb(var(--qf-text-muted));
+  font-size: calc(var(--ac-font-size, 13px) * 0.846);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.qf-ac__shellrunhint {
+  grid-column: 2 / -1;
+  color: rgb(var(--qf-text-muted));
+  font-size: calc(var(--ac-font-size, 13px) * 0.8);
+}
+.qf-ac__spin {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgb(var(--qf-primary) / 0.25);
+  border-top-color: rgb(var(--qf-primary));
+  border-radius: 50%;
+  animation: qf-ac-spin 0.8s linear infinite;
+}
+@keyframes qf-ac-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
