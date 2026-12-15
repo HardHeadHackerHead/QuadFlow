@@ -44,8 +44,18 @@ exactly as if you typed it there. Paste or drop images to attach them (saved in 
 message). Above the composer:
 
 - **Working… / Stop**: the agent is busy; Stop presses Esc in the terminal.
-- **Approval prompts**: when Claude Code asks to run a command or edit a file, the question and its
-  options appear as a card; a button presses that option in the terminal.
+- **Approvals**: when the agent asks to run a command, edit a file (with a diff preview), fetch a
+  URL or use an MCP tool, a card shows what it wants and the options; a button — or its digit, and
+  Esc to deny, while the chat has focus and the message box is empty — presses that option in the
+  terminal. "No, and tell Claude…" opens a field for what to do instead. Works for Claude Code and
+  Codex prompts.
+- **Plan approval** (ExitPlanMode): the plan with the options the terminal offers (auto-accept,
+  manual approval, keep planning, "Tell Claude what to change" with a text field).
+- **Questions** (AskUserQuestion): pick options (single or multiple choice), type an "Other"
+  answer, answer several questions, then **Answer** — the chat plays the keys into the terminal's
+  question dialog. When the dialog is not visible in the terminal, use **Terminal** to answer there.
+
+How each dialog is detected and answered, and what was verified: `src/approvals/README.md`.
 
 Long sessions stay fast: only the rows near the viewport are rendered, the first view is the last
 ~1.5 MB of the transcript and **Load earlier messages** pages in older history. While you read
