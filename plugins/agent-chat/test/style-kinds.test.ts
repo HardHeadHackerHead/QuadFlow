@@ -132,3 +132,22 @@ test('formatting helpers', () => {
   assert.equal(shortModel('claude-opus-4-5-20251101'), 'opus-4-5')
   assert.equal(shortModel('claude-sonnet-4-5[1m]'), 'sonnet-4-5 (1M)')
 })
+
+test('messages typed while Claude works: queued, then shown where Claude read them', () => {
+  const t = emptyTranscript()
+  const L = (o: unknown) => JSON.stringify(o)
+  applyChunk(t, L({ type: 'queue-operation', operation: 'enqueue', content: 'also fix the lists', sessionId: 's' }))
+  applyChunk(t, L({ type: 'queue-operation', operation: 'enqueue', content: '<task-notification><summary>x</summary></task-notification>', sessionId: 's' }))
+  assert.deepEqual(t.queued?.map((q) => q.text), ['also fix the lists'])
+  applyChunk(t, L({ type: 'queue-operation', operation: 'remove', content: 'also fix the lists', reason: 'absorbed_mid_turn', sessionId: 's' }))
+  assert.equal(t.queued?.length, 0)
+  applyChunk(t, L({ type: 'attachment', uuid: 'a1', attachment: { type: 'queued_command', prompt: 'also fix the lists', commandMode: 'prompt', origin: { kind: 'human' }, humanTurn: true } }))
+  applyChunk(t, L({ type: 'attachment', uuid: 'a2', attachment: { type: 'queued_command', prompt: '<task-notification/>', commandMode: 'task-notification', origin: { kind: 'task-notification' } } }))
+  const users = t.items.filter((i) => i.kind === 'user')
+  assert.equal(users.length, 1)
+  assert.ok(users[0].kind === 'user' && users[0].queued && users[0].text === 'also fix the lists')
+  // A plain dequeue (next turn) just leaves the queue.
+  applyChunk(t, L({ type: 'queue-operation', operation: 'enqueue', content: 'next', sessionId: 's' }))
+  applyChunk(t, L({ type: 'queue-operation', operation: 'dequeue', sessionId: 's' }))
+  assert.equal(t.queued?.length, 0)
+})

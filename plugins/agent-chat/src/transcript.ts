@@ -26,7 +26,7 @@ export interface ToolResult {
 }
 
 export type ChatItem =
-  | { kind: 'user'; id: string; at: string | null; text: string; images: string[] }
+  | { kind: 'user'; id: string; at: string | null; text: string; images: string[]; /** Typed while the agent was working; it read it mid-turn. */ queued?: boolean }
   | { kind: 'command'; id: string; at: string | null; name: string; args: string; output: string }
   | { kind: 'assistant'; id: string; at: string | null; text: string }
   | { kind: 'thinking'; id: string; at: string | null; text: string }
@@ -88,6 +88,8 @@ export interface Transcript {
   sidechain?: boolean
   /** Session title, model, context use (the header). Replaced, never mutated, when it changes. */
   meta?: TranscriptMeta
+  /** Messages typed while the agent works, waiting in its queue (oldest first). Replaced on change. */
+  queued?: { text: string; at: string | null }[]
 }
 
 /** Apply one transcript line. Returns false for lines that changed nothing. */

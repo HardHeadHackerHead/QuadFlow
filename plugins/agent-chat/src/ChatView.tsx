@@ -9,6 +9,7 @@ import { ChatScroll, userCount, type PendingMessage } from './ChatScroll'
 import { SessionBrowser } from './browser/SessionBrowser'
 import { Composer } from './interaction/Composer'
 import { StatusBar } from './interaction/StatusBar'
+import { QueuedBar } from './interaction/QueuedBar'
 import { chatProvider } from './providers'
 import { useFollower } from './useFollower'
 import { SessionHeader } from './header/SessionHeader'
@@ -86,6 +87,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         pending={pending}
         emptyText="No messages yet. Talk to the agent in the terminal."
       />
+      {state && <QueuedBar transcript={state.transcript} />}
       {state && <StatusBar ctx={ctx} terminalId={terminalId} transcript={state.transcript} />}
       <Composer ctx={ctx} terminalId={terminalId} cwd={cwd} transcript={state?.transcript} onSent={onSent} />
       </ChatSettingsContext.Provider>

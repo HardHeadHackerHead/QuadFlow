@@ -264,3 +264,41 @@
   opacity: 0.35;
   cursor: default;
 }
+
+/* Messages waiting in the agent's queue. */
+.qf-ac__queued {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px 0;
+  max-width: var(--ac-max-width, none);
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+.qf-ac__queueditem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 5px 10px;
+  border-radius: 12px;
+  border: 1px dashed rgb(var(--qf-primary) / 0.45);
+  background: rgb(var(--qf-primary) / 0.07);
+  opacity: 0.85;
+}
+.qf-ac__queuedlabel {
+  flex-shrink: 0;
+  font-size: 0.75em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--qf-primary));
+}
+.qf-ac__queuedtext {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

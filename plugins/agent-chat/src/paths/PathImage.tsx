@@ -14,7 +14,7 @@ type Load = { kind: 'idle' } | { kind: 'ok'; url: string } | { kind: 'error'; me
 
 export function PathImage({ src, alt }: { src?: string; alt?: string }) {
   const ref = decodePathHref(src)
-  if (!ref) return src ? <img src={src} alt={alt ?? ''} className="qf-ac__thumb" /> : null
+  if (!ref) return src ? <img src={src} alt={alt ?? ''} className="qf-ac__thumb is-loaded" /> : null
   return <FileImage path={ref.path} href={src!} />
 }
 
@@ -65,7 +65,7 @@ function FileImage({ path, href }: { path: string; href: string }) {
   return (
     <span ref={box} className="qf-ac__pathimg" title={resolved.abs}>
       {load.kind === 'ok' ? (
-        <img src={load.url} alt={path} className="qf-ac__thumb" onClick={() => setBig(true)} />
+        <img src={load.url} alt={path} className="qf-ac__thumb is-loaded" onClick={() => setBig(true)} />
       ) : (
         <span className="qf-ac__pathimg-ph">{path}</span>
       )}

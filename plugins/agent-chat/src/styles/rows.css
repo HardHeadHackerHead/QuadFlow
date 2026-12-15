@@ -1161,37 +1161,140 @@ summary.qf-ac__evhead:hover {
 
 /* images */
 .qf-ac__images {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   padding: 4px 0;
 }
-.qf-ac__thumb {
+.qf-ac__thumb,
+.qf-ac__tileimg {
   display: block;
+  border: 1px solid rgb(var(--qf-border) / 0.8);
+  background: rgb(var(--qf-surface));
+  cursor: zoom-in;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.qf-ac__thumb.is-loaded,
+.qf-ac__tileimg.is-loaded {
+  opacity: 1;
+}
+/* One image: natural size, capped by the Image size setting. */
+.qf-ac__thumb {
   max-width: min(var(--ac-img-w, 520px), 100%);
   max-height: var(--ac-img-h, 400px);
   width: auto;
   height: auto;
-  border-radius: 8px;
-  background: rgb(var(--qf-surface));
-  border: 1px solid rgb(var(--qf-border));
-  cursor: zoom-in;
+  border-radius: 10px;
   object-fit: contain;
 }
+.qf-ac__thumb:hover,
+.qf-ac__tileimg:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+/* Several images: even tiles, as many columns as fit (2 images never squeeze below the column
+   width; the gallery never grows wider than two large images). */
+.qf-ac__gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--ac-img-col, 220px), 100%), 1fr));
+  gap: 6px;
+  max-width: calc(var(--ac-img-w, 520px) * 1.6);
+}
+.qf-ac__gallery[data-count='2'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ac-img-col, 220px), 100%), 1fr));
+}
+.qf-ac__tile {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.qf-ac__tileimg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.qf-ac__tilemore {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 1.4em;
+  font-weight: 600;
+  cursor: zoom-in;
+}
+/* Viewer */
 .qf-ac__lightbox {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(0 0 0 / 0.75);
+  background: rgb(8 8 12 / 0.82);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: zoom-out;
-  padding: 24px;
+  padding: 40px 64px;
+  animation: qf-ac-fade 0.15s ease;
 }
 .qf-ac__lightbox img {
   max-width: 100%;
   max-height: 100%;
+  border-radius: 8px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+  cursor: default;
+}
+.qf-ac__lbclose,
+.qf-ac__lbnav {
+  position: absolute;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+  cursor: pointer;
+  line-height: 1;
+  transition: background 0.15s ease;
+}
+.qf-ac__lbclose:hover,
+.qf-ac__lbnav:hover {
+  background: rgb(255 255 255 / 0.24);
+}
+.qf-ac__lbclose {
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+}
+.qf-ac__lbnav {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  font-size: 26px;
+}
+.qf-ac__lbnav--prev {
+  left: 12px;
+}
+.qf-ac__lbnav--next {
+  right: 12px;
+}
+.qf-ac__lbcount {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: 12px;
+}
+@keyframes qf-ac-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 /* settings-driven variants (data-ac-* on the chat root; see src/settings/settings.ts) */
@@ -1231,4 +1334,24 @@ summary.qf-ac__evhead:hover {
 }
 [data-ac-density='spacious'] .qf-ac__md p {
   margin-bottom: 0.95em;
+}
+
+/* Consecutive Markdown lines that are only an image path: side by side, wrapping. */
+.qf-ac__md p:has(> .qf-ac__pathimg:only-child) {
+  display: inline-block;
+  vertical-align: top;
+  margin: 0 8px 8px 0;
+  max-width: min(var(--ac-img-w, 520px), 100%);
+}
+.qf-ac__md p:has(> .qf-ac__pathimg:only-child) + p:has(> .qf-ac__pathimg:only-child) .qf-ac__thumb,
+.qf-ac__md p:has(> .qf-ac__pathimg:only-child):has(+ p > .qf-ac__pathimg:only-child) .qf-ac__thumb {
+  max-width: min(var(--ac-img-col, 220px) * 1.6, 100%);
+  max-height: calc(var(--ac-img-cell, 180px) * 1.4);
+}
+
+.qf-ac__queuedtag {
+  align-self: flex-end;
+  font-size: 0.75em;
+  color: rgb(var(--qf-text-muted));
+  margin-bottom: 2px;
 }

@@ -33,6 +33,7 @@ export const Item = memo(function Item({ item, cwd }: { item: ChatItem; cwd: str
     case 'user':
       return (
         <div className="qf-ac__row qf-ac__row--user" data-kind="user" onMouseEnter={refresh}>
+          {item.queued && <div className="qf-ac__queuedtag">Sent while Claude was working</div>}
           <div className="qf-ac__bubble">
             {item.text && <div className="qf-ac__usertext">{item.text}</div>}
             {item.images.length > 0 && <Images urls={item.images} />}

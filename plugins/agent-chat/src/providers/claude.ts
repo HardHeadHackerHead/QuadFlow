@@ -174,6 +174,42 @@ function assistantRecord(t: Transcript, o: Json, msg: Json, id: string, at: stri
   })
 }
 
+/**
+ * The input queue: what you type while Claude works is `enqueue`d; it leaves the queue when Claude
+ * reads it mid-turn (`remove`, reason `absorbed_mid_turn` — it then arrives as a `queued_command`
+ * attachment) or when the next turn starts (`dequeue` — it then arrives as an ordinary user record).
+ */
+function queueOperation(t: Transcript, o: Json, at: string | null): boolean {
+  const q = t.queued ?? []
+  const op = str(o.operation)
+  if (op === 'enqueue') {
+    const text = str(o.content)
+    // Only what you typed: notifications and messages from other sessions are queued too.
+    if (!text.trim() || classifyUserText(text, 'q', at)) return false
+    t.queued = [...q, { text, at }]
+    return true
+  }
+  if (q.length === 0) return false
+  if (op === 'dequeue') t.queued = q.slice(1)
+  else if (op === 'remove') {
+    const text = str(o.content)
+    const i = q.findIndex((x) => x.text === text)
+    if (i < 0) return false
+    t.queued = [...q.slice(0, i), ...q.slice(i + 1)]
+  } else return false
+  return true
+}
+
+/** A message you typed while Claude worked, read mid-turn: your bubble, at the point it was read. */
+function queuedCommand(t: Transcript, a: Json, id: string, at: string | null): boolean {
+  const origin = isObj(a.origin) ? str(a.origin.kind) : ''
+  if (origin !== 'human' && a.humanTurn !== true) return false
+  const text = str(a.prompt)
+  if (!text.trim()) return false
+  pushItem(t, { kind: 'user', id, at: str(a.timestamp) || at, text, images: [], queued: true })
+  return true
+}
+
 /** Apply one Claude Code transcript line. Returns false for lines that changed nothing. */
 export function applyClaudeLine(t: Transcript, line: string): boolean {
   if (!line.trim()) return false
@@ -192,6 +228,8 @@ export function applyClaudeLine(t: Transcript, line: string): boolean {
   if (o.type === 'ai-title') return setTitle(t, str(o.aiTitle), 'ai')
   if (o.type === 'custom-title') return setTitle(t, str(o.customTitle) || str(o.title), 'custom')
   if (o.type === 'summary') return setTitle(t, str(o.summary), 'summary')
+  if (o.type === 'queue-operation') return queueOperation(t, o, at)
+  if (o.type === 'attachment' && isObj(o.attachment) && o.attachment.type === 'queued_command') return queuedCommand(t, o.attachment, id, at)
   if (o.type === 'user' && msg) userRecord(t, o, msg, id, at)
   else if (o.type === 'assistant' && msg) {
     const metaChanged = assistantMeta(t, msg)

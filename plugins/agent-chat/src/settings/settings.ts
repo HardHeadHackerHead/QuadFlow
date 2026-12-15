@@ -308,6 +308,8 @@ export function settingsToCssVars(s: ChatSettings, mode: Mode): Record<string, s
   const img = IMAGE_SIZES[s.imageSize]
   v['--ac-img-w'] = img.w
   v['--ac-img-h'] = img.h
+  v['--ac-img-col'] = img.col
+  v['--ac-img-cell'] = img.cell
   if (s.codeTheme !== 'terminal') {
     const hl = CODE_THEMES[s.codeTheme][mode]
     for (const [k, val] of Object.entries(hl)) v[`--ac-hl-${k}`] = val
@@ -316,11 +318,11 @@ export function settingsToCssVars(s: ChatSettings, mode: Mode): Record<string, s
 }
 
 /** Largest box an image in the chat is scaled into (keeps its aspect ratio; click for full size). */
-const IMAGE_SIZES: Record<ChatSettings['imageSize'], { w: string; h: string }> = {
-  small: { w: '280px', h: '220px' },
-  medium: { w: '520px', h: '400px' },
-  large: { w: '800px', h: '640px' },
-  fit: { w: '100%', h: '80vh' },
+const IMAGE_SIZES: Record<ChatSettings['imageSize'], { w: string; h: string; col: string; cell: string }> = {
+  small: { w: '280px', h: '220px', col: '150px', cell: '120px' },
+  medium: { w: '520px', h: '400px', col: '220px', cell: '180px' },
+  large: { w: '800px', h: '640px', col: '320px', cell: '260px' },
+  fit: { w: '100%', h: '80vh', col: '280px', cell: '240px' },
 }
 
 /** `data-*` attributes on the chat root for the switches CSS handles. */
