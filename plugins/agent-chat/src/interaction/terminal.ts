@@ -1,0 +1,194 @@
+/**
+ * Follow the terminal the chat belongs to: when it last printed (the "working" signal), whether it
+ * exited, and the approval prompt on its screen. One watcher per terminal, shared by the status bar
+ * and the composer (ref-counted). Needs `terminal:io` (the agent's terminal is not the plugin's
+ * own); without it the watcher reports `hasSignal: false` and the chat falls back to the
+ * transcript alone.
+ */
+import { useEffect, useState } from 'react'
+import type { Disposable, PluginContext } from '@quadflow/plugin-api'
+import { detectPermissionPrompt, type PermissionPrompt } from './prompt'
+import { renderScreen } from './screen'
+import { SUBMIT_DELAY_MS } from './input'
+
+/** Raw output kept for the screen model. */
+const KEEP_BYTES = 96 * 1024
+/** Screen re-scan: wait for output to settle, but at most this long between scans. */
+const SCAN_DEBOUNCE_MS = 120
+const SCAN_MAX_WAIT_MS = 400
+/** After choosing an option, hide the card this long (the TUI redraws without it). */
+const DISMISS_MS = 1500
+
+export interface TerminalWatchState {
+  /** Output is being followed (`terminal:io` granted and the terminal exists). */
+  hasSignal: boolean
+  lastOutputAt: number | null
+  exited: boolean
+  prompt: PermissionPrompt | null
+  /** Why the terminal cannot be followed / written, if it cannot. */
+  error: string | null
+}
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e))
+
+export class TerminalWatch {
+  state: TerminalWatchState = { hasSignal: false, lastOutputAt: null, exited: false, prompt: null, error: null }
+  private buf = ''
+  private listeners = new Set<(s: TerminalWatchState) => void>()
+  private subs: Disposable[] = []
+  private scanTimer: ReturnType<typeof setTimeout> | null = null
+  private firstPending = 0
+  private dismissed: { signature: string; until: number } | null = null
+  private stopped = false
+  private notifiedOutputAt = 0
+
+  constructor(
+    private ctx: PluginContext,
+    readonly terminalId: string,
+  ) {
+    void this.start()
+  }
+
+  private async start() {
+    const { ctx, terminalId } = this
+    try {
+      this.subs.push(
+        ctx.terminals.onData(terminalId, (chunk) => {
+          this.buf += chunk
+          if (this.buf.length > KEEP_BYTES) this.buf = this.buf.slice(this.buf.length - KEEP_BYTES)
+          // A working agent repaints its spinner many times a second: notify at most twice a second
+          // (readers that tick on their own read `watch.state` directly).
+          const now = Date.now()
+          if (now - this.notifiedOutputAt > 500) {
+            this.notifiedOutputAt = now
+            this.set({ lastOutputAt: now })
+          }
+          else this.state = { ...this.state, lastOutputAt: now }
+          this.scheduleScan()
+        }),
+      )
+      this.subs.push(ctx.terminals.onExit(terminalId, () => this.set({ exited: true, prompt: null })))
+      // Also starts the host's scrollback capture for this terminal (other plugins' terminals are
+      // captured from the first read on), and tells whether we may read it at all.
+      const seed = await ctx.terminals.readBuffer(terminalId, KEEP_BYTES)
+      if (this.stopped) return
+      if (seed && this.buf === '') this.buf = seed
+      this.set({ hasSignal: true, error: null })
+      this.scan()
+    } catch (e) {
+      this.set({ hasSignal: false, error: errText(e) })
+    }
+  }
+
+  stop() {
+    this.stopped = true
+    if (this.scanTimer) clearTimeout(this.scanTimer)
+    this.subs.forEach((d) => d())
+    this.subs = []
+    this.listeners.clear()
+  }
+
+  subscribe(cb: (s: TerminalWatchState) => void): () => void {
+    this.listeners.add(cb)
+    return () => this.listeners.delete(cb)
+  }
+
+  private set(p: Partial<TerminalWatchState>) {
+    if (this.stopped) return
+    this.state = { ...this.state, ...p }
+    this.listeners.forEach((l) => l(this.state))
+  }
+
+  private scheduleScan() {
+    const now = Date.now()
+    if (!this.scanTimer) this.firstPending = now
+    else clearTimeout(this.scanTimer)
+    const wait = Math.max(0, Math.min(SCAN_DEBOUNCE_MS, this.firstPending + SCAN_MAX_WAIT_MS - now))
+    this.scanTimer = setTimeout(() => {
+      this.scanTimer = null
+      this.scan()
+    }, wait)
+  }
+
+  private scan() {
+    if (this.stopped) return
+    let prompt: PermissionPrompt | null = null
+    try {
+      prompt = detectPermissionPrompt(renderScreen(this.buf))
+    } catch {
+      prompt = null
+    }
+    const d = this.dismissed
+    if (prompt && d && d.signature === prompt.signature && Date.now() < d.until) {
+      prompt = null
+      // Look again once the dismissal ends, in case the key did not take.
+      if (!this.scanTimer) this.scanTimer = setTimeout(() => ((this.scanTimer = null), this.scan()), d.until - Date.now() + 50)
+    }
+    if (prompt?.signature !== this.state.prompt?.signature) this.set({ prompt })
+  }
+
+  /** Write raw input to the terminal. */
+  async write(data: string) {
+    await this.ctx.terminals.write(this.terminalId, data)
+  }
+
+  /** Write chunks in order, pausing before the last one (the Enter that submits). */
+  async send(chunks: readonly string[]) {
+    for (let i = 0; i < chunks.length; i++) {
+      if (i > 0 && i === chunks.length - 1) await new Promise((r) => setTimeout(r, SUBMIT_DELAY_MS))
+      await this.write(chunks[i])
+    }
+  }
+
+  /** Answer the approval prompt on screen. */
+  async choose(key: string) {
+    const p = this.state.prompt
+    if (p) this.dismissed = { signature: p.signature, until: Date.now() + DISMISS_MS }
+    this.set({ prompt: null })
+    await this.write(key)
+  }
+}
+
+const shared = new Map<string, { watch: TerminalWatch; refs: number }>()
+
+function acquire(ctx: PluginContext, terminalId: string): TerminalWatch {
+  let e = shared.get(terminalId)
+  if (!e) {
+    e = { watch: new TerminalWatch(ctx, terminalId), refs: 0 }
+    shared.set(terminalId, e)
+  }
+  e.refs++
+  return e.watch
+}
+
+function release(terminalId: string) {
+  const e = shared.get(terminalId)
+  if (!e) return
+  if (--e.refs <= 0) {
+    // Released on unmount; a remount in the same tick (React strict mode) reuses it.
+    setTimeout(() => {
+      const cur = shared.get(terminalId)
+      if (cur === e && cur.refs <= 0) {
+        cur.watch.stop()
+        shared.delete(terminalId)
+      }
+    }, 0)
+  }
+}
+
+/** The shared watcher of `terminalId` and its current state. */
+export function useTerminalWatch(ctx: PluginContext, terminalId: string): { watch: TerminalWatch | null; state: TerminalWatchState } {
+  const [watch, setWatch] = useState<TerminalWatch | null>(null)
+  const [state, setState] = useState<TerminalWatchState>(() => shared.get(terminalId)?.watch.state ?? { hasSignal: false, lastOutputAt: null, exited: false, prompt: null, error: null })
+  useEffect(() => {
+    const w = acquire(ctx, terminalId)
+    setWatch(w)
+    setState(w.state)
+    const off = w.subscribe(setState)
+    return () => {
+      off()
+      release(terminalId)
+    }
+  }, [ctx, terminalId])
+  return { watch, state }
+}
