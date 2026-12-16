@@ -81,10 +81,10 @@ test('render ids, slugs and paths', () => {
 })
 
 test('parseShowArgs', () => {
-  assert.deepEqual(parseShowArgs(['a.html']), { ok: true, args: { file: 'a.html', title: null } })
-  assert.deepEqual(parseShowArgs(['a.html', '--title', ' Two\nlines ']), { ok: true, args: { file: 'a.html', title: 'Two lines' } })
-  assert.deepEqual(parseShowArgs(['--title=T', 'a.html']), { ok: true, args: { file: 'a.html', title: 'T' } })
-  assert.deepEqual(parseShowArgs(['-t', 'T', '--', '-odd.html']), { ok: true, args: { file: '-odd.html', title: 'T' } })
+  assert.deepEqual(parseShowArgs(['a.html']), { ok: true, args: { file: 'a.html', title: null, pin: false } })
+  assert.deepEqual(parseShowArgs(['a.html', '--title', ' Two\nlines ']), { ok: true, args: { file: 'a.html', title: 'Two lines', pin: false } })
+  assert.deepEqual(parseShowArgs(['--title=T', 'a.html']), { ok: true, args: { file: 'a.html', title: 'T', pin: false } })
+  assert.deepEqual(parseShowArgs(['-t', 'T', '--', '-odd.html']), { ok: true, args: { file: '-odd.html', title: 'T', pin: false } })
   assert.deepEqual(parseShowArgs(['--help']), { ok: false, help: true })
   assert.equal((parseShowArgs([]) as { error: string }).error, 'missing <file.html>')
   assert.match((parseShowArgs(['a.html', 'b.html']) as { error: string }).error, /one file/)

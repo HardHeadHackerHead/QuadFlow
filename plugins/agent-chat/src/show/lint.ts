@@ -310,10 +310,11 @@ export function lintPage(html: string, o: LintOptions = {}): LintWarning[] {
         continue
       }
     }
-    const setByScript = /\.data\s*=/.test(code)
+    // Live data (`quadflow show data`) fills it: data-from="key", or the key named like its id.
+    const setByScript = /\.data\s*=/.test(code) || n.attrs['data-from'] !== undefined || (n.attrs.id !== undefined && /show data|qf:data|qf\.data/.test(html))
     if (KIT_NEEDS_DATA.has(n.tag) && data === undefined && !setByScript)
       warn('kit-no-data', `<${n.tag}> has no data, so it shows nothing.`, `Put its data as JSON in a child <script type="application/json"> (see \`quadflow show kit\`).`)
-    else if (data !== undefined && KIT_NEEDS_DATA.has(n.tag) && isEmptyData(data))
+    else if (data !== undefined && KIT_NEEDS_DATA.has(n.tag) && isEmptyData(data) && !setByScript)
       warn('kit-no-data', `The data of <${n.tag}> is empty.`, 'Check the JSON shape in `quadflow show kit`.')
     if (n.tag === 'qf-question') {
       const type = (n.attrs.type ?? '').toLowerCase()

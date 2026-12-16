@@ -13,6 +13,10 @@ It prints the title, the path of a copy and `Id: <id>`; exit 0 means the user se
 text, code, or anything Markdown shows well, and not just to display an image (put the image's
 path on its own line in your reply instead). Don't restate the page in your reply.
 
+**Live pages**: to change a shown page, `quadflow show update <id> page.html` (same card, the
+user's answer kept); to feed it while you work, `quadflow show data <id> data.json` (no reload;
+see `quadflow show kit live`). `--pin` keeps a page at the top of the chat.
+
 **Before writing a page, run `quadflow show kit`**: the page rules (one file, no network, fluid
 width), ready-made themed components (`qf-bar-chart`, `qf-line-chart`, `qf-donut`, `qf-stats`,
 `qf-table`, `qf-options`, `qf-rank`, `qf-kanban`, `qf-slider`, `qf-rating`, `qf-tags`,

@@ -218,6 +218,133 @@ K.qWords = function (type, opts, v, scale) {
   if (type === 'scale') { var l = scale && scale.labels && scale.labels[v - scale.min]; return v + ' of ' + (scale ? scale.max : '') + (l ? ' · ' + l : '') }
   return String(v)
 }
+// ---- live data (`quadflow show data`): which value a component gets, and how it applies ----------
+var hasOwn = function (o, k) { return !!o && typeof o === 'object' && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, k) }
+/** A dotted path into data: `tests.passed`, `rows.0.name` ('' = all of it); undefined when missing. */
+K.at = function (o, p) {
+  if (p == null || p === '') return o
+  var k = String(p).split('.'), i
+  for (i = 0; i < k.length; i++) { if (o == null || typeof o !== 'object') return undefined; o = o[k[i]] }
+  return o
+}
+/** The pushed value for a component: data-from="path", else the key named like its id, else its name. */
+K.dataFor = function (from, id, name, data) {
+  if (from != null) { var v = K.at(data, from); return v === undefined ? { found: false } : { found: true, value: v } }
+  if (id && hasOwn(data, id)) return { found: true, value: data[id] }
+  if (name && hasOwn(data, name)) return { found: true, value: data[name] }
+  return { found: false }
+}
+/** Components configured by attributes: a pushed object sets these (and `text` / `code` the body). */
+var LIVE_ATTRS = {
+  'qf-stat': ['label', 'value', 'delta', 'good', 'note', 'trend', 'vs', 'unit', 'prefix'],
+  'qf-sparkline': ['values', 'width', 'height', 'area'],
+  'qf-slider': ['min', 'max', 'step', 'unit', 'prefix', 'label', 'labels'],
+  'qf-rating': ['max', 'label', 'labels', 'placeholder'],
+  'qf-callout': ['type', 'heading'],
+  'qf-code': ['lang', 'filename', 'lines'],
+  'qf-compare': ['before', 'after', 'before-label', 'after-label'],
+  'qf-tags': ['suggestions', 'placeholder', 'label', 'max'],
+  'qf-tabs': [],
+}
+K.LIVE_ATTRS = LIVE_ATTRS
+/**
+ * How a pushed value applies to a component: {data?, hasData, attrs?, text?, tab?}.
+ * `{$data, $attrs, $text}` says it explicitly for any component; otherwise data components take
+ * the value as their data (what their JSON child holds) and attribute components (qf-stat,
+ * qf-sparkline numbers, qf-slider, qf-rating, qf-callout, qf-code, qf-compare) take an object's
+ * keys as attributes; a string is a callout's / code's text, a number a stat's value; qf-tabs
+ * takes the tab to show (index or label).
+ */
+K.plan = function (tag, v) {
+  var out = { hasData: false }
+  if (v && typeof v === 'object' && !Array.isArray(v) && ('$data' in v || '$attrs' in v || '$text' in v)) {
+    if ('$data' in v) { out.hasData = true; out.data = v.$data }
+    if (v.$attrs && typeof v.$attrs === 'object') out.attrs = v.$attrs
+    if (v.$text != null) out.text = String(v.$text)
+    return out
+  }
+  var a = LIVE_ATTRS[tag]
+  if (tag === 'qf-tabs') { out.tab = v && typeof v === 'object' ? v.active : v; return out }
+  if (a) {
+    if (tag === 'qf-sparkline' && Array.isArray(v)) { out.attrs = { values: v }; return out }
+    if (typeof v === 'string' && (tag === 'qf-code' || tag === 'qf-callout')) { out.text = v; return out }
+    if ((typeof v === 'number' || typeof v === 'string') && tag === 'qf-stat') { out.attrs = { value: v }; return out }
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      out.attrs = {}
+      Object.keys(v).forEach(function (k) { if (a.indexOf(k) >= 0) out.attrs[k] = v[k] })
+      var t = v.text != null ? v.text : v.code != null ? v.code : v.body
+      if (t != null && (tag === 'qf-code' || tag === 'qf-callout')) out.text = String(t)
+    }
+    return out
+  }
+  out.hasData = true
+  out.data = v
+  return out
+}
+/**
+ * A component's data after a push: an object is merged into the current object (top-level keys,
+ * so `{"rows": [...]}` keeps a table's columns, `{"values": [...]}` a chart's title data); anything
+ * else, or `{$data}` (explicit), replaces it.
+ */
+K.mergeData = function (old, next, explicit) {
+  if (explicit || !next || typeof next !== 'object' || Array.isArray(next) || !old || typeof old !== 'object' || Array.isArray(old)) return next
+  var out = {}, k
+  for (k in old) out[k] = old[k]
+  for (k in next) out[k] = next[k]
+  return out
+}
+/** An attribute's text for a pushed value (null / false: remove it; arrays as JSON). */
+K.attrText = function (v) {
+  if (v === null || v === undefined || v === false) return null
+  if (v === true) return ''
+  return typeof v === 'object' ? JSON.stringify(v) : String(v)
+}
+/** The ids a component's data offers (to drop a saved choice that is gone), or null (keep the value). */
+K.liveIds = function (tag, data) {
+  if (tag === 'qf-options') return K.items(data && data.options ? data.options : data).map(function (x) { return x.id })
+  if (tag === 'qf-rank') return K.items(Array.isArray(data) ? data : data && data.items ? data.items : data && data.options).map(function (x) { return x.id })
+  if (tag === 'qf-question') return K.qOptions(data, []).map(function (x) { return x.value })
+  if (tag === 'qf-table') { var t = K.table(data); return t.rows.map(function (r, i) { return K.rowId(r, i, t.columns) }) }
+  if (tag === 'qf-kanban') { var ids = []; K.board(data).forEach(function (c) { c.cards.forEach(function (x) { ids.push(x.id) }) }); return ids }
+  return null
+}
+/**
+ * The user's value after new data: what they chose / ordered stays for the items that still
+ * exist, removed items are dropped (new items are placed by the component: appended to a ranking,
+ * into their own column on a board). Returns {value, changed}.
+ */
+K.pruneValue = function (tag, value, data) {
+  var ids = K.liveIds(tag, data)
+  if (!ids || value === null || value === undefined) return { value: value, changed: false }
+  var has = {}
+  ids.forEach(function (id) { has[String(id)] = 1 })
+  if (tag === 'qf-kanban') {
+    if (typeof value !== 'object' || Array.isArray(value)) return { value: value, changed: false }
+    var cols = {}, changed = false
+    K.board(data).forEach(function (c) { cols[c.id] = 1 })
+    var out = {}
+    Object.keys(value).forEach(function (c) {
+      if (!cols[c]) { changed = true; return }
+      var l = (Array.isArray(value[c]) ? value[c] : []).filter(function (id) { return has[String(id)] })
+      if (l.length !== (value[c] || []).length) changed = true
+      out[c] = l
+    })
+    return { value: changed ? out : value, changed: changed }
+  }
+  if (Array.isArray(value)) {
+    var kept = value.filter(function (id) { return has[String(id)] })
+    return kept.length === value.length ? { value: value, changed: false } : { value: kept, changed: true }
+  }
+  if (tag === 'qf-question' && typeof value !== 'string') return { value: value, changed: false }
+  return has[String(value)] ? { value: value, changed: false } : { value: null, changed: true }
+}
+/** The parts of a number shown as text: "$1,284 ms" → {pre: '$', n: 1284, post: ' ms', dec: 0}. */
+K.numParts = function (s) {
+  var m = /^([^\d−-]*)([−-]?[\d,]*\.?\d+)(.*)$/.exec(String(s == null ? '' : s))
+  if (!m) return null
+  var raw = m[2].replace(/,/g, '').replace('−', '-'), dot = raw.indexOf('.')
+  return { pre: m[1], n: parseFloat(raw), post: m[3], dec: dot < 0 ? 0 : raw.length - dot - 1, sep: m[2].indexOf(',') >= 0 }
+}
 if (typeof QF_KIT_EXPORT === 'function') QF_KIT_EXPORT(K)
 if (typeof document === 'undefined' || typeof customElements === 'undefined') return
 
@@ -264,6 +391,8 @@ var Base = {
     this.__on = true
     var go = function () {
       if (!self.__src) self.__src = self.readSource()
+      // Data pushed before it rendered (`quadflow show data`, or a component the page adds later).
+      if (window.qf && window.qf.data != null && !self.__liveInit) { self.__liveInit = true; try { liveApply(self, window.qf.data) } catch (e) {} }
       self.qfRender()
       if (self.resizes && window.ResizeObserver) {
         var w0 = self.clientWidth
@@ -341,7 +470,7 @@ function define(name, proto, attrs) {
     set: function (v) { this.qfSet(v); if (this.__on) this.qfRender() },
   })
   C.observedAttributes = attrs || []
-  C.prototype.attributeChangedCallback = function () { if (this.__on && this.__src) this.qfRender() }
+  C.prototype.attributeChangedCallback = function () { if (this.__on && this.__src && !this.__batch) this.qfRender() }
   if (!customElements.get(name)) customElements.define(name, C)
 }
 /** The value an input element starts from: the saved answer, else its own default. */
@@ -354,3 +483,86 @@ addEventListener('qf:lock', function () {
   var l = d.querySelectorAll('[data-qf-kit]'), on = isLocked(), i
   for (i = 0; i < l.length; i++) if (l[i].__in && l[i].qfLock) l[i].qfLock(on)
 })
+
+// ---- live data: `quadflow show data` pushes → every bound component re-renders ----------------
+var LIVE_MARKS = '.qf-k-bar,.qf-k-line,.qf-k-area,.qf-k-arc,.qf-k-spark-line,.qf-k-spark-area'
+/** Glide the marks of a re-rendered chart from where they were (SMIL; same path shape only). */
+function morph(old, now) {
+  if (!old.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  var a = [], b = [].slice.call(now.querySelectorAll(LIVE_MARKS + ',circle.qf-k-dot,circle.qf-k-spark-dot'))
+  old.forEach(function (s) { a.push.apply(a, [].slice.call(s.querySelectorAll(LIVE_MARKS + ',circle.qf-k-dot,circle.qf-k-spark-dot'))) })
+  if (a.length !== b.length) return
+  var shape = function (dd) { return String(dd || '').replace(/[-\d.e]+/g, '0') }
+  b.forEach(function (n, i) {
+    var o = a[i], attrs = n.tagName === 'circle' ? ['cx', 'cy'] : ['d']
+    attrs.forEach(function (at) {
+      var from = o.getAttribute(at), to = n.getAttribute(at)
+      if (from == null || to == null || from === to || (at === 'd' && shape(from) !== shape(to))) return
+      var an = sv('animate', { attributeName: at, from: from, to: to, dur: '0.45s', begin: 'indefinite', calcMode: 'spline', keySplines: '0.2 0 0.2 1', keyTimes: '0;1' })
+      n.appendChild(an)
+      try { an.beginElement() } catch (e) {}
+      setTimeout(function () { an.remove() }, 600)
+    })
+  })
+}
+/** Apply pushed data to one component (deferred while the user's focus is inside it). */
+function liveApply(e, data) {
+  var r = K.dataFor(e.getAttribute('data-from'), e.id, e.getAttribute('name'), data)
+  if (!r.found) return
+  var ae = d.activeElement
+  if (ae && ae !== e && e.contains(ae)) {
+    // Typing or dragging in it: apply when the focus leaves (the user's input is never cut off).
+    e.__livePending = data
+    if (!e.__liveWait) {
+      e.__liveWait = true
+      var later = function () {
+        setTimeout(function () {
+          if (e.contains(d.activeElement)) return
+          e.removeEventListener('focusout', later)
+          e.__liveWait = false
+          var p = e.__livePending
+          e.__livePending = null
+          if (p) liveApply(e, p)
+        }, 0)
+      }
+      e.addEventListener('focusout', later)
+    }
+    return
+  }
+  var p = K.plan(e.localName, r.value)
+  if (!e.__src) e.__src = e.readSource()
+  if (p.tab != null && e.localName === 'qf-tabs') {
+    var tabs = e.__src.kids.filter(function (n) { return n.nodeType === 1 && n.hasAttribute('data-tab') })
+    var at = typeof p.tab === 'number' ? p.tab : tabs.map(function (n) { return n.getAttribute('data-tab') }).indexOf(String(p.tab))
+    if (at >= 0 && at < tabs.length) { e.__tab = at; e.qfRender() }
+    return
+  }
+  var old = [].slice.call(e.querySelectorAll('svg'))
+  e.__batch = true
+  try {
+    if (p.attrs) Object.keys(p.attrs).forEach(function (k) { var t = K.attrText(p.attrs[k]); if (t === null) e.removeAttribute(k); else if (e.getAttribute(k) !== t) e.setAttribute(k, t) })
+  } finally { e.__batch = false }
+  if (p.text != null) e.__src = { data: e.__src.data, kids: [d.createTextNode(p.text)] }
+  if (p.hasData) { e.__err = null; e.__src = { data: K.mergeData(e.__src.data, p.data, hasOwn(r.value, '$data')), kids: e.__src.kids } }
+  // A choice the new data no longer offers is dropped (saved as a draft); the rest stays.
+  if (e.__in && p.hasData && !isLocked()) {
+    var pr = K.pruneValue(e.localName, e.qfGet(), e.__src.data)
+    if (pr.changed) e.qfSet(pr.value)
+  }
+  // Inner scroll positions (a wide table, a long column) survive the re-render.
+  var scrolled = []
+  ;[].forEach.call(e.querySelectorAll('[class*="qf-k-"]'), function (n, i) { if (n.scrollTop || n.scrollLeft) scrolled.push([n.className, i, n.scrollTop, n.scrollLeft]) })
+  e.__live = true
+  e.qfRender()
+  e.__live = false
+  if (scrolled.length) {
+    var now = e.querySelectorAll('[class*="qf-k-"]')
+    scrolled.forEach(function (x) { var n = now[x[1]]; if (n && n.className === x[0]) { n.scrollTop = x[2]; n.scrollLeft = x[3] } })
+  }
+  morph(old, e)
+}
+function liveAll(data) {
+  var l = d.querySelectorAll('[data-qf-kit]'), i
+  for (i = 0; i < l.length; i++) if (l[i].__on) try { liveApply(l[i], data) } catch (err) {}
+}
+addEventListener('qf:data', function (e) { liveAll(e.detail) })

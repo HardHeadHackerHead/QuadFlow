@@ -122,6 +122,45 @@ option's `value`, an array (multi), the text, or a number (scale).
 </form>
 ```
 
+## Live pages
+
+A shown page can change while you work, in place (same card, same id; also in a popped-out tile):
+
+- `quadflow show update <id> page.html [--title t]` replaces the page. The user's answer, draft,
+  scroll position and step stay; the card shows "Live · updated 3s ago". Checked like `show`. The
+  last 5 earlier versions are kept (`renders/<id>.v<n>.html`); an answer keeps the revision it was
+  given on, and `show answer` says when the page changed since.
+- `quadflow show data <id> data.json` (or inline: `'{"passed": 12}'`) pushes data **without a
+  reload**: an object is merged into the current data (a key set to `null` is removed;
+  `--replace` replaces all). Data is kept, so a reopened page starts with the latest.
+
+Bind components to it, one convention for all of them: `data-from="tests.passed"` (a dot path
+into the data; `data-from=""` = all of it), or no attribute and a key named like the element's
+`id` (or `name`), so one push can update several components without touching the HTML. The value
+is what the component's JSON child would hold (chart / table / timeline / options / rank / kanban
+/ question data, a diff's `{before, after}`; an object merges into it, so `{"rows": […]}` keeps a
+table's columns); attribute components take an object of their
+attributes: `qf-stat` (`{"value": "1,204", "delta": "+4%", "trend": [1, 3, 2]}`, or just a number),
+`qf-sparkline` (an array), `qf-slider` / `qf-rating` / `qf-tags` (`min`, `max`, `labels`,
+`suggestions`…), `qf-callout` (`{"type", "heading", "text"}` or a string), `qf-code` (`{"code",
+"lang"}` or a string), `qf-compare` (`before` / `after` image URLs, labels), `qf-tabs` (the tab to
+show: index or label). `{"$data": …, "$attrs": {…}, "$text": "…"}` sets any of these explicitly.
+
+Updates are smooth: charts glide to the new values, stats count to theirs, a table keeps its sort,
+filter and scroll, tabs their tab. Inputs never lose what the user did: a pushed list keeps the
+user's choice, order and placement for items that still exist, appends new ones (a new card goes
+to its own column) and drops removed ones; a component being typed in updates when the focus leaves
+it; an answered (locked) page only shows the new items. Plain elements: `data-qf-text="key"` shows
+a value as text. Your own script: `qf.data` (the merged data) and the `qf:data` event on each push.
+
+```html
+<qf-stat data-from="passed" label="Passed" value="0"></qf-stat>
+<qf-line-chart id="progress" title="Finished"><script type="application/json">{"values": [0]}</script></qf-line-chart>
+<b data-qf-text="status">starting…</b>
+```
+
+`quadflow show data <id> '{"passed": 41, "progress": {"labels": ["0s", "10s"], "values": [0, 41]}, "status": "running"}'`
+
 ## Theme
 
 The page is styled like the chat in light and dark. For your own CSS use these variables (on
@@ -150,3 +189,4 @@ rules.
 - `form`: questions with automatic choice styles and required fields
 - `options`: compare approaches and pick one (`qf-options`, `qf-rank`)
 - `dashboard`: headline numbers and charts (`qf-stats`, `qf-bar-chart`, `qf-line-chart`, `qf-table`)
+- `live`: a page that fills in while you work (`quadflow show data`, `data-from`, `data-qf-text`)

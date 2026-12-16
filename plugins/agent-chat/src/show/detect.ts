@@ -58,17 +58,22 @@ export const projectDataDirName = (profile: string | undefined): string => (prof
 export interface ShowArgs {
   file: string
   title: string | null
+  /** `--pin`: pin the page (it stays handy at the top of the chat and first in the galleries). */
+  pin: boolean
 }
 export type ShowArgsResult = { ok: true; args: ShowArgs } | { ok: false; help: true } | { ok: false; help: false; error: string }
 
-export const SHOW_USAGE = `Usage: quadflow show <file.html> [--title <title>] [--json]
+export const SHOW_USAGE = `Usage: quadflow show <file.html> [--title <title>] [--pin] [--json]
 
 Show a self-contained HTML page (a chart, a diagram, a table, a mockup) inline in Agent Chat,
 above the agent's reply. The page is copied, so later changes to <file> do not change the chat.
 
 It checks the page and prints warnings (fix them and show it again); it never refuses a page
-for them.
+for them. --pin pins it (kept at the top of the chat and first in the galleries).
 
+  quadflow show update <id> <file.html>          replace a shown page in place (live)
+  quadflow show data <id> <file.json | json>     push data to a shown page without a reload
+  quadflow show pin <id> / unpin <id>            pin or unpin a shown page
   quadflow show kit [<example>]                  how to write a page / an example page
   quadflow show snapshot <id|file.html> [--out <png>] [--width <px>] [--theme dark|light]
                                                  render a page as the chat does, to a PNG
@@ -79,10 +84,12 @@ for them.
 export function parseShowArgs(argv: string[]): ShowArgsResult {
   let file: string | null = null
   let title: string | null = null
+  let pin = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '-h' || a === '--help') return { ok: false, help: true }
-    if (a === '--title' || a === '-t') {
+    if (a === '--pin') pin = true
+    else if (a === '--title' || a === '-t') {
       const v = argv[++i]
       if (v === undefined) return { ok: false, help: false, error: `${a} needs a value` }
       title = v
@@ -99,7 +106,7 @@ export function parseShowArgs(argv: string[]): ShowArgsResult {
   }
   if (file === null) return { ok: false, help: false, error: 'missing <file.html>' }
   const t = title?.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null
-  return { ok: true, args: { file, title: t || null } }
+  return { ok: true, args: { file, title: t || null, pin } }
 }
 
 /** Why `name` / `bytes` cannot be shown, or null. */
@@ -160,7 +167,7 @@ export function codeOnly(command: string): string {
   return c
 }
 
-const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)(?!\s+(?:answer|result|kit|snapshot|feedback)(?:\s|$))/i
+const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)(?!\s+(?:answer|result|kit|snapshot|feedback|update|data|pin|unpin)(?:\s|$))/i
 
 
 interface ToolLike {

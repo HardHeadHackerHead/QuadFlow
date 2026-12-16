@@ -407,7 +407,28 @@ define('qf-stat', {
     this.classList.add('qf-k-stat')
     this.appendChild(el('div', 'qf-k-stat-label', g('label') || ''))
     var row = el('div', 'qf-k-stat-row')
-    row.appendChild(el('div', 'qf-k-stat-value', g('value') || '–'))
+    var vt = g('value') || '–', ve = el('div', 'qf-k-stat-value', vt)
+    row.appendChild(ve)
+    // Live data: count from the old number to the new one, and flash the change.
+    var was = this.__shown, a = this.__live && was != null ? K.numParts(was) : null, b = K.numParts(vt)
+    this.__shown = vt
+    if (this.__live && was != null && was !== vt) {
+      this.classList.remove('qf-k-changed')
+      void this.offsetWidth
+      this.classList.add('qf-k-changed')
+    }
+    if (a && b && a.n !== b.n && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      var t0 = performance.now(), from = a.n, to = b.n
+      var show = function (n) { return b.pre + (b.sep ? n.toLocaleString('en-US', { minimumFractionDigits: b.dec, maximumFractionDigits: b.dec }) : n.toFixed(b.dec)) + b.post }
+      var step = function (t) {
+        var k = Math.min(1, (t - t0) / 500), e = 1 - Math.pow(1 - k, 3)
+        if (!ve.isConnected) return
+        ve.textContent = k >= 1 ? vt : show(from + (to - from) * e)
+        if (k < 1) requestAnimationFrame(step)
+      }
+      ve.textContent = show(from)
+      requestAnimationFrame(step)
+    }
     var dl = g('delta')
     if (dl) {
       var neg = /^\s*[-−]/.test(dl), flat = num(dl.replace('−', '-')) === 0

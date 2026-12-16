@@ -1,0 +1,31 @@
+<title>Test run</title>
+<meta name="description" content="Fills in while the tests run: quadflow show data <id> '{…}'">
+<!--
+  A live page: show it once, then push data while you work (no reload, no new card):
+    quadflow show live.html                               (note the <id>)
+    quadflow show data <id> '{"passed": 41, "failed": 2, "progress": {"labels": ["0s","10s","20s"], "values": [0,18,43]}}'
+    quadflow show data <id> results.json                  (a file works too; objects are merged)
+  Each component takes the data key named in data-from, or the key named like its id / name.
+  To change the page itself, edit the file and run: quadflow show update <id> live.html
+-->
+<qf-stats>
+  <qf-stat data-from="passed" label="Passed" value="0" good="up"></qf-stat>
+  <qf-stat data-from="failed" label="Failed" value="0" good="down"></qf-stat>
+  <qf-stat id="duration" label="Duration" value="–"></qf-stat>
+</qf-stats>
+<qf-line-chart data-from="progress" title="Tests finished" unit="tests" area>
+  <script type="application/json">{"labels": ["0s"], "values": [0]}</script>
+</qf-line-chart>
+<qf-table data-from="failures" filter="Filter failures…">
+  <script type="application/json">{"columns": [{"key": "test", "label": "Failing test"}, {"key": "suite", "label": "Suite"}, {"key": "ms", "label": "Time (ms)"}], "rows": []}</script>
+</qf-table>
+<qf-timeline data-from="steps" compact>
+  <script type="application/json">[{"title": "Build", "status": "now"}, {"title": "Unit tests", "status": "next"}, {"title": "GUI tests", "status": "next"}]</script>
+</qf-timeline>
+<p style="color: var(--qf-muted)">Status: <b data-qf-text="status">waiting for the first results…</b></p>
+<script>
+  // Your own code gets every push too: qf.data is the merged data, qf:data fires on each push.
+  addEventListener('qf:data', (e) => {
+    if (e.detail && e.detail.failed > 0) document.title = 'Test run (' + e.detail.failed + ' failing)'
+  })
+</script>

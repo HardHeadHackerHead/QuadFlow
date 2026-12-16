@@ -20,6 +20,9 @@
  *                                            viewport coordinates; null when it has none)
  *   chat → page        `request-submit`      Submit in the chat's bar (the page's own is out of view)
  *   page → chat        `reveal` { top, bottom }   bring this part of the page into view (an error)
+ *   chat → page        `data`   { data }     new data pushed with `quadflow show data` (`qf:data`)
+ *   page → chat        `steps`  { steps }    the step each step-by-step form shows (restored after
+ *                                            `quadflow show update` reloads the page)
  */
 
 import { MAX_ANSWER_BYTES } from './answer.ts'
@@ -125,6 +128,10 @@ export interface PageInit {
   scrollY: number
   /** Answers cannot be saved here (e.g. a worktree page on an older QuadFlow): the reason. */
   readOnly: string | null
+  /** Data pushed with `quadflow show data` (`qf.data`). */
+  data?: unknown
+  /** The step each step-by-step form showed before an update reloaded the page. */
+  steps?: number[] | null
 }
 /** `qf.answer` inside the page. */
 export interface PageAnswer {
@@ -178,6 +185,9 @@ addEventListener('securitypolicyviolation',function(e){noteErr('Blocked by the p
 function measure(){q=0;var b=d.body,h=Math.ceil(Math.max(de.getBoundingClientRect().height,b?b.scrollHeight:0));
 if(h>${maxHeight})h=${maxHeight};if(h!==last){last=h;send({type:'height',h:h})}}
 function soon(){if(!q){q=1;requestAnimationFrame(measure)}}
+function qfAt(o,p){if(!p)return o;var k=String(p).split('.'),i;for(i=0;i<k.length;i++){if(o==null||typeof o!=='object')return undefined;o=o[k[i]]}return o}
+function bindData(){var l=d.querySelectorAll('[data-qf-text]'),i,v;for(i=0;i<l.length;i++){v=qfAt(window.qf.data,l[i].getAttribute('data-qf-text'));if(v!==undefined)l[i].textContent=v===null?'':typeof v==='object'?JSON.stringify(v):String(v)}}
+function setData(v){window.qf.data=v===undefined?null:v;bindData();try{window.dispatchEvent(new CustomEvent('qf:data',{detail:window.qf.data}))}catch(e){}soon()}
 ${FORM_HELPERS_JS}
 ${formsJs}
 var manual=false,uses=false,locked=false,editing=!!INIT.editing,req=0,waits={},apiTick=0,banner=null;
@@ -199,14 +209,15 @@ function setAnswer(a,ed){var qf=window.qf;qf.answer=a;editing=!!ed;
 var final=a&&(a.status==='submitted'||a.status==='declined');
 if(!manual){if(a&&a.data&&typeof a.data==='object')qfRestore(fields(),a.data);lockFields(final&&!editing)}
 try{window.dispatchEvent(new CustomEvent('qf:answer',{detail:a}))}catch(e){}soon()}
-window.qf={answer:INIT.answer,
+window.qf={answer:INIT.answer,data:INIT.data===undefined?null:INIT.data,
 save:function(data){manual=true;return post('draft',data)},
 submit:function(data,o){apiTick=1;setTimeout(function(){apiTick=0},0);if(!valid(o))return invalid();return post('submitted',data)},
 validate:function(el){return typeof qfValidate!=='function'||qfValidate(el||d)},
 skip:function(){apiTick=1;setTimeout(function(){apiTick=0},0);return post('declined',null)},
 get editing(){return editing},get locked(){return locked},get errors(){return errs.slice()}};
 addEventListener('message',function(e){var m=e.data;if(e.source!==P||!m||m.__qfRender!==1)return;
-if(m.type==='theme'){var s=d.getElementById('qf-theme');if(s)s.textContent=m.css;de.setAttribute('data-theme',m.mode==='light'?'light':'dark');soon()}
+if(m.type==='data'){setData(m.data)}
+else if(m.type==='theme'){var s=d.getElementById('qf-theme');if(s)s.textContent=m.css;de.setAttribute('data-theme',m.mode==='light'?'light':'dark');soon()}
 else if(m.type==='answer-ack'){var w=waits[m.req];if(!w)return;delete waits[m.req];if(m.ok){clearError();if(m.answer){if(m.answer.status!=='draft')setAnswer(m.answer,false);else window.qf.answer=m.answer}w.res(m.answer||null)}else{showError(m.error||'The answer could not be saved.');w.rej(new Error(m.error||'not saved'))}}
 else if(m.type==='answer'){setAnswer(m.answer||null,m.editing)}
 else if(m.type==='request-submit'){if(typeof qfRequestSubmit==='function')qfRequestSubmit()}
@@ -223,7 +234,7 @@ if(window.MutationObserver)new MutationObserver(soon).observe(de,{subtree:true,c
 addEventListener('load',function(){soon();if(INIT.scrollY>0)requestAnimationFrame(function(){window.scrollTo(0,INIT.scrollY)})});
 addEventListener('resize',soon);if(d.fonts&&d.fonts.ready)d.fonts.ready.then(soon);
 if(d.querySelector('meta[name="qf-answers"][content="manual"]'))manual=true;if(typeof qfFormsStart==='function')qfFormsStart();if(fields().length||d.querySelector('form'))used();if(INIT.answer)used();
-setAnswer(INIT.answer,INIT.editing);soon()}
+setAnswer(INIT.answer,INIT.editing);if(window.qf.data!=null)setData(window.qf.data);soon()}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',start);else start();
 })();`
 }
@@ -298,6 +309,7 @@ export type PageMessage =
   | { type: 'scroll'; y: number }
   | { type: 'submit-state'; can: boolean; top: number | null; bottom: number | null; label: string }
   | { type: 'reveal'; top: number; bottom: number }
+  | { type: 'steps'; steps: number[] }
 
 /** A message from the page / frame, or null when it is not one of ours. */
 export function readMessage(data: unknown): PageMessage | null {
@@ -315,6 +327,7 @@ export function readMessage(data: unknown): PageMessage | null {
   }
   if (m.type === 'reveal' && typeof m.top === 'number' && typeof m.bottom === 'number' && Number.isFinite(m.top) && Number.isFinite(m.bottom))
     return { type: 'reveal', top: m.top, bottom: m.bottom }
+  if (m.type === 'steps' && Array.isArray(m.steps)) return { type: 'steps', steps: m.steps.map((x) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0)).slice(0, 20) }
   if (m.type === 'answer-save' && typeof m.req === 'number' && (m.status === 'draft' || m.status === 'submitted' || m.status === 'declined'))
     return { type: 'answer-save', req: m.req, status: m.status, data: m.data ?? null }
   return null

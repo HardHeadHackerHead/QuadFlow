@@ -45,6 +45,23 @@ import { copyNames, entryText, FEEDBACK_DIR, FEEDBACK_USAGE, formatFeedbackList,
 import { PAGE_ASSETS } from '../src/show/kit/index.ts'
 import CHECK_JS from '../src/show/kit/check.js?raw'
 import { findBrowser, renderSnapshot } from './snapshot.ts'
+import {
+  DATA_USAGE,
+  dataRelPath,
+  metaRelPath,
+  metaText,
+  newMeta,
+  nextData,
+  nextMeta,
+  parseDataArgs,
+  parseDataFile,
+  parseMeta,
+  parseUpdateArgs,
+  prunableVersions,
+  UPDATE_USAGE,
+  versionRelPath,
+} from '../src/show/live.ts'
+import { parsePins, PINS_FILE, pinsText, setPinned } from '../src/show/pins.ts'
 
 const PLUGIN_ID = 'agent-chat'
 
@@ -69,6 +86,9 @@ createServer()
     if (argv[0] === 'kit') return kit(argv.slice(1), { json, write, fail })
     if (argv[0] === 'snapshot') return snapshot(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
     if (argv[0] === 'feedback') return feedback(argv.slice(1), { json, projectRoot, write, fail, host })
+    if (argv[0] === 'update') return update(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
+    if (argv[0] === 'data') return pushData(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
+    if (argv[0] === 'pin' || argv[0] === 'unpin') return pin(argv[0] === 'pin', argv.slice(1), { json, projectRoot, write, fail, host })
 
     const parsed = parseShowArgs(argv)
     if (!parsed.ok) {
@@ -107,18 +127,17 @@ createServer()
       return fail('io', `could not save the page: ${(e as Error).message}`, 1)
     }
 
-    // Where the host put it (the data folder depends on the profile).
-    const candidates = [process.env.QUADFLOW_PROFILE, 'release', 'dev'].map((p) =>
-      join(projectRoot, projectDataDirName(p), 'local', 'plugins', PLUGIN_ID, ...rel.split('/')),
-    )
-    const file = candidates.find((c) => existsSync(c)) ?? candidates[0]
+    // Live pages and pins (best effort: the page is shown either way).
+    await host.call('fs.writeText', { path: metaRelPath(id), scope: 'projectPluginLocal', content: metaText(newMeta(id, title)) }).catch(() => undefined)
+    if (parsed.args.pin) await setPin(host, id, title, true).catch(() => undefined)
+    const file = absPath(projectRoot, rel)
 
     // Checked, never refused: the agent fixes what it can and shows the page again.
     const warnings = lintPage(html, { title: parsed.args.title, bytes: bytes.length })
     if (json) write('stdout', JSON.stringify({ ok: true, data: { id, title, file, source, bytes: bytes.length, warnings } }))
     else {
       const extra = warnings.length ? `\n${formatWarnings(warnings)}` : ''
-      write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}  (its answer: quadflow show answer ${id})${extra}`)
+      write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}  (its answer: quadflow show answer ${id}; update it: quadflow show update ${id} <file>)${parsed.args.pin ? '\nPinned.' : ''}${extra}`)
     }
     return { exitCode: 0 }
   })
@@ -162,6 +181,7 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
   const html = await readScoped(c.host, renderRelPath(id))
   if (html === null) return c.fail('not_found', `no page ${id} in this project (was it shown from another folder? run the command there, or pass --project)`, 3)
   const title = htmlTitle(html) ?? id
+  const meta = parseMeta(await readScoped(c.host, metaRelPath(id)))
   const read = async (): Promise<AnswerFile | null> => parseAnswerFile(await readScoped(c.host, answerRelPath(id)))
 
   let file = await read()
@@ -206,7 +226,7 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
       await clear()
     }
   }
-  const report = answerReport(id, title, file, { draft })
+  const report = answerReport(id, title, file, { draft, pageRevision: meta?.revision ?? 1 })
   if (timedOut && !report.answered) {
     report.timedOut = true
     report.waitedSeconds = wait ?? 0
@@ -246,7 +266,7 @@ async function callerAlive(): Promise<(() => boolean) | undefined> {
 }
 
 /** Example pages `quadflow show kit <name>` prints (docs/examples/<name>.html). */
-const KIT_EXAMPLES = ['form', 'steps', 'question', 'options', 'dashboard'] as const
+const KIT_EXAMPLES = ['form', 'steps', 'question', 'options', 'dashboard', 'live'] as const
 
 /**
  * `quadflow show kit [<example>]`: the page-writing reference (docs/show-kit.md) or an example
@@ -411,5 +431,140 @@ async function feedback(argv: string[], c: Ctx): Promise<{ exitCode: number }> {
   const copied = { html: join(dir, names.html), feedback: join(dir, names.json) }
   if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id: e.id, ...copied } }))
   else c.write('stdout', `Copied "${e.title}" (${e.rating === 'up' ? 'good' : 'bad'}):\n  ${copied.html}\n  ${copied.feedback}`)
+  return { exitCode: 0 }
+}
+
+/** Where the host keeps a file of the `projectPluginLocal` scope (the data folder depends on the profile). */
+function absPath(projectRoot: string, rel: string): string {
+  const candidates = [process.env.QUADFLOW_PROFILE, 'release', 'dev'].map((p) => join(projectRoot, projectDataDirName(p), 'local', 'plugins', PLUGIN_ID, ...rel.split('/')))
+  return candidates.find((c) => existsSync(c)) ?? candidates[0]
+}
+
+/** Pin or unpin a page in the project's pins.json (read, change, write). */
+async function setPin(host: HostLike, id: string, title: string, on: boolean): Promise<void> {
+  const pins = parsePins(await readScoped(host, PINS_FILE))
+  await host.call('fs.writeText', { path: PINS_FILE, scope: 'projectPluginLocal', content: pinsText(setPinned(pins, id, on, title)) })
+}
+
+const NOT_IN_PROJECT = 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>'
+const noPage = (id: string) => `no page ${id} in this project (was it shown from another folder? run the command there, or pass --project)`
+const badId = (id: string) => `${id}: not a page id (the id \`quadflow show\` printed, e.g. 20261215-143012-k3f9-layout)`
+
+/** `quadflow show update <id> <file.html> [--title <t>]`: replace a shown page in place. */
+async function update(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitCode: number }> {
+  const parsed = parseUpdateArgs(argv)
+  if (!parsed.ok) {
+    if (parsed.help) {
+      c.write('stdout', UPDATE_USAGE)
+      return { exitCode: 0 }
+    }
+    if (!c.json) c.write('stderr', UPDATE_USAGE)
+    return c.fail('invalid_argument', parsed.error, 2)
+  }
+  const { id } = parsed.args
+  if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
+  if (!c.projectRoot) return c.fail('not_in_project', NOT_IN_PROJECT, 5)
+  const old = await readScoped(c.host, renderRelPath(id))
+  if (old === null) return c.fail('not_found', noPage(id), 3)
+  const source = isAbsolute(parsed.args.file) ? parsed.args.file : resolve(c.cwd, parsed.args.file)
+  let bytes: Uint8Array
+  try {
+    if (statSync(source).size > MAX_PAGE_BYTES) return c.fail('invalid_argument', `${parsed.args.file}: larger than ${MAX_PAGE_BYTES / 1024 / 1024} MB; inline less data`, 2)
+    bytes = readFileSync(source)
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? c.fail('not_found', `${parsed.args.file}: no such file`, 3) : c.fail('io', `${parsed.args.file}: ${(e as Error).message}`, 1)
+  }
+  const invalid = validatePage(parsed.args.file, bytes)
+  if (invalid) return c.fail('invalid_argument', invalid, 2)
+  const html = new TextDecoder('utf-8').decode(bytes)
+  const prev = parseMeta(await readScoped(c.host, metaRelPath(id)))
+  const title = parsed.args.title ?? htmlTitle(html) ?? prev?.title ?? htmlTitle(old) ?? id
+  const meta = nextMeta(prev, id, title)
+  const b64 = (t: string) => Buffer.from(t).toString('base64')
+  try {
+    // The previous version first (an answer may refer to it), then the page, then the meta (the
+    // chat reloads the page when the meta's revision changes).
+    await c.host.call('fs.writeBytes', { path: versionRelPath(id, meta.revision - 1), scope: 'projectPluginLocal', contentBase64: b64(old) })
+    await c.host.call('fs.writeBytes', { path: renderRelPath(id), scope: 'projectPluginLocal', contentBase64: Buffer.from(bytes).toString('base64') })
+    await c.host.call('fs.writeText', { path: metaRelPath(id), scope: 'projectPluginLocal', content: metaText(meta) })
+  } catch (e) {
+    return c.fail('io', `could not save the page: ${(e as Error).message}`, 1)
+  }
+  for (const r of prunableVersions(meta.revision)) await c.host.call('fs.remove', { path: versionRelPath(id, r), scope: 'projectPluginLocal' }).catch(() => undefined)
+  const warnings = lintPage(html, { title: parsed.args.title, bytes: bytes.length })
+  const file = absPath(c.projectRoot, renderRelPath(id))
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, title, revision: meta.revision, file, source, bytes: bytes.length, warnings } }))
+  else c.write('stdout', `Updated in Agent Chat: ${title} (${id}), revision ${meta.revision}${warnings.length ? `\n${formatWarnings(warnings)}` : ''}`)
+  return { exitCode: 0 }
+}
+
+/** `quadflow show data <id> <file.json | json> [--replace]`: push data to a shown page. */
+async function pushData(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitCode: number }> {
+  const parsed = parseDataArgs(argv)
+  if (!parsed.ok) {
+    if (parsed.help) {
+      c.write('stdout', DATA_USAGE)
+      return { exitCode: 0 }
+    }
+    if (!c.json) c.write('stderr', DATA_USAGE)
+    return c.fail('invalid_argument', parsed.error, 2)
+  }
+  const { id, file, json, replace } = parsed.args
+  if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
+  if (!c.projectRoot) return c.fail('not_in_project', NOT_IN_PROJECT, 5)
+  const st = (await c.host.call('fs.stat', { path: renderRelPath(id), scope: 'projectPluginLocal' }).catch(() => null)) as { kind?: string } | null
+  if (!st || st.kind !== 'file') return c.fail('not_found', noPage(id), 3)
+  let text = json
+  if (file !== null) {
+    try {
+      text = readFileSync(isAbsolute(file) ? file : resolve(c.cwd, file), 'utf8')
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'ENOENT' ? c.fail('not_found', `${file}: no such file`, 3) : c.fail('io', `${file}: ${(e as Error).message}`, 1)
+    }
+  }
+  let data: unknown
+  try {
+    data = JSON.parse((text ?? '').replace(/^﻿/, ''))
+  } catch (e) {
+    return c.fail('invalid_argument', `${file ?? 'the data'}: not valid JSON (${(e as Error).message})`, 2)
+  }
+  const prev = parseDataFile(await readScoped(c.host, dataRelPath(id)))
+  const next = nextData(prev, data, { replace })
+  if (!next.ok) return c.fail('invalid_argument', next.error, 2)
+  try {
+    await c.host.call('fs.writeText', { path: dataRelPath(id), scope: 'projectPluginLocal', content: next.text })
+  } catch (e) {
+    return c.fail('io', `could not save the data: ${(e as Error).message}`, 1)
+  }
+  const keys = next.file.data && typeof next.file.data === 'object' && !Array.isArray(next.file.data) ? Object.keys(next.file.data) : []
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, revision: next.file.revision, keys } }))
+  else c.write('stdout', `Data sent to ${id} (revision ${next.file.revision}${keys.length ? `; keys: ${keys.slice(0, 12).join(', ')}` : ''})`)
+  return { exitCode: 0 }
+}
+
+/** `quadflow show pin <id>` / `unpin <id>`. */
+async function pin(on: boolean, argv: string[], c: Ctx): Promise<{ exitCode: number }> {
+  const id = argv.find((a) => !a.startsWith('-'))
+  if (argv.includes('-h') || argv.includes('--help') || !id) {
+    const usage = `Usage: quadflow show ${on ? 'pin' : 'unpin'} <id> [--json]\n\n${on ? 'Pin a shown page: it stays at the top of the chat and first in the galleries.' : 'Unpin a page.'}`
+    if (id || argv.includes('-h') || argv.includes('--help')) {
+      c.write('stdout', usage)
+      return { exitCode: 0 }
+    }
+    if (!c.json) c.write('stderr', usage)
+    return c.fail('invalid_argument', 'missing <id>', 2)
+  }
+  if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
+  if (!c.projectRoot) return c.fail('not_in_project', NOT_IN_PROJECT, 5)
+  const html = await readScoped(c.host, renderRelPath(id))
+  if (html === null) return c.fail('not_found', noPage(id), 3)
+  const title = parseMeta(await readScoped(c.host, metaRelPath(id)))?.title ?? htmlTitle(html) ?? id
+  try {
+    await setPin(c.host, id, title, on)
+  } catch (e) {
+    return c.fail('io', `could not save the pins: ${(e as Error).message}`, 1)
+  }
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, pinned: on } }))
+  else c.write('stdout', `${on ? 'Pinned' : 'Unpinned'}: ${title} (${id})`)
   return { exitCode: 0 }
 }

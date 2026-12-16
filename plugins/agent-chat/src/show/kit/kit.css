@@ -420,3 +420,8 @@
 }
 @media (prefers-reduced-motion: reduce) { :where([data-qf-kit] *) { transition: none; animation: none } }
 @media (forced-colors: active) { :where(.qf-k-bar, .qf-k-arc) { stroke: CanvasText; stroke-width: 1 } }
+
+/* ---- live data (`quadflow show data`): a changed stat flashes once ---- */
+.qf-k-stat.qf-k-changed .qf-k-stat-value { animation: qf-k-changed 1.1s ease-out }
+@keyframes qf-k-changed { 0% { color: var(--qf-accent) } 100% { color: inherit } }
+@media (prefers-reduced-motion: reduce) { .qf-k-stat.qf-k-changed .qf-k-stat-value { animation: none } }

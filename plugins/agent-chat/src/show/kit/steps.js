@@ -191,6 +191,9 @@ function qfSteps(form) {
   var S = { form: form, list: list, pages: pages, cur: 0, furthest: 0, returnTo: false, user: false }
   form.__qfSteps = S
   qfSteppers.push(S)
+  // A page updated in place (`quadflow show update`) reopens at the step the user was on.
+  var want = typeof INIT !== 'undefined' && INIT.steps ? INIT.steps[qfSteppers.length - 1] : null
+  if (typeof want === 'number' && want > 0) { S.cur = Math.min(N, want); S.furthest = S.cur; S.user = true }
   form.classList.add('qf-stepped')
   list.forEach(function (u, i) { u.members.forEach(function (m) { m.setAttribute('data-qf-step-of', String(pageOf[i])) }) })
 
@@ -308,6 +311,7 @@ function qfSteps(form) {
     if (i >= N) S.returnTo = false
     S.cur = i
     paint()
+    if (typeof send === 'function') send({ type: 'steps', steps: qfSteppers.map(function (x) { return x.cur }) })
     if (byUser) {
       var t = null
       if (i < N) {

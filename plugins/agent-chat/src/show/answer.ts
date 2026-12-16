@@ -29,6 +29,8 @@ export interface AnswerFile {
   data: unknown
   /** The submitted / declined answer a newer draft is editing. */
   final?: FinalAnswer
+  /** The page's revision (`show update`) the answer was given on; absent = revision 1. */
+  pageRevision?: number
 }
 
 /** Largest answer (serialized `data`). */
@@ -64,6 +66,7 @@ export function parseAnswerFile(text: string | null | undefined): AnswerFile | n
   const f: AnswerFile = { status: v.status as AnswerStatus, revision: v.revision, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : '', data: v.data ?? null }
   const final = f.status === 'draft' ? readFinal(v.final) : undefined
   if (final) f.final = final
+  if (typeof v.pageRevision === 'number' && Number.isFinite(v.pageRevision) && v.pageRevision > 1) f.pageRevision = v.pageRevision
   return f
 }
 
@@ -76,7 +79,7 @@ export type SaveResult = { ok: true; file: AnswerFile; text: string } | { ok: fa
  * The file after saving `data` as `status` over `prev`. A draft over a submitted / declined
  * answer keeps that one in `final`; a submit or skip drops `final`.
  */
-export function nextAnswer(prev: AnswerFile | null, status: AnswerStatus, data: unknown, now: Date = new Date()): SaveResult {
+export function nextAnswer(prev: AnswerFile | null, status: AnswerStatus, data: unknown, now: Date = new Date(), pageRevision = 1): SaveResult {
   let json: string
   try {
     json = JSON.stringify(data === undefined ? null : data)
@@ -92,6 +95,7 @@ export function nextAnswer(prev: AnswerFile | null, status: AnswerStatus, data: 
     const final = prev && prev.status !== 'draft' ? { status: prev.status, revision: prev.revision, updatedAt: prev.updatedAt, data: prev.data } : prev?.final
     if (final) file.final = final as FinalAnswer
   }
+  if (pageRevision > 1) file.pageRevision = pageRevision
   return { ok: true, file, text: JSON.stringify(file, null, 2) + '\n' }
 }
 
@@ -208,14 +212,21 @@ export interface AnswerReport {
   editing?: boolean
   /** With `--draft`: the draft that was not submitted. */
   draft?: { revision: number; updatedAt: string; data: unknown }
+  /** The page revision the answer was given on (when the page was updated: `show update`). */
+  pageRevision?: number
+  /** The page's current revision, when it is newer than `pageRevision`. */
+  pageNow?: number
   /** `--wait` ended without an answer. */
   timedOut?: boolean
   waitedSeconds?: number
 }
 
-export function answerReport(id: string, title: string, f: AnswerFile | null, o: { draft?: boolean } = {}): AnswerReport {
+export function answerReport(id: string, title: string, f: AnswerFile | null, o: { draft?: boolean; pageRevision?: number } = {}): AnswerReport {
   const r: AnswerReport = { id, title, answered: false, status: 'none', revision: null, updatedAt: null }
   if (!f) return r
+  const given = f.pageRevision ?? 1
+  if (given > 1 || (o.pageRevision ?? 1) > 1) r.pageRevision = given
+  if ((o.pageRevision ?? 1) > given) r.pageNow = o.pageRevision
   const final: FinalAnswer | null = f.status === 'draft' ? (f.final ?? null) : { status: f.status, revision: f.revision, updatedAt: f.updatedAt, data: f.data }
   if (final) {
     r.answered = true
@@ -250,6 +261,7 @@ export function formatAnswerReport(r: AnswerReport): string {
   } else {
     lines.push(`No answer to ${name} yet.`)
   }
+  if (r.answered && r.pageNow) lines.push(`(Given on revision ${r.pageRevision} of the page; it was updated since and is now at revision ${r.pageNow}.)`)
   if (!r.answered && r.status === 'draft' && !r.draft) lines.push('A draft is saved but not submitted (add --draft to see it).')
   if (r.draft) {
     lines.push(`Draft (not submitted), revision ${r.draft.revision}, ${r.draft.updatedAt}:`)

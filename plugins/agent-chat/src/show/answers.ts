@@ -8,7 +8,9 @@
  * again. The answer / waiting files are re-read when they change on disk (the agent's
  * `show answer --wait` writes the waiting marker).
  */
-import type { Disposable, PluginContext } from '@quadflow/plugin-api'
+import type { PluginContext } from '@quadflow/plugin-api'
+import { watchRenders } from './renderWatch.ts'
+import { revisionOf } from './liveStore.ts'
 import {
   answerLocation,
   apiAtLeast,
@@ -67,6 +69,8 @@ interface Entry {
   loc: AnswerLocation
   snap: AnswerSnapshot
   scrollY: number
+  /** The step each step-by-step form showed (restored after `show update` reloads the page). */
+  steps: number[] | null
   pending: Pending | null
   timer: number
   listeners: Set<() => void>
@@ -138,52 +142,13 @@ async function refresh(e: Entry, what: { answer?: boolean; waiting?: boolean } =
   }
 }
 
-// ---- watching the renders folder (one watcher per scope / project) ------------------------------
-
-const watchers = new Map<string, { off: Disposable; ids: Set<string> }>()
-
-function watchKey(e: Entry) {
-  return `${e.loc.scope}|${e.loc.projectRoot ?? ''}|${e.loc.dir}`
-}
+// ---- watching the renders folder (one watcher per scope / project, renderWatch.ts) ------------
 
 function startWatch(e: Entry): () => void {
-  const key = watchKey(e)
-  let w = watchers.get(key)
-  if (!w) {
-    const ids = new Set<string>()
-    const onChange = (ev: { paths: string[] }) => {
-      for (const p of ev.paths) {
-        const name = p.split(/[\\/]/).pop() ?? ''
-        const m = /^(.+)\.(answer|waiting)\.json$/.exec(name)
-        if (!m || !ids.has(m[1])) continue
-        const x = entries.get(m[1])
-        if (x) void refresh(x, m[2] === 'answer' ? { answer: true } : { waiting: true })
-      }
-    }
-    let off: Disposable = () => {}
-    try {
-      const o = fsOpts(e.loc)
-      off = o ? e.ctx.fs.watch(e.loc.dir, e.loc.scope, o, onChange) : e.ctx.fs.watch(e.loc.dir, e.loc.scope, onChange)
-    } catch {
-      // No watcher (the folder may not exist yet): the periodic re-check and saves still work.
-    }
-    w = { off, ids }
-    watchers.set(key, w)
-  }
-  w.ids.add(e.id)
-  return () => {
-    const cur = watchers.get(key)
-    if (!cur) return
-    cur.ids.delete(e.id)
-    if (cur.ids.size === 0) {
-      try {
-        cur.off()
-      } catch {
-        /* already gone */
-      }
-      watchers.delete(key)
-    }
-  }
+  return watchRenders(e.ctx, { scope: e.loc.scope, projectRoot: e.loc.projectRoot, dir: e.loc.dir }, (name) => {
+    if (name === `${e.id}.answer.json`) void refresh(e, { answer: true })
+    else if (name === `${e.id}.waiting.json`) void refresh(e, { waiting: true })
+  })
 }
 
 // ---- project changes: flush held writes ---------------------------------------------------------
@@ -214,7 +179,7 @@ export function attach(
   let e = entries.get(id)
   if (!e) {
     const loc = answerLocation(file, loaded, env, supportsProjectRoot(ctx))
-    e = { id, ctx, loc, snap: { ...EMPTY, readOnly: loc.readOnly }, scrollY: 0, pending: null, timer: 0, listeners: new Set(), frames: new Set(), recheck: 0 }
+    e = { id, ctx, loc, snap: { ...EMPTY, readOnly: loc.readOnly }, scrollY: 0, steps: null, pending: null, timer: 0, listeners: new Set(), frames: new Set(), recheck: 0 }
     entries.set(id, e)
     followProject(ctx)
   }
@@ -256,6 +221,25 @@ export function setScroll(id: string, y: number) {
   if (e) e.scrollY = y
 }
 
+export function getSteps(id: string): number[] | null {
+  return entries.get(id)?.steps ?? null
+}
+export function setSteps(id: string, steps: number[]) {
+  const e = entries.get(id)
+  if (e) e.steps = steps
+}
+
+/** Post a message to every frame showing the render (live data). */
+export function broadcast(id: string, m: Record<string, unknown>) {
+  const e = entries.get(id)
+  if (e) for (const post of e.frames) post(m)
+}
+
+/** Where the render's files are (for live updates), once a card attached it. */
+export function locationOf(id: string): AnswerLocation | null {
+  return entries.get(id)?.loc ?? null
+}
+
 export function markUsesAnswers(id: string) {
   const e = entries.get(id)
   if (e && !e.snap.usesAnswers) set(e, { usesAnswers: true })
@@ -267,7 +251,7 @@ export function save(id: string, status: AnswerStatus, data: unknown, from?: (m:
   if (!e) return Promise.resolve({ ok: false, error: 'This page is not ready yet.' })
   if (e.loc.readOnly) return Promise.resolve({ ok: false, error: e.loc.readOnly })
   // Check the size now (the write may be later).
-  const check = nextAnswer(e.snap.file, status, data)
+  const check = nextAnswer(e.snap.file, status, data, new Date(), revisionOf(id))
   if (!check.ok) {
     set(e, { error: check.error })
     return Promise.resolve({ ok: false, error: check.error })
@@ -293,7 +277,7 @@ export async function flush(id: string, from?: (m: Record<string, unknown>) => v
   }
   const p = e.pending
   e.pending = null
-  const next = nextAnswer(e.snap.file, p.status, p.data)
+  const next = nextAnswer(e.snap.file, p.status, p.data, new Date(), revisionOf(id))
   if (!next.ok) {
     set(e, { error: next.error, held: false })
     for (const r of p.resolve) r({ ok: false, error: next.error })
@@ -353,6 +337,8 @@ export function requestFocus(id: string) {
   focusId = id
   for (const l of focusListeners) l(id)
 }
+/** The page a reveal is waiting for (a chat that opens now scrolls to it). */
+export const pendingFocus = (): string | null => focusId
 export function takeFocus(id: string): boolean {
   if (focusId !== id) return false
   focusId = null
