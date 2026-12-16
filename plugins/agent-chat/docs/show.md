@@ -12,9 +12,13 @@ do not change the chat). Exit code 0 means the user sees it. Add `--json` for
 `{"ok":true,"data":{"id","title","file","source","bytes"}}`.
 
 **Use it for** charts, diagrams (architecture, flows, timelines), comparisons and tables of
-numbers, and UI mockups. **Not for** plain text answers, code, or anything Markdown already shows
-well. Do not restate the page in your reply: a sentence about what it shows (or what to look at)
-is enough.
+numbers, and UI mockups you draw yourself. **Not for** plain text answers, code, or anything
+Markdown already shows well. Do not restate the page in your reply: a sentence about what it shows
+(or what to look at) is enough.
+
+**Never for images that already exist** (screenshots, PNG/JPG/GIF/WebP/SVG files): do not wrap
+them in a page. Put the image's path on its own line in your reply (`out/shot.png`) or write
+`![](out/shot.png)` — Agent Chat shows it inline, with a full-size view on click.
 
 ## Writing the page
 

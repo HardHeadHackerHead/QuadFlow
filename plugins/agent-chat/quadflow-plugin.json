@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "agent-chat",
   "name": "Agent Chat",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "See the agent session running in a terminal as a chat — Markdown, tool calls, diffs and images — instead of or beside the CLI. Follows the session live; type to the agent from the chat or the terminal, and browse or resume the project's past sessions.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

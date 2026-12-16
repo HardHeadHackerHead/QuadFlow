@@ -95,7 +95,11 @@ export function parseShowArgs(argv: string[]): ShowArgsResult {
 }
 
 /** Why `name` / `bytes` cannot be shown, or null. */
+/** Image files: the chat already shows these from a path in the reply. */
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i
+
 export function validatePage(name: string, bytes: Uint8Array): string | null {
+  if (IMAGE_RE.test(name)) return `${name}: images need no \`quadflow show\` — put the image's path on its own line in your reply (or \`![](${name})\`) and Agent Chat shows it inline`
   if (!/\.html?$/i.test(name)) return `${name}: not an .html / .htm file`
   if (bytes.length === 0) return `${name}: the file is empty`
   if (bytes.length > MAX_PAGE_BYTES) return `${name}: larger than ${MAX_PAGE_BYTES / 1024 / 1024} MB (${bytes.length} bytes); inline less data`
