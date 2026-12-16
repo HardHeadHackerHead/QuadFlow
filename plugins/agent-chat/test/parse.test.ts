@@ -160,3 +160,28 @@ test('a compaction summary folds into the "Conversation compacted" notice', asyn
   assert.match(n.detail ?? '', /## Summary/)
   assert.equal(t.items.some((it) => it.kind === 'user'), false)
 })
+
+test('/model output switches the session model at once (the pill follows before the next reply)', () => {
+  const t = emptyTranscript()
+  applyChunk(
+    t,
+    [
+      asst([{ type: 'text', text: 'hi' }], { message: { role: 'assistant', model: 'claude-fable-5-2', content: [{ type: 'text', text: 'hi' }] } }),
+      user('<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>sonnet</command-args>'),
+      user('<local-command-stdout>Set model to `Sonnet 5.5` and saved as your default for new sessions</local-command-stdout>'),
+    ].join('\n'),
+  )
+  assert.equal(t.meta?.model, 'claude-sonnet-5-5')
+  // Another command's output with the same words does not switch it.
+  applyChunk(t, [user('<command-name>/status</command-name>'), user('<local-command-stdout>Set model to `Opus 5.5`</local-command-stdout>')].join('\n'))
+  assert.equal(t.meta?.model, 'claude-sonnet-5-5')
+})
+
+test('model from /model output: known names to ids, 1M, other names as written', async () => {
+  const { modelFromSetOutput } = await import('../src/providers/claude.ts')
+  assert.equal(modelFromSetOutput('Set model to `Sonnet 5.5` and saved as your default for new sessions'), 'claude-sonnet-5-5')
+  assert.equal(modelFromSetOutput('Set model to `Opus 5.5 (1M context)`'), 'claude-opus-5-5[1m]')
+  assert.equal(modelFromSetOutput('Set model to Haiku 5.5'), 'claude-haiku-5-5')
+  assert.equal(modelFromSetOutput('Set model to opus'), 'opus')
+  assert.equal(modelFromSetOutput('Kept model as Opus 5.5'), null)
+})

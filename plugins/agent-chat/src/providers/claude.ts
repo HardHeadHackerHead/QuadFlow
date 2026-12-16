@@ -153,7 +153,13 @@ function commandText(t: Transcript, c: string, id: string, at: string | null): b
   if (out !== null) {
     // Attach to the command just before it.
     const last = t.items[t.items.length - 1]
-    if (last?.kind === 'command') t.items[t.items.length - 1] = { ...last, output: out }
+    if (last?.kind === 'command') {
+      t.items[t.items.length - 1] = { ...last, output: out }
+      // `/model x` took effect: the header and the model pill follow at once (the next reply
+      // confirms it with the exact id).
+      const model = /^\/?model$/i.test(last.name) ? modelFromSetOutput(out) : null
+      if (model) setMeta(t, { model, contextWindow: contextWindowOf(model) })
+    }
     return true
   }
   return false
@@ -190,6 +196,21 @@ function userRecord(t: Transcript, o: Json, msg: Json, id: string, at: string | 
   const meta = o.isMeta === true
   if (!meta && (texts.length || images.length)) pushItem(t, { kind: 'user', id, at, text: texts.join('\n\n'), images })
   for (const sp of specials) if (!meta || visibleWhenMeta(sp)) applySpecial(t, sp, `${id}:s`, at)
+}
+
+/**
+ * The model `/model` switched to, from its output: "Set model to `Sonnet 5.5` and saved as your
+ * default …" → `claude-sonnet-5-5` ("… 1M …" → `…[1m]`); another name stays as written. Null when
+ * the output is not a switch.
+ */
+export function modelFromSetOutput(out: string): string | null {
+  // eslint-disable-next-line no-control-regex
+  const m = /^\s*Set model to\s+(?:`([^`\n]+)`|(.+?)(?=\s+and\b|\s*\(|\.?\s*$))/i.exec(out.replace(/\x1b\[[0-9;]*m/g, ''))
+  if (!m) return null
+  const label = (m[1] ?? m[2]).trim()
+  const known = /^(opus|sonnet|haiku|fable)\s+(\d+(?:\.\d+)*)(.*)$/i.exec(label)
+  if (!known) return label || null
+  return `claude-${known[1].toLowerCase()}-${known[2].replace(/\./g, '-')}${/\b1m\b/i.test(known[3]) ? '[1m]' : ''}`
 }
 
 /** The header's model and context use, from an assistant message. True when it changed. */
