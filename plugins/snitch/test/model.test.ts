@@ -3,6 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { PluginAgentContextState } from '@quadflow/plugin-api'
 import {
+  openReportOf,
+  splitPath,
+  withOpenReport,
   CLOUD_MODULE,
   UPDATE_CHECK_MS,
   addGitignoreEntries,
@@ -199,4 +202,15 @@ test('.gitignore entries are added once and removed again', () => {
   assert.ok(addGitignoreEntries('a\r\n', entries)!.includes('\r\n.claude/skills/snitch*/\r\n'), 'keeps CRLF')
   assert.equal(removeGitignoreEntries(added), 'node_modules/\ndist\n')
   assert.equal(removeGitignoreEntries('node_modules/\n'), null)
+})
+
+test('the open report lives in the tile instance state next to other keys', () => {
+  assert.equal(openReportOf(null), null)
+  assert.equal(openReportOf({ report: '' }), null)
+  assert.equal(openReportOf({ report: 'snitchfindings/a/UX.md' }), 'snitchfindings/a/UX.md')
+  assert.deepEqual(withOpenReport({ other: 1 }, 'X_REPORT.md'), { other: 1, report: 'X_REPORT.md' })
+  assert.deepEqual(withOpenReport({ other: 1, report: 'X_REPORT.md' }, null), { other: 1 })
+  assert.deepEqual(withOpenReport('junk', null), {})
+  assert.deepEqual(splitPath('a/b/c.md'), { name: 'c.md', dir: 'a/b/' })
+  assert.deepEqual(splitPath('c.md'), { name: 'c.md', dir: '' })
 })

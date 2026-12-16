@@ -17,6 +17,9 @@ export interface SarifFinding {
   path: string | null
   line: number | null
   column: number | null
+  /** The rule's help (`help`, else `fullDescription`) when the tool gives it. */
+  help: string | null
+  helpUri: string | null
 }
 
 export interface SarifReport {
@@ -125,6 +128,8 @@ export function parseSarif(text: string, projectRoot?: string): SarifReport {
         path: uri ? sarifPath(uri, base, projectRoot) : null,
         line: num(region?.startLine),
         column: num(region?.startColumn),
+        help: str(obj(rule?.help)?.text) ?? str(obj(rule?.help)?.markdown) ?? str(obj(rule?.fullDescription)?.text) ?? str(obj(rule?.fullDescription)?.markdown),
+        helpUri: str(rule?.helpUri),
       })
     }
   }
@@ -145,4 +150,33 @@ export function groupBySeverity(findings: SarifFinding[]): { level: SarifLevel; 
 export function locationText(f: Pick<SarifFinding, 'path' | 'line'>): string {
   if (!f.path) return '(no location)'
   return f.line ? `${f.path}:${f.line}` : f.path
+}
+
+/** Findings by file (findings without a location last), each sorted by severity then line. */
+export function groupByFile(findings: SarifFinding[]): { path: string | null; findings: SarifFinding[] }[] {
+  const byPath = new Map<string | null, SarifFinding[]>()
+  for (const f of findings) {
+    const list = byPath.get(f.path) ?? []
+    list.push(f)
+    byPath.set(f.path, list)
+  }
+  const rank = (l: SarifLevel) => SARIF_LEVELS.indexOf(l)
+  return [...byPath.entries()]
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)))
+    .map(([path, list]) => ({ path, findings: list.sort((a, b) => rank(a.level) - rank(b.level) || (a.line ?? 0) - (b.line ?? 0)) }))
+}
+
+/** How many findings of each severity. */
+export function countByLevel(findings: SarifFinding[]): Record<SarifLevel, number> {
+  const c: Record<SarifLevel, number> = { error: 0, warning: 0, note: 0 }
+  for (const f of findings) c[f.level]++
+  return c
+}
+
+/** A finding whose rule, message, location or help contains every word of `query` (any case). */
+export function matchesQuery(f: SarifFinding, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return true
+  const hay = [f.ruleId, f.ruleName, f.message, locationText(f), f.help].filter(Boolean).join(' ').toLowerCase()
+  return words.every((w) => hay.includes(w))
 }

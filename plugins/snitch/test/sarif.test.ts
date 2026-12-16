@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupBySeverity, locationText, parseSarif, sarifPath } from '../src/sarif.ts'
+import { countByLevel, groupByFile, groupBySeverity, locationText, matchesQuery, parseSarif, sarifPath } from '../src/sarif.ts'
 
 const log = {
   version: '2.1.0',
@@ -55,4 +55,25 @@ test('paths', () => {
   assert.equal(sarifPath('file:///home/me/other/a.ts', null, '/home/me/p'), '/home/me/other/a.ts')
   assert.equal(sarifPath('./src/a.ts', null, '/x'), 'src/a.ts')
   assert.equal(sarifPath('file:///c:/Proj/src/a.ts', null, 'C:\\proj'), 'src/a.ts', 'drive letters ignore case')
+})
+
+test('rule help, grouping by file, counts and the text filter', () => {
+  const withHelp = structuredClone(log)
+  const rules = withHelp.runs[0].tool.driver.rules as Record<string, unknown>[]
+  rules[0].help = { text: 'Move secrets to the environment.' }
+  rules[0].helpUri = 'https://example.com/SEC001'
+  rules[1].fullDescription = { text: 'MD5 is broken.' }
+  const r = parseSarif(JSON.stringify(withHelp), 'C:\\proj')
+  assert.equal(r.findings[1].help, 'Move secrets to the environment.')
+  assert.equal(r.findings[1].helpUri, 'https://example.com/SEC001')
+  assert.equal(r.findings[0].help, 'MD5 is broken.')
+  assert.equal(r.findings[2].help, null)
+  assert.deepEqual(
+    groupByFile(r.findings).map((g) => [g.path, g.findings.length]),
+    [['docs/a b.md', 1], ['src/config.ts', 1], ['src/hash.ts', 1], [null, 1]],
+  )
+  assert.deepEqual(countByLevel(r.findings), { error: 1, warning: 1, note: 2 })
+  assert.deepEqual(r.findings.filter((f) => matchesQuery(f, 'config SECRET')).map((f) => f.ruleId), ['SEC001'])
+  assert.deepEqual(r.findings.filter((f) => matchesQuery(f, 'environment')).map((f) => f.ruleId), ['SEC001'])
+  assert.equal(r.findings.filter((f) => matchesQuery(f, '  ')).length, 4)
 })

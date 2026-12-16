@@ -40,9 +40,13 @@ and shield logo are used with the author's permission.
   `UX_REVIEW.md`, `SEO_AUDIT_REPORT.md`, `BLUEPRINT.md`, `snitchfindings/**`, SARIF exports), with
   when each was written and how many commits landed since ("3 days ago · 14 commits since", from
   `git`; just the age outside a git repository) and a **Re-run** button for the skill that wrote it
-  (the router when that is unclear). Markdown reports are shown as they are: Snitch's report format
-  is not parsed. **SARIF** exports (a standard format) are shown as findings grouped by severity
-  with rule, message and `file:line`; a click opens the file in the Editor.
+  (the router when that is unclear). A click opens the report on its own screen in the tile (Back
+  or Esc returns to the list where you left it), with Re-run, Show in folder and Send findings to
+  Issues for that report. Markdown reports are shown as a document with an "On this page" outline
+  when the tile is wide; Snitch's report format is not parsed. **SARIF** exports (a standard
+  format) are shown as findings with counts by severity (click to filter), a text filter, grouping
+  by severity or by file, the rule's help when the export has it, and `file:line`; a click opens
+  the file in the Editor.
 - **Send findings to Issues** / **Verify fixes**: our own skills (part of this plugin, not
   Snitch's). `snitch-to-issues` files each finding that has no issue yet with
   `quadflow issues create` (label `snitch`); `snitch-verify-fixes` re-checks the open `snitch`

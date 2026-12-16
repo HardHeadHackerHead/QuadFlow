@@ -406,3 +406,28 @@ export function compareUrl(repo: string, from: string, to: string): string {
 export function commitsUrl(repo: string, branch = SOURCE_BRANCH): string {
   return `https://api.github.com/repos/${repo}/commits/${branch}`
 }
+
+// ---- the report screen ----
+
+/** `a/b/c.md` → name `c.md`, dir `a/b/`. */
+export function splitPath(path: string): { name: string; dir: string } {
+  const i = path.lastIndexOf('/')
+  return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i + 1) }
+}
+
+type JsonObj = { [k: string]: unknown }
+const asObj = (v: unknown): JsonObj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as JsonObj) : {})
+
+/** The report open in a tile, kept in its instance state (`{ report: path }`) across remounts. */
+export function openReportOf(instanceState: unknown): string | null {
+  const r = asObj(instanceState).report
+  return typeof r === 'string' && r ? r : null
+}
+
+/** The instance state with `report` set (or removed), the rest kept. */
+export function withOpenReport<T>(instanceState: unknown, path: string | null): T {
+  const next = { ...asObj(instanceState) }
+  if (path) next.report = path
+  else delete next.report
+  return next as T
+}

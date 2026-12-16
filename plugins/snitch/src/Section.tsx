@@ -11,12 +11,21 @@ interface Props {
   collapsible?: boolean
   defaultOpen?: boolean
   className?: string
+  /** Tooltip of the title (e.g. a long path). */
+  titleTitle?: string
+  /** The title as written (a file path) instead of a small upper-case label. */
+  plain?: boolean
   children: ReactNode
   'data-testid'?: string
 }
 
-export function Section({ title, meta, actions, collapsible, defaultOpen = true, className, children, ...rest }: Props) {
+export function Section({ title, meta, actions, collapsible, defaultOpen = true, className, titleTitle, plain, children, ...rest }: Props) {
   const [open, setOpen] = useState(defaultOpen)
+  const heading = (
+    <span className={plain ? 'qf-snitch__h qf-snitch__h--plain' : 'qf-snitch__h'} title={titleTitle}>
+      {title}
+    </span>
+  )
   const shown = !collapsible || open
   return (
     <section className={`qf-snitch__section${className ? ` ${className}` : ''}`} data-testid={rest['data-testid']}>
@@ -24,12 +33,12 @@ export function Section({ title, meta, actions, collapsible, defaultOpen = true,
         {collapsible ? (
           <button type="button" className="qf-snitch__section-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
             <Icon name={open ? 'chevron-down' : 'chevron-right'} />
-            <span className="qf-snitch__h">{title}</span>
+            {heading}
             {meta}
           </button>
         ) : (
           <div className="qf-snitch__section-toggle qf-snitch__section-toggle--static">
-            <span className="qf-snitch__h">{title}</span>
+            {heading}
             {meta}
           </div>
         )}
