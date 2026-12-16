@@ -34,11 +34,14 @@ import {
   anyGroupOn,
   groupSkills,
   openReportOf,
+  reportViewOf,
   shortSha,
   skillActive,
   skillLabel,
   updateOffer,
   withOpenReport,
+  withReportView,
+  type ReportView,
   type UpdateCheck,
 } from './model'
 import { ReportScreen } from './ReportScreen'
@@ -111,6 +114,11 @@ export default function SnitchTile({ ctx, visible, instance, setState }: TilePro
     }
     setReport(path)
     setState(withOpenReport(instance.state, path))
+  }
+  const [reportView, setReportView] = useState<ReportView>(() => reportViewOf(instance.state))
+  const changeReportView = (v: ReportView) => {
+    setReportView(v)
+    setState(withReportView(instance.state, v))
   }
   useLayoutEffect(() => {
     if (!report && body.current) body.current.scrollTop = savedScroll.current
@@ -221,7 +229,7 @@ export default function SnitchTile({ ctx, visible, instance, setState }: TilePro
 
   return (
     <div className="qf-snitch" data-testid="snitch-tile">
-      {report && <ReportScreen ctx={ctx} root={root} path={report} state={state} run={run} onBack={() => openReport(null)} />}
+      {report && <ReportScreen ctx={ctx} root={root} path={report} state={state} run={run} onBack={() => openReport(null)} view={reportView} onView={changeReportView} />}
       <div className="qf-snitch__main" hidden={!!report}>
         <header className="qf-snitch__header">
           <span className="qf-snitch__logo">

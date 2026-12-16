@@ -36,6 +36,7 @@ import {
   isRootReport,
   parseCommit,
   reportKind,
+  pairReports,
   sortReports,
   type ReportFile,
   type UpdateCheck,
@@ -102,7 +103,7 @@ export async function listReports(ctx: PluginContext): Promise<ReportFile[]> {
     .filter((e) => e.kind === 'file' && isRootReport(e.name))
     .map((e) => ({ path: e.name, kind: reportKind(e.name), size: e.size, modifiedAt: e.modifiedAt }))
   if (root.some((e) => e.kind === 'dir' && e.name === FINDINGS_DIR)) await walk(ctx, FINDINGS_DIR, 1, out)
-  return sortReports(out)
+  return sortReports(pairReports(out))
 }
 
 // ---- updates ----

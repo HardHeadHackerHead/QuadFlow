@@ -94,7 +94,8 @@ export function ReportsSection({
                   className={`qf-snitch__item${current === r.path ? ' qf-snitch__item--on' : ''}`}
                   onClick={() => openReport(r.path)}
                   data-report={r.path}
-                  title={`${r.path}
+                  title={`${r.path}${r.html ? `
+${r.html}` : ''}
 Written ${new Date(r.modifiedAt).toLocaleString()}`}
                 >
                   <Icon name="file" />
@@ -102,6 +103,7 @@ Written ${new Date(r.modifiedAt).toLocaleString()}`}
                     <span className="qf-snitch__item-title">
                       <span className="qf-snitch__ellipsis qf-snitch__mono">{name}</span>
                       {r.kind === 'sarif' && <Badge tone="neutral">SARIF</Badge>}
+                      {(r.kind === 'html' || r.html) && <Badge tone="neutral">HTML</Badge>}
                     </span>
                     {dir && <span className="qf-snitch__item-path qf-snitch__mono">{dir}</span>}
                     <span className="qf-snitch__item-meta" data-testid="snitch-staleness">

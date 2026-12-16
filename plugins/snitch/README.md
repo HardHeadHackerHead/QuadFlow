@@ -46,7 +46,14 @@ and shield logo are used with the author's permission.
   when the tile is wide; Snitch's report format is not parsed. **SARIF** exports (a standard
   format) are shown as findings with counts by severity (click to filter), a text filter, grouping
   by severity or by file, the rule's help when the export has it, and `file:line`; a click opens
-  the file in the Editor.
+  the file in the Editor. **HTML** reports (`.html` / `.htm`, badge "HTML") are shown with their
+  own styling, filling the screen, in a sandboxed frame (scripts only: no access to QuadFlow, no
+  forms, popups or navigation) under a policy that loads nothing from the network; their scripts
+  get an in-memory storage, `#` links scroll inside the report, and web links (http, https,
+  mailto) open in the browser. An HTML report and a Markdown report of the same name in the same
+  folder are one entry, with a **Styled | Text** switch (Styled first; the choice is remembered
+  in the tile); Send findings to Issues uses the Markdown file. HTML reports over 4 MB are not
+  shown in the tile (Show in folder opens them from there).
 - **Send findings to Issues** / **Verify fixes**: our own skills (part of this plugin, not
   Snitch's). `snitch-to-issues` files each finding that has no issue yet with
   `quadflow issues create` (label `snitch`); `snitch-verify-fixes` re-checks the open `snitch`

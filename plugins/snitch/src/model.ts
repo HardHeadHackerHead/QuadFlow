@@ -170,17 +170,19 @@ export function anyGroupOn(state: PluginAgentContextState | null): boolean {
 
 export const FINDINGS_DIR = 'snitchfindings'
 /** `SECURITY_AUDIT_REPORT.md`, `UX_REVIEW.md`, `SEO_AUDIT_REPORT_brand-a.md`, `SECURITY_AUDIT_REPORT.sarif`, … */
-const ROOT_REPORT = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:REPORT|REVIEW)(?:[_-][A-Za-z0-9._-]+)?\.(?:md|sarif|html|csv)$/
-const FINDINGS_FILE = /\.(?:md|sarif|html|csv|json)$/i
+const ROOT_REPORT = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:REPORT|REVIEW)(?:[_-][A-Za-z0-9._-]+)?\.(?:md|sarif|html?|csv)$/
+const FINDINGS_FILE = /\.(?:md|sarif|html?|csv|json)$/i
 
-export type ReportKind = 'markdown' | 'sarif' | 'other'
+export type ReportKind = 'markdown' | 'sarif' | 'html' | 'other'
 
 export interface ReportFile {
-  /** Project-relative, `/`-separated. */
+  /** Project-relative, `/`-separated. For a Markdown report with an HTML twin: the `.md`. */
   path: string
   kind: ReportKind
   size: number
   modifiedAt: number
+  /** The HTML version of a Markdown report (same folder, same name, `.html` / `.htm`). */
+  html?: string
 }
 
 /** A file in the project root that Snitch writes. */
@@ -194,8 +196,47 @@ export function isFindingsFile(rel: string): boolean {
 }
 
 export function reportKind(path: string): ReportKind {
-  return /\.md$/i.test(path) ? 'markdown' : /\.sarif(?:\.json)?$/i.test(path) ? 'sarif' : 'other'
+  if (/\.md$/i.test(path)) return 'markdown'
+  if (/\.sarif(?:\.json)?$/i.test(path)) return 'sarif'
+  return /\.html?$/i.test(path) ? 'html' : 'other'
 }
+
+/** `a/B.md` → `a/b` (folder and name without the extension, lower case): twins share it. */
+function stemKey(path: string): string {
+  return path.replace(/\.[^./]*$/, '').toLowerCase()
+}
+
+/**
+ * One entry per report: an `.html` / `.htm` with a `.md` of the same name in the same folder is
+ * folded into that Markdown entry (`html`, and the newer of the two times). A lone HTML stays.
+ */
+export function pairReports(list: ReportFile[]): ReportFile[] {
+  const md = new Map<string, ReportFile>()
+  for (const r of list) if (r.kind === 'markdown') md.set(stemKey(r.path), { ...r })
+  const out: ReportFile[] = []
+  for (const r of list) {
+    if (r.kind === 'markdown') continue
+    const twin = r.kind === 'html' ? md.get(stemKey(r.path)) : undefined
+    if (twin && !twin.html) {
+      twin.html = r.path
+      twin.modifiedAt = Math.max(twin.modifiedAt, r.modifiedAt)
+    } else out.push(r)
+  }
+  return [...md.values(), ...out]
+}
+
+/** The HTML twins a Markdown report may have, in the order to look for them. */
+export function htmlTwins(mdPath: string): string[] {
+  if (reportKind(mdPath) !== 'markdown') return []
+  const base = mdPath.replace(/\.md$/i, '')
+  return [`${base}.html`, `${base}.htm`]
+}
+
+/** HTML reports larger than this are not shown in the tile (Show in folder instead). */
+export const MAX_HTML_BYTES = 4 * 1024 * 1024
+
+/** How a report with an HTML version is shown: its own styling, or the Markdown text. */
+export type ReportView = 'styled' | 'text'
 
 /** Words in a report's path → the skill that writes such reports (first match wins). */
 const REPORT_SKILLS: [RegExp, string][] = [
@@ -422,6 +463,16 @@ const asObj = (v: unknown): JsonObj => (v && typeof v === 'object' && !Array.isA
 export function openReportOf(instanceState: unknown): string | null {
   const r = asObj(instanceState).report
   return typeof r === 'string' && r ? r : null
+}
+
+/** The chosen view for reports with an HTML version (instance state `reportView`; default styled). */
+export function reportViewOf(instanceState: unknown): ReportView {
+  return asObj(instanceState).reportView === 'text' ? 'text' : 'styled'
+}
+
+/** The instance state with `reportView` set, the rest kept. */
+export function withReportView<T>(instanceState: unknown, view: ReportView): T {
+  return { ...asObj(instanceState), reportView: view } as T
 }
 
 /** The instance state with `report` set (or removed), the rest kept. */
