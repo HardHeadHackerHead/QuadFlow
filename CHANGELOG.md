@@ -2,6 +2,11 @@
 
 All notable changes to QuadFlow.
 
+## v2.4.1 — 2026-12-16
+
+- Restored agent terminals stay waiting for Resume across a project switch (40d9ef5)
+- Plugin index: agent-chat 0.3.3, token-spend 0.3.0 (b50d6e7)
+
 ## v2.4.0 — 2026-12-16
 
 - Agent Chat 0.3.3; lockfile: plugin-api 1.7.0, token-spend 0.3.0 (32fefcb)
