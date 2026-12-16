@@ -117,7 +117,8 @@ fn load(ctx: &Ctx, out: &mut Out) -> Loaded {
             Loaded {
                 reg: ContextRegistry::with_plugins(&plugins)
                     .with_sources(&plugins, &sources::cache_root(&paths), Some(&db), Some(sources::Fetcher::http()))
-                    .with_global(globals),
+                    .with_global(globals)
+                    .with_disabled_skills(global::disabled_skills(&db).unwrap_or_default()),
                 commands: plugin_cli::commands(&plugins),
                 providers: ProviderSet::from_registry(&plugins),
                 db: Some(db),

@@ -628,6 +628,12 @@ them. Either answer — or finding none — sets `legacySkillsAnswered` in
 `.quadflow/local/agent-setup.json`; a toast that times out asks again next time. Commands
 `agents_skills_legacy(projectRoot)`, `agents_skills_legacy_resolve(projectRoot, remove)`.
 
+**Per-skill switches** (API 1.10). Within modules that are on, single plugin skills can be
+switched off: `agentContext.disabledSkills` (project config) leaves them out of the project's
+skills directories, the app setting `context/disabledSkills` leaves them out everywhere
+(`skills::project_skills` / `skills::user_skills`; `writer::set_skill`,
+`global::set_global_skill`). Plugins flip their own with `ctx.agentContext.setSkill`.
+
 **Skills from a pinned outside source** (API 1.9, `quadflow-core/src/context/sources.rs`). A
 plugin's `agentSkillSources` (plugin-system.md §9.3) name skills that live in someone else's GitHub
 repository at a pinned commit; the plugin ships none of their files. The source's skills are

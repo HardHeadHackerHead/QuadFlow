@@ -98,6 +98,9 @@ pub struct ContextRegistry {
     /// Modules enabled for all projects (app setting `context/globalModules`). They are written
     /// into the agents' user-wide instruction files, so project regions leave them out.
     global: Vec<String>,
+    /// Skills turned off for all projects (app setting `context/disabledSkills`): never written,
+    /// whatever modules are on.
+    disabled_skills: Vec<String>,
     skills: Vec<SkillSource>,
     /// Ids of every skill a plugin declares, active or not (the one-time cleanup recognises copies
     /// of them, [`super::skills::legacy_skills`]).
@@ -331,6 +334,22 @@ impl ContextRegistry {
     /// Modules enabled for all projects (as stored; may name unknown modules).
     pub fn global(&self) -> &[String] {
         &self.global
+    }
+
+    /// Set the skills turned off for all projects (see [`crate::context::global`]).
+    pub fn with_disabled_skills(mut self, skills: Vec<String>) -> Self {
+        self.disabled_skills = skills;
+        self
+    }
+
+    /// Skills turned off for all projects (as stored; may name unknown skills).
+    pub fn disabled_skills(&self) -> &[String] {
+        &self.disabled_skills
+    }
+
+    /// Is skill `id` turned off for all projects?
+    pub fn is_skill_disabled(&self, id: &str) -> bool {
+        self.disabled_skills.iter().any(|s| s == id)
     }
 
     /// Is `id` enabled for all projects?

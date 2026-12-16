@@ -76,7 +76,7 @@ export const RPC_METHODS: Readonly<Record<string, RpcKind>> = Object.freeze(
     ['terminals.onData', 'sub'], ['terminals.onExit', 'sub'],
     ...call(['agents.providers', 'agents.detect', 'agents.models', 'agents.usage', 'agents.launch', 'agents.oneShot', 'agents.prepareWorktree', 'agents.sessionRoots', 'agents.sessionFile']),
     ['agents.onSessionLinked', 'sub'],
-    ...call(['agentContext.state', 'agentContext.setModule', 'agentContext.syncSkills']),
+    ...call(['agentContext.state', 'agentContext.setModule', 'agentContext.setSkill', 'agentContext.syncSkills']),
     ['events.on', 'sub'], ['events.onPlugin', 'sub'], ['events.emit', 'fire'],
     ...call(['storage.get', 'storage.set', 'storage.delete', 'storage.keys']),
     ['settings.set', 'call'],

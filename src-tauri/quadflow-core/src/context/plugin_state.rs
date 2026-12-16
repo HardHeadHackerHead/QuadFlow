@@ -3,7 +3,9 @@
 //! skills) shows and flips them in its own UI.
 
 use super::registry::ContextRegistry;
+use super::skills;
 use super::sources::{self, SkillSourceStatus};
+use crate::domains::project_config::AgentContextConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -30,8 +32,15 @@ pub struct PluginContextSkill {
     pub requires_any: Vec<String>,
     /// `<pluginId>/<sourceId>` of the outside source it comes from.
     pub source: Option<String>,
-    /// Its modules are on for the project (or for all projects): the agents get it.
+    /// Its modules are on for the project (or for all projects) and it is not switched off: the
+    /// agents get it.
     pub active: bool,
+    /// Switched off for the project (`agentContext.disabledSkills`, API 1.10).
+    #[serde(default)]
+    pub disabled: bool,
+    /// Switched off for all projects (API 1.10).
+    #[serde(default)]
+    pub disabled_global: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -42,10 +51,15 @@ pub struct PluginContextState {
     pub sources: Vec<SkillSourceStatus>,
 }
 
-/// The state of `plugin_id`'s modules, skills and sources for a project with `modules` on.
-pub fn plugin_state(registry: &ContextRegistry, project_modules: &[String], plugin_id: &str) -> PluginContextState {
-    let mut on: BTreeSet<&str> = registry.global().iter().map(String::as_str).collect();
-    on.extend(project_modules.iter().map(String::as_str));
+/// The state of `plugin_id`'s modules, skills and sources for a project with `ac` (its modules on
+/// and skills switched off).
+pub fn plugin_state(registry: &ContextRegistry, ac: &AgentContextConfig, plugin_id: &str) -> PluginContextState {
+    let project_modules = &ac.modules;
+    let active: BTreeSet<&str> = skills::user_skills(registry, registry.global())
+        .into_iter()
+        .chain(skills::project_skills(registry, project_modules, &ac.disabled_skills))
+        .map(|s| s.id.as_str())
+        .collect();
     PluginContextState {
         modules: registry
             .list()
@@ -68,11 +82,18 @@ pub fn plugin_state(registry: &ContextRegistry, project_modules: &[String], plug
                 requires: s.requires.clone(),
                 requires_any: s.requires_any.clone(),
                 source: s.source.clone(),
-                active: s.wanted_with(&on),
+                active: active.contains(s.id.as_str()),
+                disabled: ac.disabled_skills.contains(&s.id),
+                disabled_global: registry.is_skill_disabled(&s.id),
             })
             .collect(),
         sources: sources::status(registry, plugin_id),
     }
+}
+
+/// Is `skill` one of `plugin_id`'s own skills (`agentSkills` or a skill of its sources)?
+pub fn owns_skill(registry: &ContextRegistry, plugin_id: &str, skill: &str) -> bool {
+    registry.skill(skill).is_some_and(|s| s.plugin_id == plugin_id)
 }
 
 /// Is `module` one of `plugin_id`'s own context modules?
@@ -95,11 +116,40 @@ mod tests {
         reg.add_skill(SkillSource { requires_any: vec!["acme.a".into(), "acme.b".into()], ..SkillSource::bundled("r", "acme", "/r".into(), vec![]) });
         reg.add_skill(SkillSource::bundled("i", "issues", "/i".into(), vec!["issues".into()]));
         let reg = reg.with_global(vec!["issues".into()]);
-        let s = plugin_state(&reg, &["acme.b".into()], "acme");
+        let s = plugin_state(&reg, &ac(&["acme.b"], &[]), "acme");
         assert_eq!(s.modules.iter().map(|m| (m.id.as_str(), m.enabled)).collect::<Vec<_>>(), [("acme.a", false), ("acme.b", true)]);
         assert_eq!(s.skills.iter().map(|k| (k.id.as_str(), k.active)).collect::<Vec<_>>(), [("x", false), ("r", true)]);
-        let s = plugin_state(&reg, &["acme.a".into()], "acme");
+        let s = plugin_state(&reg, &ac(&["acme.a"], &[]), "acme");
         assert!(s.skills.iter().all(|k| k.active), "issues is on for all projects");
         assert!(owns_module(&reg, "acme", "acme.a") && !owns_module(&reg, "acme", "issues"));
+        assert!(owns_skill(&reg, "acme", "x") && !owns_skill(&reg, "acme", "i") && !owns_skill(&reg, "acme", "nope"));
+    }
+
+    fn ac(modules: &[&str], disabled: &[&str]) -> AgentContextConfig {
+        AgentContextConfig {
+            modules: modules.iter().map(|s| s.to_string()).collect(),
+            disabled_skills: disabled.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn switched_off_skills_are_not_active() {
+        let mut reg = ContextRegistry::builtin();
+        reg.add("acme.a", "A", "acme", "# A
+");
+        reg.add("acme.g", "G", "acme", "# G
+");
+        reg.add_skill(SkillSource::bundled("x", "acme", "/x".into(), vec!["acme.a".into()]));
+        reg.add_skill(SkillSource::bundled("y", "acme", "/y".into(), vec!["acme.a".into()]));
+        reg.add_skill(SkillSource::bundled("g1", "acme", "/g1".into(), vec!["acme.g".into()]));
+        reg.add_skill(SkillSource::bundled("g2", "acme", "/g2".into(), vec!["acme.g".into()]));
+        let reg = reg.with_global(vec!["acme.g".into()]).with_disabled_skills(vec!["g2".into()]);
+        let s = plugin_state(&reg, &ac(&["acme.a"], &["y"]), "acme");
+        let row = |id: &str| s.skills.iter().find(|k| k.id == id).unwrap().clone();
+        assert!(row("x").active && !row("x").disabled);
+        assert!(!row("y").active && row("y").disabled && !row("y").disabled_global);
+        assert!(row("g1").active, "on for all projects");
+        assert!(!row("g2").active && row("g2").disabled_global);
     }
 }

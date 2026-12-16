@@ -332,19 +332,24 @@ fn global_on(registry: &ContextRegistry) -> BTreeSet<&str> {
     known(registry, registry.global())
 }
 
-/// Skills for the user-wide directories: every required module is on for all projects (`global`).
+/// Skills for the user-wide directories: every required module is on for all projects (`global`)
+/// and the skill is not turned off for all projects ([`ContextRegistry::disabled_skills`]).
 pub fn user_skills<'a>(registry: &'a ContextRegistry, global: &[String]) -> Vec<&'a SkillSource> {
-    skills_for(registry, &known(registry, global))
+    skills_for(registry, &known(registry, global)).into_iter().filter(|s| !registry.is_skill_disabled(&s.id)).collect()
 }
 
 /// Skills for the project directories: their modules are on (for the project or for all
 /// projects) and not already through the modules on for all projects alone (those skills are in
-/// the user-wide directories).
-pub fn project_skills<'a>(registry: &'a ContextRegistry, modules: &[String]) -> Vec<&'a SkillSource> {
+/// the user-wide directories), and the skill is turned off neither for the project (`disabled`,
+/// `agentContext.disabledSkills`) nor for all projects.
+pub fn project_skills<'a>(registry: &'a ContextRegistry, modules: &[String], disabled: &[String]) -> Vec<&'a SkillSource> {
     let global = global_on(registry);
     let mut on = global.clone();
     on.extend(modules.iter().filter(|m| registry.get(m).is_some()).map(String::as_str));
-    skills_for(registry, &on).into_iter().filter(|s| !s.wanted_with(&global)).collect()
+    skills_for(registry, &on)
+        .into_iter()
+        .filter(|s| !s.wanted_with(&global) && !registry.is_skill_disabled(&s.id) && !disabled.contains(&s.id))
+        .collect()
 }
 
 /// Does `agent` take part in a project with these context files?
@@ -372,7 +377,7 @@ pub fn sync_project(
     registry: &ContextRegistry,
 ) -> Result<(Vec<SkillsDirReport>, Vec<CliPermissionChange>)> {
     let local: AgentSetupLocal = tx.read_singleton()?;
-    let wanted = project_skills(registry, &ac.modules);
+    let wanted = project_skills(registry, &ac.modules, &ac.disabled_skills);
     let any_on = ac.modules.iter().chain(registry.global()).any(|m| registry.get(m).is_some());
 
     // `cliPermission` rules.
@@ -888,6 +893,67 @@ mod tests {
         let (r, now) = sync_user_dirs(&reg, &[], &[], &now).unwrap();
         assert_eq!(r[0].removed, ["b-one"]);
         assert!(now.is_empty() && !user.exists() && home.path().join(".agent").is_dir());
+    }
+
+    #[test]
+    fn per_skill_switches_remove_and_restore_one_skill() {
+        let f = fixture();
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "alpha").unwrap();
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "beta").unwrap();
+        assert_eq!(skills_on_disk(&f), [RECORD_FILE, "a-one", "ab-both", "b-one"]);
+        // Off for the project: removed like a module turned off; the others stay.
+        let rep = writer::set_skill(&f.p.store, &f.reg, &actor(), "ab-both", false).unwrap();
+        assert_eq!(rep.skills[0].removed, ["ab-both"]);
+        assert_eq!(skills_on_disk(&f), [RECORD_FILE, "a-one", "b-one"]);
+        let ac = crate::domains::project_config::read(&f.p.store).unwrap().agent_context;
+        assert_eq!(ac.disabled_skills, ["ab-both"], "kept in the shared project config");
+        // Idempotent; stays off across a module toggle.
+        writer::set_skill(&f.p.store, &f.reg, &actor(), "ab-both", false).unwrap();
+        writer::disable_module(&f.p.store, &f.reg, &actor(), "beta").unwrap();
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "beta").unwrap();
+        assert_eq!(skills_on_disk(&f), [RECORD_FILE, "a-one", "b-one"]);
+        // On again: written again.
+        let rep = writer::set_skill(&f.p.store, &f.reg, &actor(), "ab-both", true).unwrap();
+        assert_eq!(rep.skills[0].written, ["ab-both"]);
+        assert!(crate::domains::project_config::read(&f.p.store).unwrap().agent_context.disabled_skills.is_empty());
+        // An edited copy is kept when switched off.
+        std::fs::write(root(&f).join(".agent/skills/a-one/SKILL.md"), "mine
+").unwrap();
+        let rep = writer::set_skill(&f.p.store, &f.reg, &actor(), "a-one", false).unwrap();
+        assert_eq!(rep.skills[0].edited, ["a-one"]);
+        assert_eq!(writer::set_skill(&f.p.store, &f.reg, &actor(), "nope", false).unwrap_err().code, crate::error::ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn skills_off_for_all_projects_go_nowhere() {
+        let f = fixture();
+        let app = crate::testing::TempApp::new();
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join(".agent")).unwrap();
+        let user = home.path().join(".agent/skills");
+        let target = crate::context::global::GlobalContextTarget {
+            provider_id: "agent".into(),
+            display_name: "Agent".into(),
+            path: home.path().join(".agent/AGENT.md").display().to_string(),
+            available: true,
+            skills_dir: Some(user.display().to_string()),
+        };
+        let g = crate::context::global::set_global_module(&app.db, &f.reg, &[target.clone()], "beta", true).unwrap();
+        assert_eq!(g.skills[0].written, ["b-one"]);
+        let g = crate::context::global::set_global_skill(&app.db, &f.reg, &[target.clone()], "b-one", false).unwrap();
+        assert_eq!(g.skills[0].removed, ["b-one"], "the stale registry does not matter: the stored list counts");
+        assert_eq!(crate::context::global::disabled_skills(&app.db).unwrap(), ["b-one"]);
+        // Projects built with the list leave it out too.
+        let reg = f.reg.clone().with_global(vec!["beta".into()]).with_disabled_skills(vec!["b-one".into()]);
+        writer::enable_module(&f.p.store, &reg, &actor(), "alpha").unwrap();
+        assert_eq!(skills_on_disk(&f), [RECORD_FILE, "a-one", "ab-both"]);
+        let reg = reg.with_disabled_skills(vec!["ab-both".into()]);
+        writer::sync(&f.p.store, &reg, &actor(), false).unwrap();
+        assert_eq!(skills_on_disk(&f), [RECORD_FILE, "a-one"]);
+        // On again for all projects.
+        let g = crate::context::global::set_global_skill(&app.db, &f.reg, &[target], "b-one", true).unwrap();
+        assert_eq!(g.skills[0].written, ["b-one"]);
+        assert!(crate::context::global::disabled_skills(&app.db).unwrap().is_empty());
     }
 
     #[test]

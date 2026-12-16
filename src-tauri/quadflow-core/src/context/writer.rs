@@ -148,7 +148,8 @@ pub fn sync(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor, r
     let source_errors = if registry.remote_sources().is_empty() {
         Vec::new()
     } else {
-        super::sources::ensure_for_project(registry, &project_config::read(project)?.agent_context.modules)
+        let ac = project_config::read(project)?.agent_context;
+        super::sources::ensure_for_project(registry, &ac.modules, &ac.disabled_skills)
     };
     project.write(actor, |tx| {
         let cfg: project_config::ProjectConfig = tx.read_singleton()?;
@@ -227,6 +228,8 @@ pub fn update_config(
     let mut seen = std::collections::HashSet::new();
     ac.modules.retain(|m| seen.insert(m.clone()));
     let mut seen = std::collections::HashSet::new();
+    ac.disabled_skills.retain(|m| seen.insert(m.clone()));
+    let mut seen = std::collections::HashSet::new();
     for f in &ac.files {
         validate_file_name(f)?;
     }
@@ -245,9 +248,9 @@ pub fn enable_module(project: &ProjectStore, registry: &ContextRegistry, actor: 
         return Err(unknown_module(registry, id));
     }
     // The skills it brings from outside sources are downloaded first: offline, it stays off.
-    let modules = project_config::read(project)?.agent_context.modules;
-    if !modules.iter().any(|m| m == id) {
-        super::sources::ensure_for_enable(registry, &modules, id, false)?;
+    let ac = project_config::read(project)?.agent_context;
+    if !ac.modules.iter().any(|m| m == id) {
+        super::sources::ensure_for_enable(registry, &ac.modules, &ac.disabled_skills, id, false)?;
     }
     update_config(project, registry, actor, |ac| {
         if !ac.modules.iter().any(|m| m == id) {
@@ -277,6 +280,30 @@ pub fn reset_modules(project: &ProjectStore, registry: &ContextRegistry, actor: 
         Ok(())
     })
     .map(|(_, r)| r)
+}
+
+/// Turn a plugin skill on or off for the project (`agentContext.disabledSkills`) and sync: an
+/// off skill is removed from the project's skills directories like one whose module went off
+/// (an edited copy is kept), and written again when turned back on while its modules are on.
+/// Skills installed for all projects are switched with [`super::global::set_global_skill`].
+pub fn set_skill(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor, id: &str, enabled: bool) -> Result<ContextSyncReport> {
+    if registry.skill(id).is_none() {
+        return Err(unknown_skill(registry, id));
+    }
+    update_config(project, registry, actor, |ac| {
+        if enabled {
+            ac.disabled_skills.retain(|s| s != id);
+        } else if !ac.disabled_skills.iter().any(|s| s == id) {
+            ac.disabled_skills.push(id.to_string());
+        }
+        Ok(())
+    })
+    .map(|(_, r)| r)
+}
+
+pub fn unknown_skill(registry: &ContextRegistry, id: &str) -> CoreError {
+    let ids: Vec<&str> = registry.skills().iter().map(|s| s.id.as_str()).collect();
+    CoreError::not_found(format!("unknown skill {id:?}; known: {}", ids.join(", ")))
 }
 
 pub fn unknown_module(registry: &ContextRegistry, id: &str) -> CoreError {

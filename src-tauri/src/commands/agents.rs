@@ -270,6 +270,10 @@ pub(crate) fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> Cont
         log::warn!("[agents] all-projects context modules unavailable: {e}");
         Vec::new()
     });
+    let disabled = c.app_db().and_then(|db| global::disabled_skills(&db)).unwrap_or_else(|e| {
+        log::warn!("[agents] skills switched off for all projects unavailable: {e}");
+        Vec::new()
+    });
     match state.registry(c) {
         Ok(reg) => {
             let db = c.app_db().ok();
@@ -282,6 +286,7 @@ pub(crate) fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> Cont
         }
     }
     .with_global(globals)
+    .with_disabled_skills(disabled)
 }
 
 /// The user-wide instruction files of the active providers (`QUADFLOW_HOME_DIR` overrides home).

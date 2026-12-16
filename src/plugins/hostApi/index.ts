@@ -615,6 +615,8 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
       state: (o) => inv('agentContext.state', { projectRoot: o?.projectRoot }),
       setModule: (moduleId, enabled, o) =>
         inv('agentContext.setModule', { module: moduleId, enabled, allProjects: o?.allProjects ?? false, projectRoot: o?.projectRoot }),
+      setSkill: (skillId, enabled, o) =>
+        inv('agentContext.setSkill', { skill: skillId, enabled, allProjects: o?.allProjects ?? false, projectRoot: o?.projectRoot }),
       syncSkills: (o) => inv('agentContext.syncSkills', { projectRoot: o?.projectRoot }),
     },
     events: {

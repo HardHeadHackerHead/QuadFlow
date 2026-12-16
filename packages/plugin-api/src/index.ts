@@ -674,8 +674,15 @@ export interface PluginContextSkill {
   requiresAny: string[]
   /** `<pluginId>/<sourceId>` of the outside source it comes from; `null` for a bundled skill. */
   source: string | null
-  /** Its modules are on for the project (or for all projects): the agents get it. */
+  /**
+   * Its modules are on for the project (or for all projects) and it is not switched off: the
+   * agents get it.
+   */
   active: boolean
+  /** Switched off for the project with {@link AgentContextApi.setSkill} (API 1.10; absent before). */
+  disabled?: boolean
+  /** Switched off for all projects (API 1.10; absent before). */
+  disabledGlobal?: boolean
 }
 /** One of the plugin's `agentSkillSources` in {@link PluginAgentContextState}. */
 export interface PluginSkillSourceStatus {
@@ -723,6 +730,14 @@ export interface AgentContextApi {
    * the plugin's sources cannot be downloaded.
    */
   syncSkills(o?: { projectRoot?: string }): Promise<PluginAgentContextState>
+  /**
+   * API 1.10 — switch one of the plugin's own skills off (or on again) while its modules are on:
+   * for the project (kept in `agentContext.disabledSkills` of `.quadflow/config.json`, shared with
+   * the project) or, with `allProjects`, for every project (a skill switched off there is written
+   * nowhere). An off skill is removed like one whose module went off; an edited copy is kept.
+   * Feature-detect with `ctx.api.has('agentContext.setSkill')`.
+   */
+  setSkill(skillId: string, enabled: boolean, o?: { allProjects?: boolean; projectRoot?: string }): Promise<PluginAgentContextState>
 }
 
 // ---------------------------------------------------------------------------
@@ -1080,7 +1095,7 @@ export interface PluginContext {
   readonly data: DataApi
   readonly terminals: TerminalsApi
   readonly agents: AgentsApi
-  /** API 1.9 — the plugin's own agent context modules and skills. */
+  /** API 1.9 — the plugin's own agent context modules and skills (per-skill switches: 1.10). */
   readonly agentContext: AgentContextApi
   readonly events: EventsApi
   readonly storage: StorageApi

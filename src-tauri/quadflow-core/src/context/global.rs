@@ -38,6 +38,8 @@ pub const KEY_GLOBAL_MODULES: &str = "globalModules";
 pub const KEY_GLOBAL_FILES: &str = "globalFiles";
 /// User-wide skills directories that hold skills QuadFlow wrote (`string[]`), for cleanup.
 pub const KEY_GLOBAL_SKILL_DIRS: &str = "globalSkillDirs";
+/// Plugin skills turned off for all projects (`string[]`), whatever modules are on.
+pub const KEY_DISABLED_SKILLS: &str = "disabledSkills";
 /// Home directory override for the user-wide files (tests, isolated runs).
 pub const ENV_HOME_DIR: &str = "QUADFLOW_HOME_DIR";
 
@@ -185,6 +187,11 @@ pub fn global_modules(db: &AppDb) -> Result<Vec<String>> {
     string_list(db, KEY_GLOBAL_MODULES)
 }
 
+/// Skills turned off for all projects ([`ContextRegistry::with_disabled_skills`]).
+pub fn disabled_skills(db: &AppDb) -> Result<Vec<String>> {
+    string_list(db, KEY_DISABLED_SKILLS)
+}
+
 /// The managed region of the user-wide files; `None` when no known module is on.
 pub fn render_global_region(registry: &ContextRegistry, modules: &[String]) -> Option<String> {
     let known: Vec<_> = modules.iter().filter_map(|m| registry.get(m)).collect();
@@ -232,6 +239,15 @@ fn remove_from(path: &Path, provider_id: Option<String>) -> Result<Option<Global
 /// start marker instead of failing.
 pub fn sync_global(db: &AppDb, registry: &ContextRegistry, targets: &[GlobalContextTarget], repair: bool) -> Result<GlobalContextSyncReport> {
     let modules = global_modules(db)?;
+    // The skills turned off for all projects, as stored (the registry may predate a change).
+    let disabled = disabled_skills(db)?;
+    let with_disabled;
+    let registry = if registry.disabled_skills() == disabled.as_slice() {
+        registry
+    } else {
+        with_disabled = registry.clone().with_disabled_skills(disabled);
+        &with_disabled
+    };
     let recorded = string_list(db, KEY_GLOBAL_FILES)?;
     let region = render_global_region(registry, &modules);
     let mut report = GlobalContextSyncReport {
@@ -332,7 +348,7 @@ pub fn set_global_module(
         }
         if !modules.iter().any(|m| m == id) {
             // The skills it brings from outside sources are downloaded first: offline, it stays off.
-            super::sources::ensure_for_enable(registry, &[], id, true)?;
+            super::sources::ensure_for_enable(registry, &[], &[], id, true)?;
             modules.push(id.to_string());
         }
     } else {
@@ -343,6 +359,29 @@ pub fn set_global_module(
         }
     }
     set_global_modules(db, &modules)?;
+    sync_global(db, registry, targets, false)
+}
+
+/// Turn plugin skill `id` on or off for all projects (`context/disabledSkills`) and sync the
+/// user-wide skills directories. Projects follow on their next sync (with a registry built with
+/// the new list): an off skill is written nowhere.
+pub fn set_global_skill(
+    db: &AppDb,
+    registry: &ContextRegistry,
+    targets: &[GlobalContextTarget],
+    id: &str,
+    enabled: bool,
+) -> Result<GlobalContextSyncReport> {
+    if registry.skill(id).is_none() {
+        return Err(super::writer::unknown_skill(registry, id));
+    }
+    let mut list = disabled_skills(db)?;
+    if enabled {
+        list.retain(|s| s != id);
+    } else if !list.iter().any(|s| s == id) {
+        list.push(id.to_string());
+    }
+    settings::set(db, SETTINGS_NS, KEY_DISABLED_SKILLS, serde_json::Value::Array(list.into_iter().map(serde_json::Value::String).collect()))?;
     sync_global(db, registry, targets, false)
 }
 

@@ -43,6 +43,11 @@ pub struct AgentContextConfig {
     /// Context files to manage, e.g. `["AGENTS.md"]` (each provider's `contextFile`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// Plugin skills turned off for the project although their modules are on (per-skill switches,
+    /// plugin-system.md §9.3, API 1.10). Skills installed for all projects are switched in the app
+    /// setting `context/disabledSkills` instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_skills: Vec<String>,
 }
 
 impl Default for ProjectConfig {

@@ -593,6 +593,12 @@ export type AgentContextConfig_Deserialize = {
 	modules?: string[],
 	/**  Context files to manage, e.g. `["AGENTS.md"]` (each provider's `contextFile`). */
 	files?: string[],
+	/**
+	 *  Plugin skills turned off for the project although their modules are on (per-skill switches,
+	 *  plugin-system.md §9.3, API 1.10). Skills installed for all projects are switched in the app
+	 *  setting `context/disabledSkills` instead.
+	 */
+	disabledSkills?: string[],
 };
 
 export type AgentContextConfig_Serialize = {
@@ -600,6 +606,12 @@ export type AgentContextConfig_Serialize = {
 	modules?: string[],
 	/**  Context files to manage, e.g. `["AGENTS.md"]` (each provider's `contextFile`). */
 	files?: string[],
+	/**
+	 *  Plugin skills turned off for the project although their modules are on (per-skill switches,
+	 *  plugin-system.md §9.3, API 1.10). Skills installed for all projects are switched in the app
+	 *  setting `context/disabledSkills` instead.
+	 */
+	disabledSkills?: string[],
 };
 
 export type AgentContextDoc = {

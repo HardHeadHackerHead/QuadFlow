@@ -752,6 +752,8 @@ export interface AgentContextApi {
   state(o?: { projectRoot?: string }): Promise<PluginAgentContextState>
   setModule(moduleId: string, enabled: boolean, o?: { allProjects?: boolean; projectRoot?: string }): Promise<PluginAgentContextState>
   syncSkills(o?: { projectRoot?: string }): Promise<PluginAgentContextState>   // after moving a source's pin
+  // API 1.10: one of its own skills off (or on again) while its modules are on
+  setSkill(skillId: string, enabled: boolean, o?: { allProjects?: boolean; projectRoot?: string }): Promise<PluginAgentContextState>
 }
 ```
 
@@ -1195,6 +1197,15 @@ someone else's skill pack, kept and released by its author — with `agentSkillS
   cached, permitted); `setModule(id, on, { allProjects })` flips one of the plugin's **own**
   modules (others are refused); `syncSkills()` re-syncs. No permission: only what the manifest
   declares.
+- **Per-skill switches** (API 1.10): `setSkill(id, on, { allProjects })` switches one of the
+  plugin's **own** skills off within modules that are on (e.g. one skill of a group). Off for the
+  project is stored in `agentContext.disabledSkills` of `.quadflow/config.json` (shared with the
+  project like the modules); off for all projects in the app setting `context/disabledSkills`
+  (such a skill is written nowhere, neither user-wide nor into projects). An off skill is removed
+  like one whose module went off (an edited copy is kept) and written again when switched back on.
+  A skill installed for all projects (its modules on for all projects) can only be switched for
+  all projects. `state()` reports `disabled` / `disabledGlobal` per skill and `active` accounts for
+  them.
 
 ---
 

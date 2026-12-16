@@ -446,16 +446,18 @@ pub fn ensure(registry: &ContextRegistry, wanted: &[&SkillSource]) -> Vec<SkillS
     issues
 }
 
-/// [`ensure`] the skills a project with `modules` on gets (its own and the user-wide ones).
-pub fn ensure_for_project(registry: &ContextRegistry, modules: &[String]) -> Vec<SkillSourceIssue> {
-    let mut wanted = super::skills::project_skills(registry, modules);
+/// [`ensure`] the skills a project with `modules` on (and the skills `disabled` off) gets (its own
+/// and the user-wide ones).
+pub fn ensure_for_project(registry: &ContextRegistry, modules: &[String], disabled: &[String]) -> Vec<SkillSourceIssue> {
+    let mut wanted = super::skills::project_skills(registry, modules, disabled);
     wanted.extend(super::skills::user_skills(registry, registry.global()));
     ensure(registry, &wanted)
 }
 
 /// Turning `module` on (for a project with `modules`, or for all projects): download what it
 /// needs first, and fail with the reason when a source it needs cannot be downloaded.
-pub fn ensure_for_enable(registry: &ContextRegistry, modules: &[String], module: &str, all_projects: bool) -> Result<()> {
+/// `disabled`: the project's skills turned off (`agentContext.disabledSkills`).
+pub fn ensure_for_enable(registry: &ContextRegistry, modules: &[String], disabled: &[String], module: &str, all_projects: bool) -> Result<()> {
     let mut on: Vec<String> = modules.to_vec();
     on.push(module.to_string());
     let wanted: Vec<&SkillSource> = if all_projects {
@@ -463,7 +465,7 @@ pub fn ensure_for_enable(registry: &ContextRegistry, modules: &[String], module:
         g.push(module.to_string());
         super::skills::user_skills(registry, &g)
     } else {
-        super::skills::project_skills(registry, &on)
+        super::skills::project_skills(registry, &on, disabled)
     };
     let needs: Vec<&SkillSource> = wanted.into_iter().filter(|s| s.modules().any(|m| m == module)).collect();
     match ensure(registry, &needs).into_iter().next() {
