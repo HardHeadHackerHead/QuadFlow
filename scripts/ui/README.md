@@ -155,6 +155,7 @@ pushing. To keep screenshots, set `QF_UI_SHOTS_DIR=<dir>`.
 | `workspaces.test.mjs` | Two layouts, back-and-forth and rapid switching, rename, and both layouts plus the new name surviving a full restart (`launch({ runDir })` on the same data dir) |
 | `theme.test.mjs` | Light theme: the Settings theme switch, Escape closing Settings, the light remap of dark-tuned palette classes (`text-green-400`, `bg-white/10`; see the end of `packages/ui/src/tokens.css`), terminal tiles and a plugin's attached run terminal following the terminal palette |
 | `ideas.test.mjs` | Ideas and Projects (discovery) tiles (see below) |
+| `agent-chat-show.test.mjs` | Answers to `quadflow show` pages in Agent Chat (loaded unpacked): a form's draft saved while typing and restored after switching projects and back, `show answer --wait` showing "Waiting for your answer" and returning on submit, Edit answer, and a wait in another project giving a toast (Go there) and a sidebar badge that end with the wait, also when the waiting command is killed. Never touches `~/.claude`: the chat's session lookups are answered from a temp folder through its context object |
 | `issues.test.mjs` | Issues and the Kanban board (see below) |
 | `plugin-cli.test.mjs`, `plans`, `ship`, `chat`, `missions`, `github`, `code-quality`, `scripts`, `editor`, `tui`, `web-preview`, `external-apps`, `youtube-live`, `obs-tracker`, `discord-bot`, `local-titles`, `usage-monitor` | One test per plugin, following the `ideas.test.mjs` pattern |
 
