@@ -391,7 +391,8 @@ function qfStepsSetup() {
 if (typeof QF_STEPS_EXPORT === 'function') QF_STEPS_EXPORT({ jsonWords: qfJsonWords, stepsMode: qfStepsMode, pages: qfPages })
 if (typeof addEventListener === 'function') {
 addEventListener('qf:lock', function () { for (var i = 0; i < qfSteppers.length; i++) { var S = qfSteppers[i]; if (locked) { S.user = false; S.resume() } else if (S.onReview()) S.paint() } })
-addEventListener('qf:answer', function () { for (var i = 0; i < qfSteppers.length; i++) qfSteppers[i].resume() })
+// Only a saved draft / answer moves the form on; a fresh page (no answer yet) starts at step 1.
+addEventListener('qf:answer', function (e) { if (!e.detail || e.detail.data == null) return; for (var i = 0; i < qfSteppers.length; i++) qfSteppers[i].resume() })
 addEventListener('qf:edit', function () { for (var i = 0; i < qfSteppers.length; i++) qfSteppers[i].go(1e9, false) })
 // Components finish rendering after the forms start: a review shown by then is written again.
 addEventListener('load', function () { for (var i = 0; i < qfSteppers.length; i++) if (qfSteppers[i].onReview()) qfSteppers[i].paint() })
