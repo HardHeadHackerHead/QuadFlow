@@ -317,3 +317,40 @@ test('parseProcStatus reads Claude Code process registry status', () => {
   assert.equal(isWaiting(parseProcStatus('{"status":"busy"}')), false)
   assert.equal(parseProcStatus('nope'), null)
 })
+
+// Claude Code 2.1.321 after `/model sonnet` with a cached conversation (screen as in the terminal).
+const MODEL_SWITCH = [
+  '✻ Brewed for 2s · done 7:54 PM',
+  '',
+  '> /model sonnet',
+  '────────────────────────────────────────────────────────────────────────',
+  'Switch model?',
+  'Your next response will be slower and use more tokens',
+  '',
+  'This conversation is cached for the current model. Switching to Sonnet',
+  '5.5 means the full history gets re-read.',
+  '',
+  '❯ 1. Yes, switch to Sonnet 5.5',
+  '  2. No, go back',
+]
+
+test('detects a titled confirmation dialog (Switch model?) with its body as paragraphs', () => {
+  const p = detectPermissionPrompt(MODEL_SWITCH)
+  assert.ok(p)
+  assert.equal(p.form, 'dialog')
+  assert.equal(p.title, 'Switch model?')
+  assert.equal(p.question, '')
+  assert.deepEqual(p.detail, [
+    'Your next response will be slower and use more tokens',
+    'This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read.',
+  ])
+  assert.deepEqual(p.options.map((o) => [o.key, o.label]), [['1', 'Yes, switch to Sonnet 5.5'], ['2', 'No, go back']])
+  assert.equal(p.selectedIndex, 0)
+})
+
+test('a titled question in the reply followed by the input box is not a dialog', () => {
+  const screen = [...MODEL_SWITCH.slice(0, -2), '  1. Yes, switch to Sonnet 5.5', '  2. No, go back', '', '────────────────', '> ', '  ? for shortcuts']
+  assert.equal(detectPermissionPrompt(screen), null)
+  // A permission prompt keeps its form.
+  assert.equal(detectPermissionPrompt(BASH_21)?.form, 'permission')
+})

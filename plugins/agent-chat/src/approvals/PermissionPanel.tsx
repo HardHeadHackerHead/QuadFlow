@@ -40,6 +40,7 @@ const ICON: Record<string, string> = {
   network: '⇄',
   agent: '◆',
   tool: '⚙',
+  dialog: '?',
 }
 
 const ROLE_CLASS: Record<OptionRole, string> = {
@@ -114,7 +115,7 @@ export function PermissionPanel(p: PermissionPanelProps) {
   const fieldRole = field === null ? null : roles[field]
 
   return (
-    <div ref={ref} className={`qf-ac__appr qf-ac__appr--${subject.kind}`} role="alertdialog" aria-label={`${subject.title}: ${prompt.question}`} data-testid="agent-chat-permission">
+    <div ref={ref} className={`qf-ac__appr qf-ac__appr--${subject.kind}`} role="alertdialog" aria-label={prompt.question ? `${subject.title}: ${prompt.question}` : subject.title} data-testid="agent-chat-permission">
       <div className="qf-ac__apprhead">
         <span className="qf-ac__appricon" aria-hidden>
           {ICON[subject.kind] ?? '⚙'}
@@ -147,9 +148,19 @@ export function PermissionPanel(p: PermissionPanelProps) {
           <Markdown text={plan} />
         </div>
       )}
-      {!item && screenDetail.length > 0 && <pre className="qf-ac__apprdetail">{screenDetail.join('\n')}</pre>}
+      {!item &&
+        screenDetail.length > 0 &&
+        (prompt.form === 'dialog' ? (
+          screenDetail.map((para, i) => (
+            <p key={i} className={i === 0 ? 'qf-ac__apprlead' : 'qf-ac__apprnote'}>
+              {para}
+            </p>
+          ))
+        ) : (
+          <pre className="qf-ac__apprdetail">{screenDetail.join('\n')}</pre>
+        ))}
 
-      <div className="qf-ac__apprq">{prompt.question}</div>
+      {prompt.question && <div className="qf-ac__apprq">{prompt.question}</div>}
       <div className="qf-ac__appropts" role="group">
         {prompt.options.map((o, i) => (
           <button
@@ -205,7 +216,7 @@ export function PermissionPanel(p: PermissionPanelProps) {
           <span>Answering…</span>
         ) : (
           <span>
-            <kbd>1</kbd>–<kbd>{prompt.options.length}</kbd> choose{deny >= 0 && <> · <kbd>Esc</kbd> deny</>}
+            <kbd>1</kbd>–<kbd>{prompt.options.length}</kbd> choose{deny >= 0 && <> · <kbd>Esc</kbd> {prompt.form === 'dialog' ? 'cancel' : 'deny'}</>}
           </span>
         )}
         {p.error && <span className="qf-ac__apprerr">{p.error}</span>}

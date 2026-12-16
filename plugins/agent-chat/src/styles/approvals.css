@@ -435,3 +435,11 @@
   color: rgb(var(--qf-text-muted));
   font-size: 0.88em;
 }
+/* A titled dialog ("Switch model?"): its first line reads as the lead, the rest as notes. */
+.qf-ac__apprlead {
+  margin: 0;
+  font-weight: 600;
+}
+.qf-ac__appr--dialog p.qf-ac__apprnote {
+  margin: 0;
+}

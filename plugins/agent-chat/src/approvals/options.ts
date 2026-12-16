@@ -44,7 +44,7 @@ export function denyIndex(labels: readonly string[]): number {
   return fb >= 0 ? fb : roles.indexOf('deny')
 }
 
-export type PromptKind = 'command' | 'edit' | 'create' | 'read' | 'fetch' | 'search' | 'mcp' | 'plan' | 'network' | 'agent' | 'tool'
+export type PromptKind = 'command' | 'edit' | 'create' | 'read' | 'fetch' | 'search' | 'mcp' | 'plan' | 'network' | 'agent' | 'tool' | 'dialog'
 
 export interface PromptSubject {
   kind: PromptKind

@@ -5,6 +5,7 @@
  * - a tool permission prompt (screen-detected, believed while the transcript has a call waiting
  *   for its result or Claude Code's process status says it waits) → `PermissionPanel`,
  * - the plan approval of an ExitPlanMode call → `PermissionPanel` with the plan,
+ * - a titled confirmation dialog such as "Switch model?" after `/model` → `PermissionPanel`,
  * - the AskUserQuestion dialog read from the screen (Claude Code 2.1.3xx writes the call to the
  *   transcript only together with its answer) → `AskPanel` per question, `AskReviewPanel` for
  *   the review step; or, where the transcript has the call while it waits (older versions), one
@@ -114,6 +115,9 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
     if (shownAsk) return { kind: 'screenAsk', ask: shownAsk }
     const prompt = state.prompt
     if (!prompt) return null
+    // A titled confirmation (e.g. "Switch model?" after /model): not about a tool call, and its
+    // shape alone is strict enough (rule, heading question, options from Yes, nothing after).
+    if (prompt.form === 'dialog') return { kind: 'permission', prompt, pending: null }
     if (pending?.kind === 'plan') return { kind: 'plan', prompt, pending }
     // A prompt is only believed while a call waits for its result, or the process says it waits.
     if (pending || isWaiting(status)) return { kind: 'permission', prompt, pending }
@@ -231,7 +235,7 @@ export function ApprovalDockView({ approvals: a, cwd }: { approvals: Approvals; 
     )
   }
   const item = v.pending?.item ?? null
-  const subject = promptSubject(item, v.prompt.title)
+  const subject = v.prompt.form === 'dialog' ? { kind: 'dialog' as const, title: v.prompt.title, target: null, note: null } : promptSubject(item, v.prompt.title)
   const choose = (c: PermissionChoice) => {
     const steps = permissionSteps(v.prompt, c)
     void a.answer(steps, steps.length > 1 ? 5000 : 1500)

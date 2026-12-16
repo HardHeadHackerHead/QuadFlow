@@ -27,6 +27,23 @@
  *
  * Selecting: Claude Code's select list picks an option when its digit is pressed, so each option's
  * `key` is that digit (Esc = the "No" option).
+ *
+ * A second shape (`form: 'dialog'`): a confirmation whose heading is the question, e.g. after
+ * `/model sonnet` with a cached conversation (Claude Code 2.1.321):
+ *
+ *     ──────────────────────────────────────
+ *     Switch model?
+ *     Your next response will be slower and use more tokens
+ *
+ *     This conversation is cached for the current model. Switching to Sonnet
+ *     5.5 means the full history gets re-read.
+ *
+ *     ❯ 1. Yes, switch to Sonnet 5.5
+ *       2. No, go back
+ *
+ * Just as strict: a rule, the heading ending in `?` right below it, a few body lines, options from
+ * "Yes", nothing after them but hints. `title` is the heading, `detail` the body as paragraphs,
+ * `question` empty.
  */
 
 export interface PromptOption {
@@ -50,6 +67,8 @@ export interface PermissionPrompt {
   hints: string[]
   /** Index of the option the cursor (❯) is on; 0 when no marker was seen. */
   selectedIndex: number
+  /** `permission`: "Do you want …?" above the options; `dialog`: the heading is the question. */
+  form: 'permission' | 'dialog'
 }
 
 /** Box drawing / frame characters around Claude Code's dialogs. */
@@ -68,6 +87,53 @@ const SEARCH_LINES = 60
 const MAX_TRAILING = 3
 
 export function detectPermissionPrompt(screen: string[]): PermissionPrompt | null {
+  return detectQuestionPrompt(screen) ?? detectTitledDialog(screen)
+}
+
+/** A titled confirmation dialog (`form: 'dialog'`, see the header). */
+function detectTitledDialog(screen: string[]): PermissionPrompt | null {
+  const lines = screen.slice(-SEARCH_LINES)
+  // The last rule with a question heading right below it.
+  for (let r = lines.length - 1; r >= 0; r--) {
+    if (!isRule(lines[r])) continue
+    let h = r + 1
+    while (h < lines.length && clean(lines[h]) === '') h++
+    const heading = h < lines.length ? clean(lines[h]) : ''
+    if (!/\?$/.test(heading) || heading.length > 80 || OPTION.test(heading)) continue
+    const parsed = optionsBelow(lines, h + 1)
+    if (!parsed) return null
+    const { options, end } = parsed
+    const trailing = lines.slice(end).map(clean).filter((l) => l !== '' && !isRule(l))
+    if (trailing.length > MAX_TRAILING) return null
+    if (trailing.some((l) => OPTION.test(l) || /\?$/.test(l) || /^>\s?/.test(l) || /for shortcuts/i.test(l))) return null
+    // Body: the lines between heading and options as paragraphs (terminal wraps joined).
+    const body: string[] = []
+    let para = ''
+    for (let i = h + 1; i < lines.length; i++) {
+      const l = clean(lines[i])
+      if (/^(?:[❯›>▶►*]\s*)?1[.)]\s/.test(l)) break
+      if (l === '') {
+        if (para) body.push(para)
+        para = ''
+      } else para = para ? `${para} ${l}` : l
+    }
+    if (para) body.push(para)
+    const sel = options.findIndex((o) => o.selected)
+    return {
+      title: heading,
+      detail: body,
+      question: '',
+      options,
+      signature: `${heading}\n${options.map((o) => `${o.key}. ${o.label}`).join('\n')}`,
+      hints: trailing,
+      selectedIndex: sel >= 0 ? sel : 0,
+      form: 'dialog',
+    }
+  }
+  return null
+}
+
+function detectQuestionPrompt(screen: string[]): PermissionPrompt | null {
   const lines = screen.slice(-SEARCH_LINES)
   // Find the last question line; everything below it must be the options + hints.
   for (let q = lines.length - 1; q >= 0; q--) {
@@ -92,6 +158,7 @@ export function detectPermissionPrompt(screen: string[]): PermissionPrompt | nul
       signature: `${question}\n${options.map((o) => `${o.key}. ${o.label}`).join('\n')}`,
       hints: trailing,
       selectedIndex: sel >= 0 ? sel : 0,
+      form: 'permission',
     }
   }
   return null

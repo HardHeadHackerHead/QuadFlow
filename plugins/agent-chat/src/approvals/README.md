@@ -23,6 +23,10 @@ every answer is "find out the CLI is waiting, then press the keys the CLI's dial
   transcript has a tool call without its result in the current turn, or Claude Code's process
   status is `waiting`.
 - **Plan approval**: the same screen prompt while an `ExitPlanMode` call is pending.
+- **Titled confirmation** (`form: 'dialog'`): a dialog whose heading is the question, e.g.
+  "Switch model?" after `/model sonnet` with a cached conversation (2.1.321). Shown whenever it is
+  on screen (no tool call is involved): a rule, the heading ending in `?`, body lines, options
+  from "Yes", nothing after them but hints. The card shows the body; a digit picks, Esc cancels.
 - **Question**: read from the screen. Claude Code 2.1.3xx writes the `AskUserQuestion` call to
   the transcript only together with its answer (measured: dialog open at 07:50:12, process status
   `waiting "input needed"`; call + result appended at 07:50:21), so while the dialog is open the
