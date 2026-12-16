@@ -27,6 +27,7 @@ import { encodeMessage } from './interaction/input'
 import { collectArtifacts } from './artifacts/model'
 import { ResumeDock } from './composer/ResumeDock'
 import { ShowContext } from './show/context'
+import { agentReads, type AgentReads } from './show/reads'
 
 /** The longest a Run command is shown as running without its output arriving. */
 const RUNNING_SHELL_MS = 30 * 60 * 1000
@@ -142,7 +143,15 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
 
   // Timeline (src/nav/): live status, rewind / edit & resend, rename.
   const live = useLive(ctx, terminalId, state?.transcript)
-  const showCtx = useMemo(() => ({ terminalId }), [terminalId])
+  // Pages' answers as this chat's transcript tells them (a wait running or stopped, a read, a mention).
+  const readsKey = useRef<{ key: string; map: ReadonlyMap<string, AgentReads> }>({ key: '', map: new Map() })
+  const reads = useMemo(() => {
+    const map = agentReads(state?.transcript.items ?? [])
+    const key = JSON.stringify([...map])
+    if (key !== readsKey.current.key) readsKey.current = { key, map }
+    return readsKey.current.map
+  }, [state?.transcript])
+  const showCtx = useMemo(() => ({ terminalId, reads }), [terminalId, reads])
   const rewind = useRewind({ ctx, terminalId, providerId, transcript: state?.transcript, cwd })
   // Rows' actions: rewind, and "Run" on `! command` lines (Claude Code's shell prefix).
   // A `! command` started from Run: Claude Code writes it and its output to the transcript only

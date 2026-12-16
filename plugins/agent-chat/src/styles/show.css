@@ -1,6 +1,8 @@
 /* Pages shown with `quadflow show` (src/show/HtmlCard.tsx). */
 .qf-ac__htmlcard {
   background: rgb(var(--qf-bg-elevated));
+  /* clip, not hidden: the answer bar sticks to the bottom of the chat's scroller. */
+  overflow: clip;
 }
 .qf-ac__htmlhead {
   border-bottom: 1px solid rgb(var(--qf-border));
@@ -152,4 +154,106 @@
 }
 .qf-ac__htmlcard--full .qf-ac__ansbar {
   flex: none;
+}
+
+/* The bar sticks to the bottom of the chat while the page is taller than the view. */
+.qf-ac__ansbar--sticky {
+  position: sticky;
+  /* The scroller's bottom padding (base.css .qf-ac__scroll) shrinks the sticky area: sit on its edge. */
+  bottom: -24px;
+  z-index: 3;
+  background: rgb(var(--qf-bg-elevated) / 0.94);
+  backdrop-filter: blur(6px);
+  border-radius: 0 0 var(--ac-radius, 10px) var(--ac-radius, 10px);
+}
+.qf-ac__ansdot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: rgb(var(--qf-primary));
+  vertical-align: 1px;
+  animation: qf-ac-anspulse 1.6s ease-in-out infinite;
+}
+.qf-ac__htmlbtn--outline {
+  color: rgb(var(--qf-text));
+  border-color: rgb(var(--qf-border));
+}
+.qf-ac__htmlbtn--outline:hover {
+  border-color: rgb(var(--qf-text-muted) / 0.6);
+}
+.qf-ac__htmlbtn--primary,
+.qf-ac__htmlbtn--solid {
+  color: #fff;
+  background: rgb(var(--qf-primary));
+  border-color: rgb(var(--qf-primary));
+  font-weight: 600;
+}
+.qf-ac__htmlbtn--primary:hover,
+.qf-ac__htmlbtn--solid:hover {
+  color: #fff;
+  background: rgb(var(--qf-primary));
+  border-color: rgb(var(--qf-primary));
+  filter: brightness(1.1);
+}
+.qf-ac__htmlbtn--icon {
+  padding: 2px 6px;
+}
+.qf-ac__htmlbtn:focus-visible {
+  outline: 2px solid rgb(var(--qf-primary));
+  outline-offset: 1px;
+}
+/* After a submit / skip: a clear confirmation. */
+.qf-ac__ansbar--done {
+  padding: 8px 10px;
+  background: rgb(var(--qf-success, 34 197 94) / 0.07);
+}
+.qf-ac__ansbar--done[data-after='tell'] {
+  background: rgb(var(--qf-primary) / 0.08);
+}
+.qf-ac__ansdone {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  animation: qf-ac-fade 0.2s ease;
+}
+.qf-ac__ansdone-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(var(--qf-success, 34 197 94));
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+.qf-ac__ansdone--tell .qf-ac__ansdone-icon,
+.qf-ac__ansdone--sent .qf-ac__ansdone-icon {
+  background: rgb(var(--qf-primary));
+}
+.qf-ac__ansdone--skipped .qf-ac__ansdone-icon,
+.qf-ac__ansdone--saved .qf-ac__ansdone-icon {
+  background: rgb(var(--qf-text-muted));
+}
+.qf-ac__ansdone-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.qf-ac__ansdone-text b {
+  color: rgb(var(--qf-text));
+  font-weight: 600;
+}
+.qf-ac__ansdone-text span {
+  color: rgb(var(--qf-text-muted));
+  font-size: 0.95em;
+}
+/* A stuck answer bar sits where "Jump to latest" floats: the button moves above it. */
+.qf-ac__scrollwrap:has(.qf-ac__htmlcard--stuck) .qf-ac__jump {
+  bottom: 52px;
 }

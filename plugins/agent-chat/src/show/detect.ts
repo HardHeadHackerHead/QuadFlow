@@ -144,7 +144,7 @@ export function isShowCommand(command: string): boolean {
  * strings — except a quoted program path (`"C:\…\quadflow.exe"`). A command that writes a file
  * mentioning `quadflow show` must not count as showing a page.
  */
-function codeOnly(command: string): string {
+export function codeOnly(command: string): string {
   // Heredoc bodies: from the line after `<<[-]['"]?WORD['"]?` to the line that is just WORD.
   let c = command.replace(/<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1([^\n]*)\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, ' $3')
   // A quoted argument stays one word (`--project "C:\p" show` still parses), its text is gone.

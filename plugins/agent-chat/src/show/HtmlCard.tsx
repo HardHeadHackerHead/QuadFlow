@@ -11,8 +11,12 @@
  *
  * Pages can collect input (`qf.save` / `qf.submit` / `qf.skip`, or a plain form): the answer is
  * saved next to the render (answers.ts) and the agent reads it with `quadflow show answer <id>`.
- * The card shows whether an agent waits for it, Skip, Edit answer and, after a submit nobody
- * waited for, "Tell the agent?" (a note in the composer — never sent by itself).
+ * The card shows whether an agent waits for it and Skip; its bar sticks to the bottom of the chat
+ * while the page is taller than the view and offers Submit while the page's own button is out of
+ * view. After a submit it confirms what happened: sent to the waiting agent, read by the agent,
+ * or (nobody waits) "Tell the agent" (a note in the composer — never sent by itself) — with
+ * Change answer. Whether an agent waits comes from the waiting marker and this chat's transcript
+ * (reads.ts: a stopped wait whose command lived on does not count).
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
@@ -24,6 +28,8 @@ import { usePaths } from '../paths/context'
 import { parseShowOutput, renderCandidates, type ShownPage } from './detect.ts'
 import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, themeCss, type PageInit, type ThemeMode, type ThemeTokens } from './page.ts'
 import { answerState, tellAgentText } from './answer.ts'
+import { afterAnswer, agentWaits, type AfterAnswer } from './reads.ts'
+import { PAGE_ASSETS } from './kit/index.ts'
 import * as answers from './answers.ts'
 import { useShowContext } from './context.ts'
 import { composerBus } from '../composer/bus'
@@ -118,7 +124,30 @@ export const HtmlCard = memo(function HtmlCard({ item }: { item: ToolItem; cwd: 
  * (answers.ts). `onHeight(null)`: no height came (the page's scripts did not run); show it anyway.
  * `main`: the card's own frame (its scroll position is the one restored).
  */
-function PageFrame(p: { id: string; html: string; title: string; main: boolean; themeEl: () => HTMLElement | null; onHeight?: (h: number | null) => void; visible?: boolean }) {
+/** The page's submit button as it reports it (frame viewport coordinates). */
+export interface SubmitState {
+  can: boolean
+  top: number | null
+  bottom: number | null
+  label: string
+}
+
+function PageFrame(p: {
+  id: string
+  html: string
+  title: string
+  main: boolean
+  themeEl: () => HTMLElement | null
+  onHeight?: (h: number | null) => void
+  visible?: boolean
+  /** The main frame: its submit button, reveal requests and a way to post to it. */
+  onSubmitState?: (s: SubmitState) => void
+  onReveal?: (top: number, bottom: number) => void
+  postRef?: { current: ((m: Record<string, unknown>) => void) | null }
+}) {
+  const extra = useRef({ onSubmitState: p.onSubmitState, onReveal: p.onReveal })
+  extra.current = { onSubmitState: p.onSubmitState, onReveal: p.onReveal }
+  const postRef = p.postRef
   const frame = useRef<HTMLIFrameElement>(null)
   const onHeight = useRef(p.onHeight)
   onHeight.current = p.onHeight
@@ -152,7 +181,7 @@ function PageFrame(p: { id: string; html: string; title: string; main: boolean; 
           scrollY: main ? answers.getScroll(id) : 0,
           readOnly: snap?.readOnly ?? null,
         }
-        post({ type: 'load', html: buildPageHtml(html, t.mode, t.tokens, MAX_HEIGHT, init) })
+        post({ type: 'load', html: buildPageHtml(html, t.mode, t.tokens, MAX_HEIGHT, init, PAGE_ASSETS) })
         timer = window.setTimeout(() => onHeight.current?.(null), 2500)
       } else if (m.type === 'height') {
         window.clearTimeout(timer)
@@ -163,6 +192,10 @@ function PageFrame(p: { id: string; html: string; title: string; main: boolean; 
         void answers.save(id, m.status, m.data, post).then((ack) => post({ type: 'answer-ack', req: m.req, ...ack }))
       } else if (m.type === 'scroll') {
         if (main) answers.setScroll(id, m.y)
+      } else if (m.type === 'submit-state') {
+        extra.current.onSubmitState?.(m)
+      } else if (m.type === 'reveal') {
+        extra.current.onReveal?.(m.top, m.bottom)
       }
       // `link`: pages cannot navigate; links from untrusted content are not opened.
     }
@@ -180,13 +213,15 @@ function PageFrame(p: { id: string; html: string; title: string; main: boolean; 
     if (root) mo.observe(root, { attributes: true, attributeFilter: ['style', 'data-ac-mode'] })
     mo.observe(document.documentElement, { attributes: true })
     window.addEventListener('message', onMessage)
+    if (postRef) postRef.current = post
     return () => {
+      if (postRef && postRef.current === post) postRef.current = null
       window.clearTimeout(timer)
       mo.disconnect()
       offFrame()
       window.removeEventListener('message', onMessage)
     }
-  }, [html, id, main])
+  }, [html, id, main, postRef])
   return (
     <iframe
       ref={frame}
@@ -210,7 +245,8 @@ function useAnswer(id: string, attached: boolean): answers.AnswerSnapshot | null
 function ShownCard({ page }: { page: ShownPage }) {
   const paths = usePaths()
   const ctx = paths?.ctx
-  const { terminalId } = useShowContext()
+  const { terminalId, reads } = useShowContext()
+  const agentReads = reads.get(page.id) ?? null
   const sandboxed = ctx?.plugin?.isolation === 'sandboxed'
   const card = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
@@ -224,6 +260,11 @@ function ShownCard({ page }: { page: ShownPage }) {
   const projectRoot = paths?.env.projectRoot ?? null
   const home = paths?.env.home ?? null
   const answer = useAnswer(page.id, attached)
+  const [submit, setSubmit] = useState<SubmitState | null>(null)
+  const [submitHidden, setSubmitHidden] = useState(false)
+  const [stuck, setStuck] = useState(false)
+  const postRef = useRef<((m: Record<string, unknown>) => void) | null>(null)
+  const barRef = useRef<HTMLDivElement>(null)
   // Native child windows hide under the overlay (plugin-system.md §6.7).
   useOverlay(undefined, full)
 
@@ -294,6 +335,58 @@ function ShownCard({ page }: { page: ShownPage }) {
   )
   const themeEl = useCallback(() => card.current, [])
 
+  // Is the page's own submit button in view (else the bar offers Submit)? Is the bar stuck to the
+  // bottom of the chat (the chat's "Jump to latest" button moves up)?
+  const stickyBar = !!answer && (answer.usesAnswers || !!answer.waiting) && (answer.editing || (answerState(answer.file) !== 'submitted' && answerState(answer.file) !== 'declined'))
+  useEffect(() => {
+    if (!submit?.can && !stickyBar) {
+      setSubmitHidden(false)
+      setStuck(false)
+      return
+    }
+    const el = card.current
+    const scroller = scrollParent(el)
+    const check = () => {
+      const frame = el?.querySelector<HTMLIFrameElement>('.qf-ac__htmlbody iframe')
+      if (!frame || !el) return
+      const fr = frame.getBoundingClientRect()
+      const view = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+      const bar = barRef.current?.getBoundingClientRect()
+      setStuck(!!bar && stickyBar && el.getBoundingClientRect().bottom > view.bottom + 2 && bar.top < view.bottom)
+      if (!submit?.can) return setSubmitHidden(false)
+      const bottom = Math.min(view.bottom, bar && bar.top > view.top ? bar.top : view.bottom)
+      if (submit.top === null || submit.bottom === null) return setSubmitHidden(true)
+      const inFrame = submit.top >= 0 && submit.bottom <= fr.height + 1
+      const top = fr.top + submit.top
+      const bot = fr.top + submit.bottom
+      setSubmitHidden(!(inFrame && top >= view.top - 1 && bot <= bottom + 1))
+    }
+    check()
+    const target: EventTarget = scroller ?? window
+    target.addEventListener('scroll', check, { passive: true })
+    window.addEventListener('resize', check)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null
+    if (ro && el) ro.observe(el)
+    return () => {
+      target.removeEventListener('scroll', check)
+      window.removeEventListener('resize', check)
+      ro?.disconnect()
+    }
+  }, [submit, stickyBar])
+
+  // An error in the page: scroll the chat to it.
+  const onReveal = useCallback((top: number, bottom: number) => {
+    const el = card.current
+    const frame = el?.querySelector<HTMLIFrameElement>('.qf-ac__htmlbody iframe')
+    const scroller = scrollParent(el)
+    if (!frame || !scroller) return
+    const fr = frame.getBoundingClientRect()
+    const view = scroller.getBoundingClientRect()
+    const y = fr.top + top
+    if (y >= view.top + 8 && fr.top + bottom <= view.bottom - 64) return
+    scroller.scrollBy({ top: y - (view.top + view.height / 3), behavior: 'smooth' })
+  }, [])
+
   const reveal = () => {
     if (!ctx) return
     const where = loaded ?? renderCandidates(page, { projectRoot, home })[0]
@@ -304,7 +397,9 @@ function ShownCard({ page }: { page: ShownPage }) {
 
   const canFrame = !sandboxed && !error && !!ctx
   const state = answerState(answer?.file ?? null)
-  const waiting = !!answer?.waiting && (state === 'none' || state === 'draft' || state === 'editing')
+  // An agent waits: the marker is live, and when this chat ran waits for the page one still runs.
+  const agentWaiting = agentWaits(!!answer?.waiting, agentReads)
+  const waiting = agentWaiting && (state === 'none' || state === 'draft' || state === 'editing')
   const badge =
     waiting ? (
       <span className="qf-ac__ansbadge qf-ac__ansbadge--waiting" data-testid="show-waiting">
@@ -342,63 +437,89 @@ function ShownCard({ page }: { page: ShownPage }) {
       </button>
     </div>
   )
-  const final = state === 'submitted' || state === 'declined'
+  // Change answer: the submitted answer stays final on disk until the first change.
+  const final = (state === 'submitted' || state === 'declined') && !answer?.editing
   const canSkip = !!answer && !answer.readOnly && !final && (waiting || answer.usesAnswers)
-  const bar = answer && (answer.usesAnswers || waiting || final || answer.error) && (
-    <div className="qf-ac__ansbar" data-testid="show-answerbar">
-      {answer.error ? (
-        <span className="qf-ac__ansnote qf-ac__ansnote--error">{answer.error}</span>
-      ) : answer.readOnly ? (
-        <span className="qf-ac__ansnote">{answer.readOnly}</span>
-      ) : answer.offerTell && state === 'submitted' && terminalId ? (
-        <span className="qf-ac__ansnote">Answer saved. Tell the agent?</span>
-      ) : state === 'submitted' ? (
-        <span className="qf-ac__ansnote">{answer.waiting ? 'The waiting agent reads it now.' : `Answer saved (revision ${answer.file?.revision ?? 1}).`}</span>
-      ) : state === 'declined' ? (
-        <span className="qf-ac__ansnote">You skipped this page.</span>
-      ) : state === 'editing' || answer.editing ? (
-        <span className="qf-ac__ansnote">Change the page and submit it again; the agent keeps your earlier answer until then.</span>
-      ) : waiting ? (
-        <span className="qf-ac__ansnote">The agent waits for your answer: submit the page (or skip it).{state === 'draft' ? ' Your input so far is saved.' : ''}</span>
-      ) : state === 'draft' ? (
-        <span className="qf-ac__ansnote">Draft saved — not sent to the agent until you submit.</span>
-      ) : (
-        <span className="qf-ac__ansnote">Your answer is saved here; the agent reads it when you tell it to.</span>
-      )}
-      <span className="qf-ac__ansactions">
-        {answer.offerTell && state === 'submitted' && terminalId && (
-          <>
-            <button
-              className="qf-ac__htmlbtn qf-ac__htmlbtn--primary"
-              data-testid="show-tell"
-              onClick={() => {
-                composerBus.insert(terminalId, tellAgentText(page.title, page.id))
-                answers.dismissTell(page.id)
-              }}
-              title="Put a short note into the message box (you send it)"
-            >
-              Tell the agent
+  const after: AfterAnswer | null =
+    final && answer?.file
+      ? afterAnswer({
+          status: state as 'submitted' | 'declined',
+          revision: answer.file.revision,
+          answeredAt: answer.file.updatedAt,
+          // Waiting now, or when the answer was submitted (the agent's wait ends as it reads it).
+          waiting: agentWaiting || !!agentReads?.waiting || agentWaits(answer.waitedAtSubmit, agentReads),
+          reads: agentReads,
+          canTell: !!terminalId,
+          dismissed: answer.tellDismissed,
+        })
+      : null
+  const tell = () => {
+    if (!terminalId) return
+    if (composerBus.insert(terminalId, tellAgentText(page.title, page.id))) answers.dismissTell(page.id)
+    else ctx?.notifications.toast({ kind: 'warning', title: 'No message box to write into', body: 'Open the chat of the terminal running the agent, then tell it you answered the page.' })
+  }
+  const offerSubmit = !!answer && !final && !answer.readOnly && !!submit?.can && submitHidden
+  const live = !!answer && (answer.usesAnswers || waiting) && !final
+  const bar = (inOverlay: boolean) =>
+    answer &&
+    (answer.usesAnswers || waiting || final || answer.error) && (
+      <div
+        ref={inOverlay ? undefined : barRef}
+        className={`qf-ac__ansbar${live && !inOverlay ? ' qf-ac__ansbar--sticky' : ''}${final ? ' qf-ac__ansbar--done' : ''}`}
+        data-testid="show-answerbar"
+        data-after={after ?? undefined}
+      >
+        {answer.error ? (
+          <span className="qf-ac__ansnote qf-ac__ansnote--error">{answer.error}</span>
+        ) : answer.readOnly ? (
+          <span className="qf-ac__ansnote">{answer.readOnly}</span>
+        ) : final && after ? (
+          <Confirmation state={state} after={after} revision={answer.file?.revision ?? 1} />
+        ) : state === 'editing' || answer.editing ? (
+          <span className="qf-ac__ansnote">Change the page and submit it again; the agent keeps your earlier answer until then.</span>
+        ) : waiting ? (
+          <span className="qf-ac__ansnote">
+            <span className="qf-ac__ansdot" aria-hidden />
+            The agent waits for your answer: submit the page (or skip it).{state === 'draft' ? ' Your input so far is saved.' : ''}
+          </span>
+        ) : state === 'draft' ? (
+          <span className="qf-ac__ansnote">Draft saved — not sent to the agent until you submit.</span>
+        ) : (
+          <span className="qf-ac__ansnote">Your answer is saved here; the agent reads it when you tell it to.</span>
+        )}
+        <span className="qf-ac__ansactions">
+          {after === 'tell' && (
+            <>
+              <button className="qf-ac__htmlbtn qf-ac__htmlbtn--primary" data-testid="show-tell" onClick={tell} title="Put a short note into the message box (you send it)">
+                Tell the agent
+              </button>
+            </>
+          )}
+          {final && !answer.readOnly && (
+            <button className="qf-ac__htmlbtn qf-ac__htmlbtn--outline" data-testid="show-edit" onClick={() => answers.startEditing(page.id)}>
+              {state === 'declined' ? 'Answer it' : 'Change answer'}
             </button>
-            <button className="qf-ac__htmlbtn" onClick={() => answers.dismissTell(page.id)} title="Dismiss">
+          )}
+          {after === 'tell' && (
+            <button className="qf-ac__htmlbtn qf-ac__htmlbtn--icon" onClick={() => answers.dismissTell(page.id)} title="Don't tell the agent now" aria-label="Dismiss">
               ✕
             </button>
-          </>
-        )}
-        {final && !answer.readOnly && (
-          <button className="qf-ac__htmlbtn" data-testid="show-edit" onClick={() => answers.startEditing(page.id)}>
-            {state === 'declined' ? 'Answer' : 'Edit answer'}
-          </button>
-        )}
-        {canSkip && (
-          <button className="qf-ac__htmlbtn" data-testid="show-skip" onClick={() => void answers.skip(page.id)} title="Tell the agent you won't answer this page">
-            Skip
-          </button>
-        )}
-      </span>
-    </div>
-  )
+          )}
+          {canSkip && (
+            <button className="qf-ac__htmlbtn" data-testid="show-skip" onClick={() => void answers.skip(page.id)} title="Tell the agent you won't answer this page">
+              Skip
+            </button>
+          )}
+          {offerSubmit && !inOverlay && (
+            <button className="qf-ac__htmlbtn qf-ac__htmlbtn--solid" data-testid="show-submit" onClick={() => postRef.current?.({ type: 'request-submit' })} title="Submit the page">
+              {submit?.label || 'Submit'}
+            </button>
+          )}
+        </span>
+      </div>
+    )
   return (
-    <div ref={card} className={`qf-ac__card qf-ac__htmlcard${flash ? ' qf-ac__htmlcard--flash' : ''}`} data-kind="tool" data-tool="show" data-render={page.id} data-answer={state} data-waiting={waiting ? '1' : undefined}>
+    <div ref={card} className={`qf-ac__card qf-ac__htmlcard${flash ? ' qf-ac__htmlcard--flash' : ''}${stuck ? ' qf-ac__htmlcard--stuck' : ''}`} data-kind="tool" data-tool="show" data-render={page.id} data-answer={state} data-waiting={waiting ? '1' : undefined}>
       {head(false)}
       {sandboxed ? (
         <p className="qf-ac__htmlnote">Pages can’t be shown inline while Agent Chat runs sandboxed. Use Show file and open it in a browser.</p>
@@ -408,11 +529,24 @@ function ShownCard({ page }: { page: ShownPage }) {
         </p>
       ) : (
         <div className="qf-ac__htmlbody" style={{ height }}>
-          {near && loaded && attached && <PageFrame id={page.id} main html={loaded.html} title={page.title} themeEl={themeEl} onHeight={onHeight} visible={measured} />}
+          {near && loaded && attached && (
+            <PageFrame
+              id={page.id}
+              main
+              html={loaded.html}
+              title={page.title}
+              themeEl={themeEl}
+              onHeight={onHeight}
+              visible={measured}
+              onSubmitState={setSubmit}
+              onReveal={onReveal}
+              postRef={postRef}
+            />
+          )}
           {!measured && <div className="qf-ac__htmlloading">Loading page…</div>}
         </div>
       )}
-      {bar}
+      {bar(false)}
       {full &&
         loaded &&
         attached &&
@@ -424,13 +558,53 @@ function ShownCard({ page }: { page: ShownPage }) {
               <div className="qf-ac__htmlbody">
                 <PageFrame id={page.id} main={false} html={loaded.html} title={page.title} themeEl={themeEl} />
               </div>
-              {bar}
+              {bar(true)}
             </div>
           </div>,
           document.body,
         )}
     </div>
   )
+}
+
+/** What the card says after a submit / skip. */
+function Confirmation({ state, after, revision }: { state: 'submitted' | 'declined'; after: AfterAnswer; revision: number }) {
+  const skipped = state === 'declined'
+  const [title, sub] = skipped
+    ? after === 'delivered'
+      ? ['You skipped this page', 'The agent knows.']
+      : after === 'sent'
+        ? ['You skipped this page', 'The waiting agent is told now.']
+        : ['You skipped this page', 'Answer it after all if you change your mind.']
+    : after === 'delivered'
+      ? ['The agent has your answer', `It read revision ${revision}.`]
+      : after === 'sent'
+        ? ['Sent to the agent', 'It was waiting and receives your answer now.']
+        : after === 'told'
+          ? ['Answer submitted', 'You told the agent about it.']
+          : after === 'tell'
+            ? ['Answer submitted', 'No agent is waiting for it: tell the agent so it reads your answer.']
+            : ['Answer saved', 'The agent reads it when you tell it to.']
+  return (
+    <span className={`qf-ac__ansdone qf-ac__ansdone--${skipped ? 'skipped' : after}`} data-testid="show-confirm" role="status">
+      <span className="qf-ac__ansdone-icon" aria-hidden>
+        {skipped ? '–' : after === 'sent' ? '↗' : '✓'}
+      </span>
+      <span className="qf-ac__ansdone-text">
+        <b>{title}</b>
+        <span>{sub}</span>
+      </span>
+    </span>
+  )
+}
+
+/** The nearest scrolling ancestor (the chat's list). */
+function scrollParent(el: HTMLElement | null | undefined): HTMLElement | null {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY
+    if ((o === 'auto' || o === 'scroll' || o === 'overlay') && p.scrollHeight > p.clientHeight) return p
+  }
+  return null
 }
 
 /** The chat's palette variables at `el`, for the overlay rendered outside the chat root. */

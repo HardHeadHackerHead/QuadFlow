@@ -38,8 +38,10 @@ export interface AnswerSnapshot {
   editing: boolean
   /** The page collects input (a form or the `qf` API). */
   usesAnswers: boolean
-  /** The last submit happened while no agent was waiting (show "Tell the agent?"). */
-  offerTell: boolean
+  /** The user dismissed "Tell the agent" for the current answer (a new submit offers it again). */
+  tellDismissed: boolean
+  /** A waiting marker was live when the current answer was submitted / skipped (it went to that agent). */
+  waitedAtSubmit: boolean
   /** A save failed: why. */
   error: string | null
   readOnly: string | null
@@ -75,7 +77,7 @@ interface Entry {
 
 const entries = new Map<string, Entry>()
 
-const EMPTY: Omit<AnswerSnapshot, 'readOnly'> = { file: null, ready: false, waiting: null, editing: false, usesAnswers: false, offerTell: false, error: null, held: false }
+const EMPTY: Omit<AnswerSnapshot, 'readOnly'> = { file: null, ready: false, waiting: null, editing: false, usesAnswers: false, tellDismissed: false, waitedAtSubmit: false, error: null, held: false }
 
 /** Does this host take an explicit `projectRoot` for fs calls (plugin API 1.11)? */
 export const supportsProjectRoot = (ctx: PluginContext): boolean => apiAtLeast(ctx.api?.version, '1.11.0')
@@ -313,7 +315,8 @@ export async function flush(id: string, from?: (m: Record<string, unknown>) => v
     error: null,
     held: false,
     editing: final ? false : e.snap.editing,
-    offerTell: p.status === 'submitted' ? !e.snap.waiting : final ? false : e.snap.offerTell,
+    tellDismissed: final ? false : e.snap.tellDismissed,
+    waitedAtSubmit: final ? !!e.snap.waiting : e.snap.waitedAtSubmit,
   })
   const answer = pageAnswer(next.file)
   for (const r of p.resolve) r({ ok: true, answer })
@@ -329,7 +332,7 @@ export function flushAll() {
 export function startEditing(id: string) {
   const e = entries.get(id)
   if (!e) return
-  set(e, { editing: true, offerTell: false })
+  set(e, { editing: true })
   for (const post of e.frames) post({ type: 'edit' })
 }
 
@@ -340,7 +343,7 @@ export function skip(id: string) {
 
 export function dismissTell(id: string) {
   const e = entries.get(id)
-  if (e) set(e, { offerTell: false })
+  if (e) set(e, { tellDismissed: true })
 }
 
 /** Reveal-page command target: the card scrolls to itself when it mounts or is mounted. */

@@ -21,6 +21,10 @@ export const composerBus = {
     for (const l of set) l(text, 'insert')
     return true
   },
+  /** Does a composer listen for this terminal (is "Tell the agent" possible)? */
+  has(terminalId: string): boolean {
+    return (listeners.get(terminalId)?.size ?? 0) > 0
+  },
   onPrefill(terminalId: string, l: Listener): () => void {
     let set = listeners.get(terminalId)
     if (!set) listeners.set(terminalId, (set = new Set()))

@@ -28,6 +28,8 @@ import { FindBar } from './nav/FindBar'
 import { taskModel } from './cards/taskModel'
 import { TasksContext } from './cards/Tasks'
 import type { ChatItem } from './transcript'
+import { ShowContext } from './show/context'
+import { agentReads } from './show/reads'
 
 /** A message sent from the composer that the transcript does not show yet. */
 export interface PendingMessage {
@@ -361,5 +363,11 @@ export function ChatScroll(p: ChatScrollProps) {
 /** A whole session, read-only (the session browser). */
 export function SessionTranscript(p: { ctx: PluginContext; providerId: string; sessionId: string; cwd: string; home: string | null }) {
   const { state, follower } = useFollower(p.ctx, p.providerId, p.sessionId, p.cwd)
-  return <ChatScroll ctx={p.ctx} providerId={p.providerId} sessionId={p.sessionId} cwd={p.cwd} state={state} follower={follower} home={p.home} emptyText="This session has no messages." />
+  // No composer here (terminalId null): pages offer no "Tell the agent", but still know their reads.
+  const show = useMemo(() => ({ terminalId: null, reads: agentReads(state?.transcript.items ?? []) }), [state?.transcript])
+  return (
+    <ShowContext.Provider value={show}>
+      <ChatScroll ctx={p.ctx} providerId={p.providerId} sessionId={p.sessionId} cwd={p.cwd} state={state} follower={follower} home={p.home} emptyText="This session has no messages." />
+    </ShowContext.Provider>
+  )
 }

@@ -308,6 +308,9 @@ test("`show answer --wait` shows Waiting and returns when the user submits", asy
   await waitUntil(async () => (await card(pages.A).getAttribute("data-answer")) === "submitted", { msg: "Answered badge" });
   await waitUntil(async () => (await card(pages.A).getAttribute("data-waiting")) !== "1", { msg: "no longer waiting" });
   assert.match(await card(pages.A).innerText(), /✓ Answered/);
+  // The answer went to the waiting agent: the card says so (no "Tell the agent").
+  assert.match(await card(pages.A).innerText(), /Sent to the agent/);
+  assert.equal(await card(pages.A).locator('[data-testid="show-tell"]').count(), 0);
   assert.equal(await f.locator('textarea[name="notes"]').isDisabled(), true, "the answered form is locked");
   assert.ok(!fs.existsSync(answerFile(projectA, pages.A).replace(".answer.json", ".waiting.json")), "the marker is removed");
   await shot("ac-show-04-answered", pages.A);
@@ -328,7 +331,7 @@ test("Edit answer: a new revision; the agent keeps the old answer until the new 
   assert.equal(v.data.data.layout, "sidebar");
   assert.ok(v.data.revision > mid.data.revision);
   // The session browser has no composer: no "Tell the agent?" there (a terminal's chat offers it).
-  await waitUntil(async () => /Answer saved \(revision \d+\)/.test(await card(pages.A).innerText()), { msg: "Answer saved" });
+  await waitUntil(async () => /Answer saved/.test(await card(pages.A).innerText()), { msg: "Answer saved" });
   assert.equal(await card(pages.A).locator('[data-testid="show-tell"]').count(), 0);
   await shot("ac-show-05-edited", pages.A);
 });
