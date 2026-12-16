@@ -5,7 +5,8 @@
 // the copy inline in the chat. `show answer` reads the answer the chat saved next to it
 // (src/show/answer.ts). Bundled to bin/sidecar.mjs by `npm run build`.
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { createServer } from '@quadflow/sidecar-sdk-node'
 import {
@@ -56,6 +57,7 @@ createServer()
     }
 
     if (argv[0] === 'answer') return answer(argv.slice(1), { json, projectRoot, write, fail, host })
+    if (argv[0] === 'kit') return kit(argv.slice(1), { json, write, fail })
 
     const parsed = parseShowArgs(argv)
     if (!parsed.ok) {
@@ -225,4 +227,39 @@ async function callerAlive(): Promise<(() => boolean) | undefined> {
   }
   if (!isAlive(shell)) return undefined
   return () => isAlive(shell) && isAlive(parent)
+}
+
+/** Example pages `quadflow show kit <name>` prints (docs/examples/<name>.html). */
+const KIT_EXAMPLES = ['form', 'options', 'dashboard'] as const
+
+/**
+ * `quadflow show kit [<example>]`: the page-writing reference (docs/show-kit.md) or an example
+ * page, read from the plugin folder (this file is bin/sidecar.mjs). Kept out of the agent context
+ * file so it costs nothing until an agent is about to write a page.
+ */
+function kit(
+  argv: string[],
+  c: { json: boolean; write: (s: 'stdout' | 'stderr', t: string) => void; fail: (code: string, msg: string, exit: number) => { exitCode: number } },
+) {
+  const name = argv.find((a) => !a.startsWith('-')) ?? null
+  if (argv.includes('-h') || argv.includes('--help')) {
+    c.write('stdout', `Usage: quadflow show kit [${KIT_EXAMPLES.join('|')}]
+
+Without a name: how to write a page (rules, forms, components, theme). With a name: an example page to start from.`)
+    return { exitCode: 0 }
+  }
+  if (name !== null && !(KIT_EXAMPLES as readonly string[]).includes(name)) {
+    return c.fail('invalid_argument', `no example "${name}" (examples: ${KIT_EXAMPLES.join(', ')})`, 2)
+  }
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const file = name === null ? join(root, 'docs', 'show-kit.md') : join(root, 'docs', 'examples', `${name}.html`)
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return c.fail('not_found', `${file} is missing from the Agent Chat plugin`, 3)
+  }
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { name: name ?? 'reference', text } }))
+  else c.write('stdout', text)
+  return { exitCode: 0 }
 }

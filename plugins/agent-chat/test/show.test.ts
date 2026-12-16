@@ -51,6 +51,7 @@ test('isShowCommand: the forms agents run', () => {
     'quadflow show answer 20261216-133524-hi9p-x --wait 300; echo "exit $?"',
     'quadflow --json show answer 20261216-133524-hi9p-x',
     'quadflow show result 20261216-133524-hi9p-x',
+    'quadflow show kit dashboard',
   ]) assert.equal(isShowCommand(c), false, c)
 })
 

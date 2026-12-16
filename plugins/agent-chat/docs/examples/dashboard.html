@@ -1,0 +1,16 @@
+<title>Build health</title>
+<qf-stats>
+  <qf-stat label="Build time" value="6m 12s" delta="-18%" good="down" vs="last week" trend="8.1,7.9,7.4,7.0,6.6,6.2"></qf-stat>
+  <qf-stat label="Test pass rate" value="98.7%" delta="+1.2%" vs="last week" trend="96,97,97.5,98,98.7"></qf-stat>
+  <qf-stat label="Flaky tests" value="4" delta="-3" good="down" vs="last week"></qf-stat>
+</qf-stats>
+<qf-line-chart title="Build time per day" unit="min">
+  <script type="application/json">{"labels": ["Mon", "Tue", "Wed", "Thu", "Fri"], "series": [{"name": "main", "values": [7.9, 7.4, 7.0, 6.6, 6.2]}, {"name": "release", "values": [9.1, 8.8, 8.9, 8.2, 7.6]}]}</script>
+</qf-line-chart>
+<qf-bar-chart title="Slowest suites" horizontal unit="s">
+  <script type="application/json">{"GUI e2e": 288, "plugin builds": 61, "clippy": 74, "core unit": 38}</script>
+</qf-bar-chart>
+<qf-table filter="Filter tests…">
+  <script type="application/json">{"columns": [{"key": "test", "label": "Flaky test"}, {"key": "fails", "label": "Fails / 100"}, {"key": "suite", "label": "Suite"}],
+  "rows": [{"id": "1", "test": "terminal resize", "fails": 7, "suite": "GUI e2e"}, {"id": "2", "test": "plugin hot reload", "fails": 4, "suite": "GUI e2e"}, {"id": "3", "test": "watcher debounce", "fails": 2, "suite": "core unit"}, {"id": "4", "test": "sidecar restart", "fails": 1, "suite": "plugin builds"}]}</script>
+</qf-table>

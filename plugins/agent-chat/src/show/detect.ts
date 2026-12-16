@@ -65,6 +65,9 @@ export const SHOW_USAGE = `Usage: quadflow show <file.html> [--title <title>] [-
 
 Show a self-contained HTML page (a chart, a diagram, a table, a mockup) inline in Agent Chat,
 above the agent's reply. The page is copied, so later changes to <file> do not change the chat.
+
+  quadflow show kit [form|options|dashboard]   how to write a page / an example page
+  quadflow show answer <id> [--wait <s>]       read the answer of a page that asks
 `
 
 /** Parse `show`'s argv (the global `--json` / `--project` are consumed by the CLI). */
@@ -152,7 +155,7 @@ export function codeOnly(command: string): string {
   return c
 }
 
-const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)(?!\s+(?:answer|result)(?:\s|$))/i
+const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)(?!\s+(?:answer|result|kit)(?:\s|$))/i
 
 
 interface ToolLike {

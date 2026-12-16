@@ -211,7 +211,7 @@ chat never types it to the agent.
   `qf-line-chart`, `qf-donut`, `qf-sparkline`, `qf-stats`/`qf-stat`, `qf-table`, `qf-options`,
   `qf-rank`, `qf-kanban`, `qf-slider`, `qf-rating`, `qf-tags`, `qf-compare`, `qf-timeline`,
   `qf-tabs`, `qf-callout`, `qf-code`, `qf-diff` (usage in `docs/show.md`; every one in
-  `docs/examples/kit-gallery.html`, a styled form in `docs/examples/form-demo.html`). Light-DOM
+  `docs/examples/kit-gallery.html`, examples to start from in `docs/examples/{form,options,dashboard}.html`, printed by `quadflow show kit <name>`; the full reference is `docs/show-kit.md`, printed by `quadflow show kit`). Light-DOM
   custom elements: data as JSON in a child `<script type="application/json">` (or `el.data`),
   options as attributes; one with `name` keeps its value as JSON in a hidden
   `<input data-qf-json>`, captured, restored and locked like any field. Charts follow one mark

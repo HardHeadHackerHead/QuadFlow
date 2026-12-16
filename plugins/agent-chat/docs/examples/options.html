@@ -1,0 +1,16 @@
+<title>Which approach?</title>
+<p>Three ways to fix the parser. Pick one and order what matters most.</p>
+<form>
+  <qf-options name="approach" required>
+    <script type="application/json">{"options": [
+      {"id": "patch", "title": "Patch in place", "summary": "Fix the parser where it breaks.", "pros": ["Smallest diff", "Ships today"], "cons": ["Leaves the duplicate logic"], "facts": {"Effort": "2 h", "Risk": "Low"}},
+      {"id": "extract", "title": "Extract a module", "summary": "One parser for the chat and the CLI.", "recommended": true, "pros": ["One place to fix", "Unit-testable"], "cons": ["Touches 6 files"], "facts": {"Effort": "1 day", "Risk": "Medium"}},
+      {"id": "rewrite", "title": "Rewrite", "summary": "A streaming parser from scratch.", "pros": ["Fastest at runtime"], "cons": ["Big change"], "facts": {"Effort": "1 week", "Risk": "High"}}]}</script>
+  </qf-options>
+  <h3>What matters most?</h3>
+  <qf-rank name="priorities">
+    <script type="application/json">[{"id": "speed", "label": "Ship soon"}, {"id": "quality", "label": "Fewer bugs later"}, {"id": "perf", "label": "Runtime speed"}]</script>
+  </qf-rank>
+  <label>Notes <textarea name="notes" rows="2"></textarea></label>
+  <button>Submit</button>
+</form>
