@@ -7,7 +7,8 @@
  * downloads the pinned commit when a group is first turned on and writes the skills like any
  * other plugin skills. This UI flips the groups (`ctx.agentContext`), starts skills in agents,
  * lists the reports Snitch writes and offers Snitch updates (moving the pin setting). Our own
- * skill `snitch-to-issues` (bundled) files findings as QuadFlow issues.
+ * skills `snitch-to-issues` and `snitch-verify-fixes` (bundled) file findings as QuadFlow issues
+ * and re-check them against the code. Per-skill switches need plugin API 1.10 (feature-detected).
  */
 import { definePlugin } from '@quadflow/plugin-api'
 import SnitchTile from './SnitchTile'

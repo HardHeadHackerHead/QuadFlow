@@ -18,3 +18,5 @@ Conventions when running them:
   `.gitignore` instead of committing reports unasked.
 - Respect `.snitch-ignore`, `.snitch/memory.md` and `snitch-*.config.md` when present.
 - Report before fixing: write the report and summarise it; change code only when the user asks.
+- With the Issues module on: `/snitch-to-issues` files the findings as issues labelled `snitch`,
+  `/snitch-verify-fixes` re-checks those issues against the code (both are QuadFlow's, not Snitch's).

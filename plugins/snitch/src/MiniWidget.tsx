@@ -1,22 +1,29 @@
 /**
- * Toolbar mini widget: the Snitch shield and quick launch (router, security scan) when the
- * Audits group is on for the project. No counts. A click elsewhere on the button opens the tile.
+ * Toolbar mini widget: the Snitch shield, quick launch (router, security scan) when the Audits
+ * group is on for the project, and a small dot while a skill launched from Snitch is running. No
+ * counts. A click elsewhere on the button opens the tile.
  */
-import type { MouseEvent, PointerEvent } from 'react'
+import { useEffect, type MouseEvent, type PointerEvent } from 'react'
 import type { MiniWidgetProps } from '@quadflow/plugin-api'
 import { launch } from './actions'
 import { availableLaunches } from './model'
 import { SnitchLogo } from './SnitchLogo'
+import { refreshRuns, useRuns } from './runs'
 import { useSnitchState } from './useSnitch'
 
 export default function SnitchMiniWidget({ ctx }: MiniWidgetProps) {
   const { project, state } = useSnitchState(ctx)
   const quick = availableLaunches(state, true)
+  const running = useRuns((s) => !!project && s.root === project.root && s.runs.some((r) => !r.endedAt))
+  useEffect(() => {
+    void refreshRuns(ctx)
+  }, [ctx, project?.root])
   // Inside the toolbar button: keep its click (open the tile) and drag handle off the buttons.
   const stop = (e: MouseEvent | PointerEvent) => e.stopPropagation()
   return (
     <span className="qf-snitch-mini" data-testid="snitch-mini-widget" title="Snitch">
       <SnitchLogo size={14} />
+      {running && <span className="qf-snitch-mini__dot" title="A Snitch skill is running" data-testid="snitch-mini-running" />}
       {project &&
         quick.map((l) => (
           <span
@@ -31,7 +38,7 @@ export default function SnitchMiniWidget({ ctx }: MiniWidgetProps) {
             onClick={(e) => {
               e.stopPropagation()
               e.preventDefault()
-              launch(ctx, l.skill, project.root)
+              launch(ctx, l.skill, { projectRoot: project.root })
             }}
           >
             {l.id === 'router' ? 'Ask' : 'Scan'}

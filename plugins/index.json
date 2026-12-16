@@ -1017,7 +1017,7 @@
     {
       "id": "snitch",
       "name": "Snitch",
-      "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group, launch buttons and a report viewer. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
+      "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group (and per skill), launch buttons with a focus, running audits, a report viewer with staleness and SARIF findings, and fix verification. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
       "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/snitch/assets/icon.svg",
       "category": "development",
       "homepage": "https://snitchplugin.com",

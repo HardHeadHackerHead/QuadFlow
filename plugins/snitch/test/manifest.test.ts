@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { GROUPS, LAUNCHES, REF_SETTING, ROUTER_SKILL, SOURCE_ID, TO_ISSUES_SKILL } from '../src/model.ts'
+import { GROUPS, LAUNCHES, OWN_SKILLS, REF_SETTING, ROUTER_SKILL, SKILLS, SOURCE_ID, TO_ISSUES_SKILL, VERIFY_SKILL, skillOfFolder } from '../src/model.ts'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const manifest = JSON.parse(readFileSync(join(root, 'quadflow-plugin.json'), 'utf8'))
@@ -36,6 +36,16 @@ test('launch buttons start declared skills', () => {
   for (const l of LAUNCHES) assert.ok(ids.has(l.skill), l.skill)
 })
 
+test('the skill table matches the manifest: every skill, its group and its folder', () => {
+  assert.deepEqual(SKILLS.map((s) => s.id).sort(), sourceSkills.map((s) => s.id).sort())
+  for (const s of sourceSkills as { id: string; path?: string; requires?: string[] }[]) {
+    const info = SKILLS.find((x) => x.id === s.id)!
+    assert.equal(info.module, s.requires?.[0] ?? null, s.id)
+    assert.equal(skillOfFolder(s.path ?? s.id), s.id)
+    assert.ok(info.description.length > 10 && info.description.length < 120, s.id)
+  }
+})
+
 test('pinned commit, its setting, the excluded MCP config and the permissions', () => {
   assert.match(source.ref, /^[0-9a-f]{40}$/)
   assert.equal(source.refSetting, REF_SETTING)
@@ -45,14 +55,27 @@ test('pinned commit, its setting, the excluded MCP config and the permissions', 
   assert.ok(manifest.permissions.includes('network:api.github.com'))
 })
 
-test('our own skill needs Audits and Issues', () => {
-  const ours = c.agentSkills.find((s: { id: string }) => s.id === TO_ISSUES_SKILL)
-  assert.deepEqual(ours.requires, ['snitch.audits', 'issues'])
+test('our own skills need Audits and Issues', () => {
+  for (const id of [TO_ISSUES_SKILL, VERIFY_SKILL]) {
+    const ours = c.agentSkills.find((s: { id: string }) => s.id === id)
+    assert.deepEqual(ours.requires, ['snitch.audits', 'issues'], id)
+    const md = readFileSync(join(root, ours.file), 'utf8')
+    assert.match(md, new RegExp(`^---\nname: ${id}\n`), id)
+  }
+})
+
+test('permissions of 1.1: git, issues, providers, .gitignore; API 1.9 with feature detection', () => {
+  for (const p of ['shell:exec:git', 'data:issues:read', 'agents:read', 'fs:write:project', 'fs:read:project', 'agents:launch']) {
+    assert.ok(manifest.permissions.includes(p), p)
+  }
+  assert.equal(manifest.apiVersion, '^1.9.0')
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  assert.equal(pkg.version, manifest.version)
 })
 
 test('the plugin folder holds no Snitch files', () => {
   const skills = readdirSync(join(root, 'skills'))
-  assert.deepEqual(skills, [TO_ISSUES_SKILL], 'only our own skill is bundled')
+  assert.deepEqual(skills.sort(), [...OWN_SKILLS].sort(), 'only our own skills are bundled')
   const walk = (d: string): string[] =>
     readdirSync(d).flatMap((n) => {
       const p = join(d, n)

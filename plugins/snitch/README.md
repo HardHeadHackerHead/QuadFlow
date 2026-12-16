@@ -20,19 +20,46 @@ and shield logo are used with the author's permission.
   the project's agent skills directory, e.g. `.claude/skills/`, and removes them again when turned
   off. `snitch-router` (ask which skill fits) comes with any group. Nothing is on by default:
   installing the plugin writes nothing anywhere.
-- **Launch buttons** start a skill in an agent next to the tile: Ask the router, Security scan, UX
-  review, Accessibility audit, … — only for the groups that are on. The toolbar widget has the
-  router and the security scan.
+- **What is inside each group**: every skill with a one-line description (Snitch's own from the
+  installed `SKILL.md` when it can be read, otherwise a short summary of ours) and, on QuadFlow
+  with plugin API 1.10, a switch per skill to leave single skills out of a group (for the project,
+  or for all projects when the group is on for all projects). On older QuadFlow the per-skill
+  switches are simply not shown.
+- **Suggestions**: the first time the tile opens in a project with nothing on, a shallow look at
+  the project suggests groups and skills — `vercel.json` → Vercel, `fly.toml` → Fly.io,
+  `railway.json`/`.toml` → Railway, `wrangler.toml` → Cloudflare, `.aws/`, `cdk.json`, Serverless
+  or a Terraform AWS provider → AWS, Azure configs → Azure, `.do/app.yaml` → DigitalOcean, a web
+  framework in `package.json` → security, UX and accessibility audits, an Expo / `ios/` /
+  `android/` app → app store check, `.fountain` / `.fdx` → film. Dismissed once per project.
+- **Run any skill**: every skill the agents have gets a Run button, with an optional "Focus on…"
+  (a path or an area, added to the prompt) and a choice of agent. The toolbar widget stays small:
+  the router and the security scan.
+- **Running audits**: skills started from Snitch are listed as running or finished; a click brings
+  their terminal to the front. The toolbar widget shows a small dot while one runs.
 - **Reports**: lists the reports Snitch wrote in the project (`SECURITY_AUDIT_REPORT.md`,
-  `UX_REVIEW.md`, `SEO_AUDIT_REPORT.md`, `BLUEPRINT.md`, `snitchfindings/**`, SARIF exports) and
-  shows the Markdown ones. It does not parse Snitch's report format.
-- **Send findings to Issues**: our own skill `snitch-to-issues` (part of this plugin) files each
-  finding of the reports that has no issue yet with `quadflow issues create` (label `snitch`). It is
-  available when the Audits group and the Issues context module are both on.
+  `UX_REVIEW.md`, `SEO_AUDIT_REPORT.md`, `BLUEPRINT.md`, `snitchfindings/**`, SARIF exports), with
+  when each was written and how many commits landed since ("3 days ago · 14 commits since", from
+  `git`; just the age outside a git repository) and a **Re-run** button for the skill that wrote it
+  (the router when that is unclear). Markdown reports are shown as they are: Snitch's report format
+  is not parsed. **SARIF** exports (a standard format) are shown as findings grouped by severity
+  with rule, message and `file:line`; a click opens the file in the Editor.
+- **Send findings to Issues** / **Verify fixes**: our own skills (part of this plugin, not
+  Snitch's). `snitch-to-issues` files each finding that has no issue yet with
+  `quadflow issues create` (label `snitch`); `snitch-verify-fixes` re-checks the open `snitch`
+  issues against the code, moves the fixed ones to QA with the evidence as a comment and leaves a
+  note on the rest. Both are available when the Audits group and the Issues context module are on;
+  the tile shows how many `snitch` issues are open and done.
 - **Updates**: the plugin pins a known Snitch commit. When the tile opens (at most once a day) it asks
-  GitHub whether Snitch has a newer commit and offers "Update"; updating moves the pin (a plugin
-  setting) and re-syncs: unchanged Snitch skills are updated, ones you edited are kept. Settings →
-  Snitch shows the pin, checks on demand and can go back to the plugin's pin.
+  GitHub whether Snitch has a newer commit and offers "Update", with the list of Snitch's commits
+  since the pin and the skills they changed. Updating moves the pin (a plugin setting) and
+  re-syncs: unchanged Snitch skills are updated, ones you edited are kept. Settings → Snitch shows
+  the pin and the changes, checks on demand and can go back to the plugin's pin.
+- **Git**: the first time a group is turned on in a git project, Snitch asks whether to add the
+  downloaded skill folders (`.claude/skills/snitch*/`) to `.gitignore` or to commit them for
+  teammates. The answer is kept per project and can be changed in Settings → Snitch.
+- **Cloud skills** look for helper files under the user's skills folder (`~/.claude/skills`), so
+  they only work fully when the Cloud group is on for all projects; the tile warns when it is on for
+  one project and offers to move it.
 
 `snitch-cloudflare`'s `.mcp.json` (Cloudflare's MCP servers) is never installed; add those servers
 yourself if you want them.
@@ -45,15 +72,26 @@ the context module(s) each skill needs. QuadFlow core downloads
 `codeload.github.com/naieum/snitchmarketplace/zip/<commit>` only when a group is turned on, checks
 the archive (the pinned commit, no paths outside the folder, no links, size limits), caches it under
 the app data folder and writes the skills like any other plugin skills
-(`docs/architecture/plugin-system.md` §9.3).
+(`docs/architecture/plugin-system.md` §9.3). Per-skill switches use `ctx.agentContext.setSkill`
+(plugin API 1.10), feature-detected: the plugin needs API ^1.9.
 
-Permissions: `network:codeload.github.com` (download the skills), `network:api.github.com` (update
-check), `agents:launch` (launch buttons), `fs:read:project` (list and read reports),
-`shell:open-external` (links).
+Permissions:
+
+| Permission | Why |
+|---|---|
+| `network:codeload.github.com` | download the Snitch skills at the pinned commit |
+| `network:api.github.com` | update check and the changelog of an update |
+| `agents:launch` | Run buttons |
+| `agents:read` | the agent choice next to the Run buttons |
+| `fs:read:project` | list and read reports, the installed skills' descriptions, suggestions |
+| `fs:write:project` | add or remove the Snitch lines in `.gitignore` (only when you choose) |
+| `shell:exec:git` | commits since a report was written (`git rev-list --count`) |
+| `data:issues:read` | open / done counts of `snitch` issues |
+| `shell:open-external` | links |
 
 ## Develop
 
 ```bash
 npm run build      # dist/
-npm test           # model + manifest invariants (no Snitch files in this folder)
+npm test           # model, SARIF, suggestions, runs + manifest invariants (no Snitch files in this folder)
 ```

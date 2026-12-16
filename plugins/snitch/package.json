@@ -1,6 +1,6 @@
 {
   "name": "@quadflow-plugins/snitch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "quadflow-plugin build --no-sidecar",
     "dev": "quadflow-plugin dev",
     "typecheck": "tsc -p .",
-    "test": "node --test --experimental-strip-types --no-warnings test/model.test.ts test/manifest.test.ts",
+    "test": "node --test --experimental-strip-types --no-warnings test/model.test.ts test/manifest.test.ts test/sarif.test.ts test/suggest.test.ts test/runs.test.ts",
     "pack": "quadflow-plugin pack"
   },
   "devDependencies": {

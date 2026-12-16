@@ -1,28 +1,47 @@
 /**
- * The Snitch tile (pane and flyout): the group switches for this project (and for all projects),
- * launch buttons for the groups that are on, "Send findings to Issues" when our
- * `snitch-to-issues` skill is in place, the Snitch update notice, and the reports Snitch wrote in
- * the project (listed by name, Markdown rendered; their format is not parsed).
+ * The Snitch tile (pane and flyout): suggestions for a project with nothing on yet, the group
+ * switches (and per-skill switches on API 1.10 hosts) with every skill's description and Run
+ * button, run options (focus, agent), the audits running from here, "Send findings to Issues" /
+ * "Verify fixes" with the counts of `snitch` issues, the Snitch update notice with its changelog,
+ * and the reports Snitch wrote (listed by name, Markdown rendered, SARIF as findings).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { TileProps } from '@quadflow/plugin-api'
-import { Button, Checkbox, EmptyState, Icon, Markdown, Spinner, Switch } from '@quadflow/ui'
-import { applyUpdate, checkForUpdate, errorText, launch, listReports, snitchSource } from './actions'
-import { Credit, openUrl } from './Credit'
+import { useEffect, useState } from 'react'
+import type { ProviderInfo, TileProps } from '@quadflow/plugin-api'
+import { Badge, Button, EmptyState, Icon, Input, Select } from '@quadflow/ui'
 import {
+  applyUpdate,
+  askGitignore,
+  checkForUpdate,
+  dismissSuggestions,
+  errorText,
+  launch,
+  scanProject,
+  snitchIssueCounts,
+  snitchSource,
+  suggestionsDismissed,
+  type IssueCounts,
+} from './actions'
+import { Changelog } from './Changelog'
+import { Credit } from './Credit'
+import { GroupsSection } from './GroupsSection'
+import {
+  CLOUD_MODULE,
   GROUPS,
+  ROUTER_SKILL,
   TO_ISSUES_SKILL,
+  VERIFY_SKILL,
   anyGroupOn,
-  availableLaunches,
-  compareUrl,
+  groupSkills,
   shortSha,
   skillActive,
-  touchesReports,
+  skillLabel,
   updateOffer,
-  type ReportFile,
   type UpdateCheck,
 } from './model'
+import { ReportsSection } from './ReportsSection'
+import { RunsSection } from './RunsSection'
 import { SnitchLogo } from './SnitchLogo'
+import { suggestFor, type Suggestion } from './suggest'
 import { useSnitchState, useSnitchStore } from './useSnitch'
 
 export default function SnitchTile({ ctx, visible }: TileProps) {
@@ -30,14 +49,13 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
   const source = snitchSource(state)
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const root = project?.root ?? null
 
-  // ---- group switches ----
-  const setGroup = async (module: string, enabled: boolean, allProjects: boolean) => {
-    setBusy(`${module}:${allProjects}`)
+  const change = async (key: string, f: () => Promise<void>) => {
+    setBusy(key)
     setActionError(null)
     try {
-      const next = await ctx.agentContext.setModule(module, enabled, { allProjects, projectRoot: project?.root })
-      useSnitchStore.getState().set({ state: next, root: project?.root ?? null, error: null })
+      await f()
     } catch (e) {
       setActionError(errorText(e))
       void reload()
@@ -45,10 +63,41 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
       setBusy(null)
     }
   }
+  const put = (next: Awaited<ReturnType<typeof ctx.agentContext.state>>) => useSnitchStore.getState().set({ state: next, root, error: null })
+
+  // ---- group and skill switches ----
+  const setGroup = (module: string, enabled: boolean, allProjects: boolean) =>
+    void change(`${module}:${allProjects}`, async () => {
+      put(await ctx.agentContext.setModule(module, enabled, { allProjects, projectRoot: root ?? undefined }))
+      if (enabled && !allProjects) await askGitignore(ctx)
+    })
+  const setSkill = (skill: string, enabled: boolean, allProjects: boolean) =>
+    void change(`skill:${skill}`, async () => {
+      put(await ctx.agentContext.setSkill(skill, enabled, { allProjects, projectRoot: root ?? undefined }))
+    })
+  const moveCloudToAllProjects = () =>
+    void change(`${CLOUD_MODULE}:true`, async () => {
+      await ctx.agentContext.setModule(CLOUD_MODULE, true, { allProjects: true, projectRoot: root ?? undefined })
+      put(await ctx.agentContext.setModule(CLOUD_MODULE, false, { projectRoot: root ?? undefined }))
+    })
+
+  // ---- run options ----
+  const [focus, setFocus] = useState('')
+  const [providers, setProviders] = useState<ProviderInfo[] | null>(null)
+  const [providerId, setProviderId] = useState('default')
+  useEffect(() => {
+    if (!visible || providers) return
+    ctx.agents
+      .providers()
+      .then(setProviders)
+      .catch(() => setProviders([]))
+  }, [ctx, visible, providers])
+  const run = (skill: string) => root && launch(ctx, skill, { projectRoot: root, focus, providerId })
 
   // ---- update check (on open, at most daily) ----
   const [check, setCheck] = useState<UpdateCheck | null>(null)
   const [updating, setUpdating] = useState(false)
+  const [showChanges, setShowChanges] = useState(false)
   const wantsCheck = ctx.settings.get<boolean>('checkForUpdates') !== false
   useEffect(() => {
     if (!visible || !source || !wantsCheck) return
@@ -64,8 +113,7 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
     setUpdating(true)
     setActionError(null)
     try {
-      const next = await applyUpdate(ctx, offer.sha)
-      useSnitchStore.getState().set({ state: next, root: project?.root ?? null, error: null })
+      put(await applyUpdate(ctx, offer.sha))
       ctx.notifications.toast({ title: `Snitch updated to ${shortSha(offer.sha)}`, body: 'Unchanged Snitch skills in this project were updated; edited ones were kept. Other projects follow when they are opened.', kind: 'success' })
     } catch (e) {
       setActionError(errorText(e))
@@ -75,56 +123,73 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
     }
   }
 
-  // ---- reports ----
-  const [reports, setReports] = useState<ReportFile[] | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [content, setContent] = useState<string | null>(null)
-  const loadReports = useCallback(() => {
-    if (!project) return
-    listReports(ctx)
-      .then(setReports)
-      .catch((e) => {
-        ctx.log.warn('listing reports:', e)
-        setReports([])
-      })
-  }, [ctx, project])
+  // ---- suggestions (a project with nothing on) ----
+  const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null)
+  const nothingOn = !!state && !anyGroupOn(state)
   useEffect(() => {
-    setReports(null)
-    setSelected(null)
-    if (visible) loadReports()
-  }, [loadReports, visible])
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => {
-    if (!project || !visible) return
-    const root = project.root
-    const off = ctx.fs.watch('', 'project', (e) => {
-      if (!e.paths.some((p) => touchesReports(p, root))) return
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(loadReports, 800)
-    })
-    return () => {
-      off()
-      if (timer.current) clearTimeout(timer.current)
-    }
-  }, [ctx, project, visible, loadReports])
-  useEffect(() => {
-    setContent(null)
-    if (!selected || !selected.toLowerCase().endsWith('.md')) return
+    setSuggestions(null)
+    if (!visible || !root || !nothingOn) return
     let live = true
-    ctx.fs
-      .readText(selected, 'project')
-      .then((t) => live && setContent(t))
-      .catch((e) => live && setContent(`Could not read ${selected}: ${errorText(e)}`))
+    void (async () => {
+      if (await suggestionsDismissed(ctx)) return
+      const s = suggestFor(await scanProject(ctx))
+      if (live && ctx.project.current()?.root === root) setSuggestions(s)
+    })()
     return () => {
       live = false
     }
-  }, [ctx, selected, reports])
+  }, [ctx, root, visible, nothingOn])
+  const dismiss = () => {
+    setSuggestions(null)
+    void dismissSuggestions(ctx)
+  }
+  const acceptSuggestions = (list: Suggestion[]) =>
+    void change('suggest', async () => {
+      let next = state
+      for (const s of list) {
+        next = await ctx.agentContext.setModule(s.module, true, { projectRoot: root ?? undefined })
+        // Cloud: only the providers the project uses, where skills can be switched one by one.
+        if (s.module === CLOUD_MODULE && ctx.api.has('agentContext.setSkill')) {
+          for (const k of groupSkills(CLOUD_MODULE)) {
+            if (!s.skills.includes(k.id)) next = await ctx.agentContext.setSkill(k.id, false, { projectRoot: root ?? undefined })
+          }
+        }
+      }
+      if (next) put(next)
+      setSuggestions(null)
+      await dismissSuggestions(ctx)
+      await askGitignore(ctx)
+    })
 
-  if (!project) return <EmptyState title="No project open" description="Open a project to use Snitch in it." />
-
-  const launches = availableLaunches(state)
+  // ---- snitch issues ----
   const toIssues = skillActive(state, TO_ISSUES_SKILL)
-  const run = (skill: string) => launch(ctx, skill, project.root)
+  const verify = skillActive(state, VERIFY_SKILL)
+  const [counts, setCounts] = useState<IssueCounts | null>(null)
+  useEffect(() => {
+    setCounts(null)
+    if (!visible || !root || !(toIssues || verify)) return
+    let live = true
+    const refresh = () => void snitchIssueCounts(ctx, root).then((c) => live && setCounts(c))
+    refresh()
+    let off: (() => void) | null = null
+    try {
+      off = ctx.data.onDidChange({ domain: 'issues', projectRoot: root }, refresh)
+    } catch {
+      /* no change events: counts refresh on open */
+    }
+    return () => {
+      live = false
+      off?.()
+    }
+  }, [ctx, root, visible, toIssues, verify])
+
+  if (!project || !root) return <EmptyState title="No project open" description="Open a project to use Snitch in it." />
+
+  const groupTitle = (module: string) => GROUPS.find((g) => g.module === module)?.title ?? module
+  const providerOptions = [
+    { value: 'default', label: 'Default agent' },
+    ...(providers ?? []).map((p) => ({ value: p.id, label: p.displayName + (p.isDefault ? ' (default)' : '') })),
+  ]
 
   return (
     <div className="qf-snitch" data-testid="snitch-tile">
@@ -132,7 +197,7 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
         <SnitchLogo size={18} />
         <h2 className="qf-snitch__title">Snitch</h2>
         <span className="qf-snitch__spacer" />
-        <button type="button" className="qf-snitch__iconbtn" title="Refresh" aria-label="Refresh" onClick={() => (void reload(), loadReports())}>
+        <button type="button" className="qf-snitch__iconbtn" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
           <Icon name="refresh" />
         </button>
         <button type="button" className="qf-snitch__iconbtn" title="Snitch settings" aria-label="Snitch settings" onClick={() => void ctx.ui.openSettings('snitch').catch(() => {})}>
@@ -141,23 +206,57 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
       </div>
       <div className="qf-snitch__body">
         {offer && source && (
-          <div className="qf-snitch__notice" data-testid="snitch-update">
-            <span>
-              Snitch update available ({shortSha(offer.sha)}
-              {offer.message ? `: ${offer.message}` : ''}).
-            </span>
-            <span className="qf-snitch__spacer" />
-            <Button size="xs" variant="ghost" onClick={() => openUrl(ctx, compareUrl(source.repo, source.ref, offer.sha))}>
-              What changed
-            </Button>
-            <Button size="xs" variant="primary" loading={updating} onClick={() => void update()}>
-              Update
-            </Button>
+          <div className="qf-snitch__notice qf-snitch__notice--col" data-testid="snitch-update">
+            <div className="qf-snitch__row">
+              <span>
+                Snitch update available ({shortSha(offer.sha)}
+                {offer.message ? `: ${offer.message}` : ''}).
+              </span>
+              <span className="qf-snitch__spacer" />
+              <Button size="xs" variant="ghost" onClick={() => setShowChanges(!showChanges)}>
+                {showChanges ? 'Hide changes' : 'What changed'}
+              </Button>
+              <Button size="xs" variant="primary" loading={updating} onClick={() => void update()}>
+                Update
+              </Button>
+            </div>
+            {showChanges && <Changelog ctx={ctx} source={source} to={offer.sha} />}
           </div>
         )}
         {(actionError || error) && (
           <div className="qf-snitch__error" role="alert">
             {actionError ?? error}
+          </div>
+        )}
+
+        {suggestions && suggestions.length > 0 && (
+          <div className="qf-snitch__notice qf-snitch__notice--col" data-testid="snitch-suggestions">
+            <div className="qf-snitch__row">
+              <Icon name="info" />
+              <strong>Suggested for this project</strong>
+              <span className="qf-snitch__spacer" />
+              <button type="button" className="qf-snitch__iconbtn" aria-label="Dismiss" title="Dismiss" onClick={dismiss}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <ul className="qf-snitch__suggestions">
+              {suggestions.map((s) => (
+                <li key={s.module}>
+                  <strong>{groupTitle(s.module)}</strong>: {s.skills.map(skillLabel).join(', ')}{' '}
+                  <span className="qf-snitch__muted">({s.reasons.join(', ')})</span>{' '}
+                  <Button size="xs" variant="ghost" disabled={!!busy} onClick={() => acceptSuggestions([s])}>
+                    Turn on
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {suggestions.length > 1 && (
+              <div>
+                <Button size="xs" variant="primary" disabled={!!busy} onClick={() => acceptSuggestions(suggestions)}>
+                  Turn all on
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -169,92 +268,62 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
               time a group is turned on; nothing is written before.
             </p>
           )}
-          <ul className="qf-snitch__groups">
-            {GROUPS.map((g) => {
-              const m = state?.modules.find((x) => x.id === g.module)
-              const pending = busy?.startsWith(`${g.module}:`) ?? false
-              return (
-                <li key={g.module} className="qf-snitch__group" data-group={g.module}>
-                  <Switch
-                    checked={!!m && (m.enabled || m.global)}
-                    disabled={!m || !!busy || m.global}
-                    onChange={(on) => void setGroup(g.module, on, false)}
-                    label={g.title}
-                    description={g.blurb}
-                  />
-                  <span className="qf-snitch__spacer" />
-                  {pending && <Spinner size="sm" />}
-                  <Checkbox
-                    checked={!!m?.global}
-                    disabled={!m || !!busy}
-                    onChange={(on) => void setGroup(g.module, on, true)}
-                    label="All projects"
-                  />
-                </li>
-              )
-            })}
-          </ul>
+          <GroupsSection
+            ctx={ctx}
+            state={state}
+            busy={busy}
+            setGroup={setGroup}
+            setSkill={setSkill}
+            moveCloudToAllProjects={moveCloudToAllProjects}
+            run={run}
+          />
         </section>
 
-        {(launches.length > 0 || toIssues) && (
-          <section>
+        {anyGroupOn(state) && (
+          <section data-testid="snitch-run">
             <h3 className="qf-snitch__h">Run</h3>
+            <div className="qf-snitch__run-options">
+              <Input
+                size="sm"
+                value={focus}
+                onChange={(e) => setFocus(e.target.value)}
+                placeholder="Focus on… (a path or an area, optional)"
+                aria-label="Focus on"
+                className="qf-snitch__focus"
+              />
+              {providers && providers.length > 1 && (
+                <Select size="sm" value={providerId} onChange={setProviderId} options={providerOptions} aria-label="Agent" />
+              )}
+            </div>
             <div className="qf-snitch__launches">
-              {launches.map((l) => (
-                <Button key={l.id} size="sm" variant={l.quick ? 'primary' : 'secondary'} onClick={() => run(l.skill)} data-skill={l.skill}>
-                  {l.label}
+              {skillActive(state, ROUTER_SKILL) && (
+                <Button size="sm" variant="primary" onClick={() => run(ROUTER_SKILL)} data-skill={ROUTER_SKILL}>
+                  {skillLabel(ROUTER_SKILL)}
                 </Button>
-              ))}
+              )}
               {toIssues && (
                 <Button size="sm" variant="outline" leftIcon={<Icon name="issues" />} onClick={() => run(TO_ISSUES_SKILL)} data-testid="snitch-to-issues">
                   Send findings to Issues
                 </Button>
               )}
+              {verify && (
+                <Button size="sm" variant="outline" leftIcon={<Icon name="check" />} onClick={() => run(VERIFY_SKILL)} data-testid="snitch-verify-fixes">
+                  Verify fixes
+                </Button>
+              )}
+              {counts && (
+                <span className="qf-snitch__counts" data-testid="snitch-issue-counts" title="QuadFlow issues labelled snitch">
+                  <Badge tone={counts.open ? 'warning' : 'neutral'}>{counts.open} open</Badge> <Badge tone="success">{counts.done} done</Badge>
+                </span>
+              )}
             </div>
+            <p className="qf-snitch__muted">The other skills have a Run button in their group above. The focus is added to the skill's prompt.</p>
           </section>
         )}
 
-        <section className="qf-snitch__reports">
-          <h3 className="qf-snitch__h">Reports</h3>
-          {reports === null ? (
-            <Spinner size="sm" />
-          ) : reports.length === 0 ? (
-            <p className="qf-snitch__muted">No Snitch reports in this project yet.</p>
-          ) : (
-            <ul className="qf-snitch__list">
-              {reports.map((r) => (
-                <li key={r.path}>
-                  <button
-                    type="button"
-                    className={`qf-snitch__report${selected === r.path ? ' qf-snitch__report--on' : ''}`}
-                    onClick={() => setSelected(selected === r.path ? null : r.path)}
-                    title={r.path}
-                  >
-                    <Icon name="file" />
-                    <span className="qf-snitch__path">{r.path}</span>
-                    <span className="qf-snitch__date">{new Date(r.modifiedAt).toLocaleString()}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {selected && (
-            <div className="qf-snitch__viewer" data-testid="snitch-report">
-              <div className="qf-snitch__viewer-bar">
-                <span className="qf-snitch__path">{selected}</span>
-                <span className="qf-snitch__spacer" />
-                <Button size="xs" variant="ghost" onClick={() => void ctx.shell.revealInFileManager(selected, 'project').catch(() => {})}>
-                  Show in folder
-                </Button>
-              </div>
-              {selected.toLowerCase().endsWith('.md') ? (
-                content === null ? <Spinner size="sm" /> : <Markdown>{content}</Markdown>
-              ) : (
-                <p className="qf-snitch__muted">Open this file in the editor or a viewer of your choice.</p>
-              )}
-            </div>
-          )}
-        </section>
+        <RunsSection ctx={ctx} root={root} />
+
+        <ReportsSection ctx={ctx} root={root} visible={visible} state={state} run={run} />
 
         <Credit ctx={ctx} source={source} />
       </div>

@@ -2,8 +2,8 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "snitch",
   "name": "Snitch",
-  "version": "1.0.0",
-  "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group, launch buttons and a report viewer. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
+  "version": "1.1.0",
+  "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group (and per skill), launch buttons with a focus, running audits, a report viewer with staleness and SARIF findings, and fix verification. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "homepage": "https://snitchplugin.com",
@@ -61,7 +61,8 @@
       { "id": "cloud", "title": "Snitch: Cloud hardening", "file": "docs/cloud.md" }
     ],
     "agentSkills": [
-      { "id": "snitch-to-issues", "file": "skills/snitch-to-issues/SKILL.md", "requires": ["snitch.audits", "issues"] }
+      { "id": "snitch-to-issues", "file": "skills/snitch-to-issues/SKILL.md", "requires": ["snitch.audits", "issues"] },
+      { "id": "snitch-verify-fixes", "file": "skills/snitch-verify-fixes/SKILL.md", "requires": ["snitch.audits", "issues"] }
     ],
     "agentSkillSources": [
       {
@@ -107,5 +108,15 @@
       }
     ]
   },
-  "permissions": ["network:codeload.github.com", "network:api.github.com", "agents:launch", "fs:read:project", "shell:open-external"]
+  "permissions": [
+    "network:codeload.github.com",
+    "network:api.github.com",
+    "agents:launch",
+    "agents:read",
+    "fs:read:project",
+    "fs:write:project",
+    "shell:exec:git",
+    "data:issues:read",
+    "shell:open-external"
+  ]
 }
