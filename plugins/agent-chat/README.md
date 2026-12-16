@@ -192,10 +192,32 @@ chat never types it to the agent.
 
 - **In the page:** a plain `<form>` needs no script (named fields are captured: radios → the
   value, one checkbox → true/false, checkbox groups / multi-selects → arrays); a submit is the
-  answer. Scripts use `qf.save(data)` (draft), `qf.submit(data)`, `qf.skip()` (Promises),
-  `qf.answer` (`{status, revision, data}` or null) and the `qf:answer` / `qf:edit` events
-  (bridge in `src/show/page.ts`, form helpers in `src/show/form.ts`). Calling `qf.save` — or
-  `<meta name="qf-answers" content="manual">` — turns the automatic form capture off.
+  answer. Scripts use `qf.save(data)` (draft), `qf.submit(data)` (checks `required` fields
+  first), `qf.skip()` (Promises), `qf.validate()`, `qf.answer` (`{status, revision, data}` or
+  null) and the `qf:answer` / `qf:edit` events (bridge in `src/show/page.ts`, form helpers in
+  `src/show/form.ts`). Calling `qf.save` — or `<meta name="qf-answers" content="manual">` —
+  turns the automatic form capture off.
+- **Forms are styled** (`src/show/kit/forms.css` / `forms.js`, injected into every page; zero
+  specificity, so the page's own CSS wins; opt out with `<meta name="qf-style" content="none">` or
+  `class="qf-plain"`): theme-matched fields, buttons and fieldsets; radio / checkbox groups styled
+  by their content — up to five short labels: a segmented bar (radio) or pills (checkbox);
+  options with a description (`<small>`, `.desc`, `data-desc`): cards; more than six: a list;
+  `data-qf-choices="cards|pills|segmented|list|none"` forces one. The inputs stay real (invisible
+  over the option), so capture, restore and the keyboard keep working. `required` fields are
+  marked and checked on submit (errors inline, the first invalid field focused and scrolled into
+  view). The submit row sticks to the bottom while the page scrolls in its frame.
+- **Components** (`src/show/kit/core.js`, `charts.js`, `inputs.js`, `display.js`, `kit.css`;
+  injected only into pages that use a `<qf-…>` element or `qf.ui`): `qf-bar-chart`,
+  `qf-line-chart`, `qf-donut`, `qf-sparkline`, `qf-stats`/`qf-stat`, `qf-table`, `qf-options`,
+  `qf-rank`, `qf-kanban`, `qf-slider`, `qf-rating`, `qf-tags`, `qf-compare`, `qf-timeline`,
+  `qf-tabs`, `qf-callout`, `qf-code`, `qf-diff` (usage in `docs/show.md`; every one in
+  `docs/examples/kit-gallery.html`, a styled form in `docs/examples/form-demo.html`). Light-DOM
+  custom elements: data as JSON in a child `<script type="application/json">` (or `el.data`),
+  options as attributes; one with `name` keeps its value as JSON in a hidden
+  `<input data-qf-json>`, captured, restored and locked like any field. Charts follow one mark
+  spec (≤ 24px bars with a rounded data end, 2px lines, hover / keyboard tooltips, a legend for
+  two or more series, a **Table** view) and a categorical palette validated for color-vision
+  deficiencies in both modes.
 - **Saved** next to the render as `renders/<id>.answer.json`: `{status: draft | submitted |
   declined, revision, updatedAt, data}` (a draft that edits a submitted answer keeps that one in
   `final`), at most 1 MB (a larger one shows an error in the page). Drafts are written 300 ms after
@@ -205,9 +227,16 @@ chat never types it to the agent.
   API 1.11 `fs … { projectRoot }`; on older QuadFlow such pages are read-only). On QuadFlow before
   plugin API 1.11 a write for another project waits until that project is open again.
 - **The card** shows **Waiting for your answer** while an agent runs `show answer <id> --wait`,
-  **✓ Answered** with **Edit answer** (a new revision), **Skipped**, and **Skip** while unanswered.
-  After a submit nobody waited for, a terminal's chat asks "Answer saved. Tell the agent?" —
-  **Tell the agent** puts `I answered "<title>" (show <id>)` into the message box; you send it.
+  **✓ Answered**, **Skipped**, and **Skip** while unanswered. Its bar sticks to the bottom of the
+  chat while the page is taller than the view and offers **Submit** while the page's own submit
+  button is out of view. After a submit it confirms what happened, with **Change answer** (a new
+  revision): **Sent to the agent** (one was waiting), **The agent has your answer** (this chat's
+  transcript shows a `show answer` that printed this revision), or — nobody waits — **Tell the
+  agent**, which puts `I answered "<title>" (show <id>)` into the terminal's message box (you send
+  it). Whether an agent waits comes from the waiting marker *and* this chat's transcript
+  (`src/show/reads.ts`): when the chat ran `--wait` for the page and every such call ended
+  (returned or stopped), a still-live marker belongs to a command that outlived its stopped shell
+  (on Windows a `quadflow` started from Git Bash does) and does not count.
 - **The command:** `quadflow show answer <id> [--wait <seconds>] [--draft] [--json]` prints the
   submitted answer (or that it was skipped) and exits 0; with no answer yet it exits **3** (with
   `--json`: `{"ok":true,"data":{"answered":false,"status":"none"|"draft",…}}`; an unknown id is

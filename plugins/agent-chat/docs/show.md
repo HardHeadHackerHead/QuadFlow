@@ -26,8 +26,8 @@ around them: before/after side by side, annotations or callouts, a mockup built 
 - One self-contained `.html` file (at most 2 MB), e.g. in the system temp folder. A fragment
   (`<div>…</div><style>…</style>`) is fine; it is wrapped in a document.
 - Inline everything: `<style>`, `<script>`, SVG, `data:` images. **No network**: external
-  scripts, stylesheets, fonts, images and `fetch` are blocked. No chart libraries — draw with SVG
-  or HTML/CSS and a little vanilla JS (hover details, toggles, sorting).
+  scripts, stylesheets, fonts, images and `fetch` are blocked. No chart libraries: use the
+  [components](#components) (charts, tables, …) or draw with SVG / HTML+CSS and a little vanilla JS.
 - Width is fluid (the chat column, ~400–1000 px): use `%`, `flex`, `grid`, `viewBox` SVGs. Never
   size with `vh` / `100%` height; the frame grows to the content's height (up to 1600 px, then
   it scrolls). The user can open it fullscreen.
@@ -53,22 +53,58 @@ Only read answers this way. `--json` gives `{"ok":true,"data":{"answered","statu
 
 A plain `<form>` needs no script: its named fields are the answer (checkbox groups and
 multi-selects become arrays, one checkbox true/false), saved as a draft while the user types and
-sent by Submit; a Skip button is added by the chat. With script, use `qf`:
+sent by Submit; a Skip button is added by the chat. **Forms are styled for you** (theme-matched
+fields and buttons, light and dark; your own CSS wins): write plain HTML. Radio / checkbox groups
+get a look by their content — a few short labels: a segmented bar (radio) or pills (checkbox);
+options with a `<small>` description: cards; more than six: a list — or force one with
+`data-qf-choices="cards|pills|segmented|list"` on the group. `required` fields are marked and
+checked before the answer is sent. The submit row stays in view. Opt out with
+`<meta name="qf-style" content="none">` (page) or `class="qf-plain"` (part).
 
 ```html
 <title>Pick a layout</title>
 <form>
-  <label><input type="radio" name="layout" value="a"> A: sidebar</label>
-  <label><input type="radio" name="layout" value="b"> B: tabs</label>
-  <textarea name="notes" placeholder="Anything else?"></textarea>
+  <fieldset><legend>Layout</legend>
+    <label><input type="radio" name="layout" value="a" required> Sidebar <small>Nav on the left</small></label>
+    <label><input type="radio" name="layout" value="b"> Tabs <small>Nav on top</small></label>
+  </fieldset>
+  <label>Notes <textarea name="notes"></textarea></label>
   <button>Submit</button>
 </form>
-<script>
-  // Custom input (drag to reorder …): qf.save(data) = draft (it turns the automatic form capture
-  // off), qf.submit(data), qf.skip() (Promises; a rejected one shows its error in the page).
-  // qf.answer = saved {status, revision, data} or null; 'qf:answer' fires when it is restored.
-  addEventListener('qf:answer', (e) => e.detail && console.log('restored', e.detail.data))
-</script>
+```
+
+With script, use `qf`: `qf.save(data)` = draft (turns the automatic capture off),
+`qf.submit(data)` (checks `required` fields first; `{validate: false}` skips that),
+`qf.skip()`, `qf.validate()` (all Promises except validate). `qf.answer` = saved
+`{status, revision, data}` or null; the `qf:answer` event fires when it is restored.
+
+## Components
+
+Ready-made, themed, accessible elements: data as JSON in a child
+`<script type="application/json">` (or `el.data = …`), options as attributes. Give an input
+element `name="…"` (and `required`) inside your `<form>`: its value is part of the answer.
+
+| Element | Use | Data / attributes |
+|---|---|---|
+| `qf-bar-chart` | compare amounts | `{"a": 1, …}` or `{"labels": […], "series": [{"name", "values"}]}`; `stacked`, `horizontal`, `unit`, `prefix`, `title`, `subtitle` |
+| `qf-line-chart` | change over time | same data; `area`, `zero`, `unit` |
+| `qf-donut` | parts of one whole (≤ 8) | `{"label": value}`; `unit`, `center`, `center-label` |
+| `qf-stats` > `qf-stat` | headline numbers | `label value delta="+8%" good="up\|down" vs trend="1,3,2"` |
+| `qf-sparkline` | inline trend | `values="1,3,2"` |
+| `qf-table` | rows to scan / pick | `{"columns": [{"key","label"}], "rows": [{…}]}`; `filter`, `selectable` (`single`): answer = row ids |
+| `qf-options` | choose between approaches | `{"options": [{"id","title","summary","pros","cons","facts","recommended"}]}`; `multiple`: answer = id(s) |
+| `qf-rank` | order by priority | `[{"id","label","desc"}]`: answer = ids in order |
+| `qf-kanban` | sort items into groups | `{"columns": [{"id","title","cards": [{"id","title","desc","tag"}]}]}`: answer = `{column: [ids]}` |
+| `qf-slider` / `qf-rating` / `qf-tags` | a number / stars / labels | `min max step value unit label` / `max labels="Bad\|…\|Great"` / `value="a,b" suggestions="…"` |
+| `qf-compare` | before / after | children `data-before` / `data-after` (or `before`/`after` image URLs) |
+| `qf-timeline` | milestones, roadmap | `[{"date","title","desc","status": "done\|now\|next\|risk"}]` |
+| `qf-tabs`, `<details>` | long pages | children with `data-tab="Label"`; `<details><summary>` is styled |
+| `qf-callout` | a note that must not be missed | `type="info\|tip\|success\|warn\|danger" heading` |
+| `qf-code`, `qf-diff` | code to copy, a change | text (escape `<`), `lang`, `lines` / `{"before","after"}`, `filename` |
+
+```html
+<qf-bar-chart title="Bundle size" unit="KB"><script type="application/json">{"core": 412, "ui": 188}</script></qf-bar-chart>
+<form><qf-rank name="order"><script type="application/json">["Speed", "Docs", "Tests"]</script></qf-rank><button>Submit</button></form>
 ```
 
 ## Theme contract
