@@ -4,7 +4,8 @@
 // through the host so the data folder follows the profile) and prints where; Agent Chat then shows
 // the copy inline in the chat. `show answer` reads the answer the chat saved next to it
 // (src/show/answer.ts). Bundled to bin/sidecar.mjs by `npm run build`.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
@@ -34,8 +35,16 @@ import {
   waitForAnswer,
   waitingMarker,
   waitingRelPath,
+  answerState,
   type AnswerFile,
 } from '../src/show/answer.ts'
+import { dedupeRender, formatWarnings, lintPage } from '../src/show/lint.ts'
+import { DEFAULT_TOKENS, parseSavedTheme, snapshotDocument, THEME_FILE, type PageInit } from '../src/show/page.ts'
+import { formatSnapshotReport, MAX_FRAME_HEIGHT, MAX_FULL_HEIGHT, parseSnapshotArgs, snapshotName, SNAPSHOT_USAGE } from '../src/show/snapshot.ts'
+import { copyNames, entryText, FEEDBACK_DIR, FEEDBACK_USAGE, formatFeedbackList, parseFeedback, parseFeedbackArgs, selectFeedback, type FeedbackEntry } from '../src/show/feedback.ts'
+import { PAGE_ASSETS } from '../src/show/kit/index.ts'
+import CHECK_JS from '../src/show/kit/check.js?raw'
+import { findBrowser, renderSnapshot } from './snapshot.ts'
 
 const PLUGIN_ID = 'agent-chat'
 
@@ -58,6 +67,8 @@ createServer()
 
     if (argv[0] === 'answer') return answer(argv.slice(1), { json, projectRoot, write, fail, host })
     if (argv[0] === 'kit') return kit(argv.slice(1), { json, write, fail })
+    if (argv[0] === 'snapshot') return snapshot(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
+    if (argv[0] === 'feedback') return feedback(argv.slice(1), { json, projectRoot, write, fail, host })
 
     const parsed = parseShowArgs(argv)
     if (!parsed.ok) {
@@ -102,8 +113,13 @@ createServer()
     )
     const file = candidates.find((c) => existsSync(c)) ?? candidates[0]
 
-    if (json) write('stdout', JSON.stringify({ ok: true, data: { id, title, file, source, bytes: bytes.length } }))
-    else write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}  (its answer: quadflow show answer ${id})`)
+    // Checked, never refused: the agent fixes what it can and shows the page again.
+    const warnings = lintPage(html, { title: parsed.args.title, bytes: bytes.length })
+    if (json) write('stdout', JSON.stringify({ ok: true, data: { id, title, file, source, bytes: bytes.length, warnings } }))
+    else {
+      const extra = warnings.length ? `\n${formatWarnings(warnings)}` : ''
+      write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}  (its answer: quadflow show answer ${id})${extra}`)
+    }
     return { exitCode: 0 }
   })
   .run()
@@ -230,7 +246,7 @@ async function callerAlive(): Promise<(() => boolean) | undefined> {
 }
 
 /** Example pages `quadflow show kit <name>` prints (docs/examples/<name>.html). */
-const KIT_EXAMPLES = ['form', 'options', 'dashboard'] as const
+const KIT_EXAMPLES = ['form', 'steps', 'question', 'options', 'dashboard'] as const
 
 /**
  * `quadflow show kit [<example>]`: the page-writing reference (docs/show-kit.md) or an example
@@ -261,5 +277,139 @@ Without a name: how to write a page (rules, forms, components, theme). With a na
   }
   if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { name: name ?? 'reference', text } }))
   else c.write('stdout', text)
+  return { exitCode: 0 }
+}
+
+interface Ctx {
+  json: boolean
+  projectRoot: string | null
+  write: (stream: 'stdout' | 'stderr', text: string) => void
+  fail: (code: string, message: string, exitCode: number) => { exitCode: number }
+  host: HostLike
+}
+
+async function readScope(host: HostLike, path: string, scope: string): Promise<string | null> {
+  try {
+    const st = (await host.call('fs.stat', { path, scope })) as { kind?: string } | null
+    if (!st || st.kind !== 'file') return null
+    return (await host.call('fs.readText', { path, scope })) as string
+  } catch {
+    return null
+  }
+}
+
+/** `quadflow show snapshot <id|file.html> [--out] [--width] [--theme] [--scale] [--full]`. */
+async function snapshot(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitCode: number }> {
+  const parsed = parseSnapshotArgs(argv)
+  if (!parsed.ok) {
+    if (parsed.help) {
+      c.write('stdout', SNAPSHOT_USAGE)
+      return { exitCode: 0 }
+    }
+    if (!c.json) c.write('stderr', SNAPSHOT_USAGE)
+    return c.fail('invalid_argument', parsed.error, 2)
+  }
+  const a = parsed.args
+  let html: string | null = null
+  let init: PageInit = { answer: null, editing: false, scrollY: 0, readOnly: null }
+  let source: string
+  if (a.isId) {
+    if (!c.projectRoot) return c.fail('not_in_project', 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>', 5)
+    html = await readScope(c.host, renderRelPath(a.target), 'projectPluginLocal')
+    if (html === null) return c.fail('not_found', `no page ${a.target} in this project (was it shown from another folder? run the command there, or pass --project)`, 3)
+    const f = parseAnswerFile(await readScope(c.host, answerRelPath(a.target), 'projectPluginLocal'))
+    if (f) init = { ...init, answer: { status: f.status, revision: f.revision, data: f.data }, editing: answerState(f) === 'editing' }
+    source = a.target
+  } else {
+    source = isAbsolute(a.target) ? a.target : resolve(c.cwd, a.target)
+    try {
+      if (statSync(source).size > MAX_PAGE_BYTES) return c.fail('invalid_argument', `${a.target}: larger than ${MAX_PAGE_BYTES / 1024 / 1024} MB`, 2)
+      html = readFileSync(source, 'utf8')
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'ENOENT' ? c.fail('not_found', `${a.target}: no such file`, 3) : c.fail('io', `${a.target}: ${(e as Error).message}`, 1)
+    }
+  }
+  const browser = findBrowser()
+  if (!browser)
+    return c.fail('no_browser', 'no Microsoft Edge, Google Chrome or Chromium found to render the page with (headless). Install one, or set QUADFLOW_SHOW_BROWSER to its executable.', 1)
+  const saved = parseSavedTheme(await readScope(c.host, THEME_FILE, 'pluginData'))
+  const mode = a.theme ?? saved?.mode ?? 'dark'
+  const tokens = saved?.tokens[mode] ?? DEFAULT_TOKENS[mode]
+  const maxHeight = a.full ? MAX_FULL_HEIGHT : MAX_FRAME_HEIGHT
+  const doc = snapshotDocument(html, mode, tokens, init, PAGE_ASSETS, MAX_FRAME_HEIGHT)
+  const out = a.out ? (isAbsolute(a.out) ? a.out : resolve(c.cwd, a.out)) : join(tmpdir(), 'quadflow-show', snapshotName(a.target, mode, a.width))
+  try {
+    mkdirSync(dirname(out), { recursive: true })
+  } catch (e) {
+    return c.fail('io', `cannot write ${out}: ${(e as Error).message}`, 1)
+  }
+  let r
+  try {
+    r = await renderSnapshot({ doc, width: a.width, maxHeight, out, mode, check: CHECK_JS, browser, scale: a.scale })
+  } catch (e) {
+    return c.fail('render_failed', `could not render the page: ${(e as Error).message}`, 1)
+  }
+  const lint = lintPage(html, { title: htmlTitle(html) })
+  const warnings = [...lint, ...dedupeRender(r.problems, lint)]
+  const report = { file: out, title: htmlTitle(html) ?? fileStem(source), source, id: a.isId ? a.target : null, theme: mode, width: r.width, height: r.height, contentHeight: r.contentHeight, warnings }
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: report }))
+  else c.write('stdout', formatSnapshotReport(report, (w) => formatWarnings(w, 'Problems', 'fix them, then snapshot or show the page again')))
+  return { exitCode: 0 }
+}
+
+/** Every feedback entry of the app-wide index (pluginData `feedback/`). */
+async function readFeedbackIndex(host: HostLike): Promise<FeedbackEntry[]> {
+  let names: { name: string; kind?: string }[] = []
+  try {
+    names = ((await host.call('fs.list', { path: FEEDBACK_DIR, scope: 'pluginData' })) as { name: string; kind?: string }[]) ?? []
+  } catch {
+    return []
+  }
+  const out: FeedbackEntry[] = []
+  for (const n of names) {
+    if (!n.name.endsWith('.json')) continue
+    const e = parseFeedback(await readScope(host, `${FEEDBACK_DIR}/${n.name}`, 'pluginData'))
+    if (e) out.push(e)
+  }
+  return out
+}
+
+/** `quadflow show feedback [--all] [--bad|--good] [--limit n]` and `… feedback copy <id> <dir>`. */
+async function feedback(argv: string[], c: Ctx): Promise<{ exitCode: number }> {
+  const cmd = parseFeedbackArgs(argv)
+  if (cmd.kind === 'help') {
+    c.write('stdout', FEEDBACK_USAGE)
+    return { exitCode: 0 }
+  }
+  if (cmd.kind === 'error') {
+    if (!c.json) c.write('stderr', FEEDBACK_USAGE)
+    return c.fail('invalid_argument', cmd.error, 2)
+  }
+  const entries = await readFeedbackIndex(c.host)
+  if (cmd.kind === 'list') {
+    if (!cmd.args.all && !c.projectRoot) return c.fail('not_in_project', 'not in a QuadFlow project; use --all for every project', 5)
+    const total = selectFeedback(entries, { ...cmd.args, limit: Number.MAX_SAFE_INTEGER }, c.projectRoot).length
+    const list = selectFeedback(entries, cmd.args, c.projectRoot)
+    if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { total, feedback: list.map((e) => ({ ...e, pageExists: !!e.file && existsSync(e.file) })) } }))
+    else c.write('stdout', formatFeedbackList(list, { all: cmd.args.all, total }))
+    return { exitCode: 0 }
+  }
+  // copy <id> <dir>: the newest entry with that id (any project).
+  const e = entries.filter((x) => x.id === cmd.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  if (!e) return c.fail('not_found', `no feedback on page ${cmd.id} (see quadflow show feedback --all)`, 3)
+  if (!e.file || !existsSync(e.file)) return c.fail('not_found', `the page of ${cmd.id} is gone (${e.file ?? 'no path recorded'})`, 3)
+  const dir = resolve(cmd.dir)
+  let names
+  try {
+    mkdirSync(dir, { recursive: true })
+    names = copyNames(e, new Set(readdirSync(dir)))
+    copyFileSync(e.file, join(dir, names.html))
+    writeFileSync(join(dir, names.json), entryText(e))
+  } catch (err) {
+    return c.fail('io', `could not copy into ${dir}: ${(err as Error).message}`, 1)
+  }
+  const copied = { html: join(dir, names.html), feedback: join(dir, names.json) }
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id: e.id, ...copied } }))
+  else c.write('stdout', `Copied "${e.title}" (${e.rating === 'up' ? 'good' : 'bad'}):\n  ${copied.html}\n  ${copied.feedback}`)
   return { exitCode: 0 }
 }
