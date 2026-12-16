@@ -13,6 +13,27 @@
       "bundled": false,
       "versions": [
         {
+          "version": "0.3.3",
+          "apiVersion": "^1.7.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "agents:launch",
+            "fs:read:home",
+            "fs:read:project",
+            "terminal:io",
+            "sidecar:runtime:node"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-agent-chat-v0.3.3/agent-chat-0.3.3.zip",
+          "sha256": "8b2c8943e40d925d677d087c49c4fc181b0f4766907c3b2f955309b8d91d5969",
+          "size": 247279,
+          "releasedAt": "2026-12-16T00:11:13Z"
+        },
+        {
           "version": "0.3.2",
           "apiVersion": "^1.5.0",
           "platforms": [
@@ -797,6 +818,25 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/token-spend",
       "bundled": true,
       "versions": [
+        {
+          "version": "0.3.0",
+          "apiVersion": "^1.4.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "shell:exec:reckon",
+            "shell:exec:git-reckon",
+            "shell:open-external",
+            "clipboard:write"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-token-spend-v0.3.0/token-spend-0.3.0.zip",
+          "sha256": "dc25517e4b290580fb318a26d944cefa01ba610877b5467265249a52a7a39bfd",
+          "size": 16683,
+          "releasedAt": "2026-12-16T00:11:13Z"
+        },
         {
           "version": "0.2.0",
           "apiVersion": "^1.4.0",
