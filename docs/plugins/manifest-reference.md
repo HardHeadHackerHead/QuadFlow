@@ -83,6 +83,7 @@ No other fields are allowed.
 | `cliCommands` | [cliCommand](#clicommand)[] |  |  |
 | `agentContextDocs` | [agentContextDoc](#agentcontextdoc)[] |  |  |
 | `agentSkills` | [agentSkill](#agentskill)[] |  | Agent skills (API 1.8). QuadFlow writes a skill into each agent's skills directory while every context module it requires is on, and removes it again when one is turned off |
+| `agentSkillSources` | [agentSkillSource](#agentskillsource)[] |  | Agent skills from a pinned outside source (API 1.9): QuadFlow downloads the skill folders of a GitHub repository at a pinned commit when a context module that needs them is turned on, caches them and writes them like agentSkills. The plugin ships none of their files |
 | `paletteProviders` | [paletteProvider](#paletteprovider)[] |  | Command-palette entity search; the UI module exports paletteProviders[id] |
 | `titleGenerators` | [titleGenerator](#titlegenerator)[] |  | Terminal-title generators (API 1.3); the UI module exports titleGenerators[id] |
 | `terminalViews` | [terminalView](#terminalview)[] |  | Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles |
@@ -248,7 +249,25 @@ No other fields are allowed.
 |---|---|---|---|
 | `id` | string | yes | The skill's name: the directory it is written to in the agent's skills directory, usually also its slash command; pattern `^[a-z0-9][a-z0-9-]{0,63}$` |
 | `file` | path | yes | The skill's SKILL.md inside the plugin, e.g. skills/<id>/SKILL.md. Everything in its directory is written with it; relative to the plugin root |
-| `requires` | string[] |  | Context-module ids that must all be on (for the project, or for all projects) for the skill to be written; at least one of this plugin's own modules. Default: the plugin's module (the agentContextDocs entry whose id equals the plugin id); items: pattern `^[a-z0-9][a-z0-9._-]{0,95}$`; min 1 item(s); unique |
+| `requires` | string[] |  | Context-module ids that must all be on (for the project, or for all projects) for the skill to be written. The skill must be gated by one of this plugin's own modules: one here, or every module of requiresAny. Default (neither given): the plugin's module (the agentContextDocs entry whose id equals the plugin id); items: pattern `^[a-z0-9][a-z0-9._-]{0,95}$`; min 1 item(s); unique |
+| `requiresAny` | string[] |  | API 1.9: context-module ids of which at least one must be on as well (e.g. a router skill wanted whenever any of several groups is on); items: pattern `^[a-z0-9][a-z0-9._-]{0,95}$`; min 1 item(s); unique |
+
+No other fields are allowed.
+
+<a id="agentskillsource"></a>
+### `agentSkillSource`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string | yes | Unique within the plugin; names the cache folder; pattern `^[a-z0-9][a-z0-9-]{0,47}$` |
+| `title` | string |  | Shown in the UI, e.g. "Snitch skills". Default: the id; min length 1; max length 80 |
+| `github` | string | yes | GitHub repository owner/repo. The archive comes from codeload.github.com, which the plugin must declare as network:codeload.github.com; pattern `^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$` |
+| `ref` | string | yes | The pinned commit: a full 40-character SHA (tags and branches can move); pattern `^[0-9a-f]{40}$` |
+| `refSetting` | string |  | A string setting of this plugin (contributes.settings) that, holding a commit SHA, overrides ref: the plugin moves the pin (e.g. after asking the user) without a plugin update. Other values are ignored; min length 1; max length 64 |
+| `path` | path |  | Folder in the repository the skill paths are relative to (default: the repository root) |
+| `exclude` | string[] |  | Globs (relative to path, / separated) of files that are never written, e.g. snitch-cloudflare/.mcp.json; unique |
+| `license` | string |  | License of the downloaded files, as shown to the user; min length 1; max length 120 |
+| `skills` | [agentSourceSkill](#agentsourceskill)[] | yes | The skills taken from the source (others in it are ignored), each gated like agentSkills; min 1 item(s) |
 
 No other fields are allowed.
 
@@ -305,6 +324,18 @@ map `^(windows\|macos\|linux)-(x86_64\|aarch64)$` → path
 | `color` | string |  | pattern `^#[0-9a-fA-F]{6}$` |
 | `order` | integer |  | default `100` |
 | `settings` | object |  |  |
+
+No other fields are allowed.
+
+<a id="agentsourceskill"></a>
+### `agentSourceSkill`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string | yes | The skill's name: the directory it is written to in the agent's skills directory; pattern `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `path` | path |  | The skill's folder in the source, relative to the source path (default: the id) |
+| `requires` | string[] |  | Context-module ids that must all be on, as for agentSkills; items: pattern `^[a-z0-9][a-z0-9._-]{0,95}$`; min 1 item(s); unique |
+| `requiresAny` | string[] |  | API 1.9: context-module ids of which at least one must be on as well (e.g. a router skill wanted whenever any of several groups is on); items: pattern `^[a-z0-9][a-z0-9._-]{0,95}$`; min 1 item(s); unique |
 
 No other fields are allowed.
 

@@ -247,7 +247,7 @@ pub struct AgentContextState {
     pub files: Vec<String>,
 }
 
-fn open_store(c: &quadflow_core::Core, root: &str) -> Result<Arc<quadflow_core::store::ProjectStore>, CoreError> {
+pub(crate) fn open_store(c: &quadflow_core::Core, root: &str) -> Result<Arc<quadflow_core::store::ProjectStore>, CoreError> {
     let path = PathBuf::from(root);
     match c.project(&path) {
         Ok(s) => Ok(s),
@@ -271,7 +271,11 @@ pub(crate) fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> Cont
         Vec::new()
     });
     match state.registry(c) {
-        Ok(reg) => ContextRegistry::with_plugins(&reg),
+        Ok(reg) => {
+            let db = c.app_db().ok();
+            let cache = quadflow_core::context::sources::cache_root(&c.paths);
+            ContextRegistry::with_plugins(&reg).with_sources(&reg, &cache, db.as_deref(), Some(quadflow_core::context::sources::Fetcher::http()))
+        }
         Err(e) => {
             log::warn!("[agents] plugin context docs unavailable: {e}");
             ContextRegistry::builtin()
@@ -281,7 +285,7 @@ pub(crate) fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> Cont
 }
 
 /// The user-wide instruction files of the active providers (`QUADFLOW_HOME_DIR` overrides home).
-fn global_targets(app: &AppHandle, c: &quadflow_core::Core) -> Vec<GlobalContextTarget> {
+pub(crate) fn global_targets(app: &AppHandle, c: &quadflow_core::Core) -> Vec<GlobalContextTarget> {
     use tauri::Manager;
     let providers = app
         .try_state::<crate::plugin_host::PluginHostState>()

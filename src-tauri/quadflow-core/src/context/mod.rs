@@ -5,8 +5,10 @@
 //! the agents' user-wide files and skills directories ([`global`]).
 
 pub mod global;
+pub mod plugin_state;
 pub mod registry;
 pub mod skills;
+pub mod sources;
 pub mod writer;
 
 pub use registry::{ContextModule, ContextModuleInfo, ContextRegistry};

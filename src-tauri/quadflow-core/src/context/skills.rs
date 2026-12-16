@@ -108,11 +108,19 @@ pub struct SkillsDirReport {
     pub conflicts: Vec<String>,
     /// Why nothing was written (the agent's directory does not exist on this machine).
     pub skipped: Option<String>,
+    /// Wanted skills whose outside source is not downloaded (offline): left as they are.
+    #[serde(default)]
+    pub unavailable: Vec<String>,
 }
 
 impl SkillsDirReport {
     pub fn changed(&self) -> bool {
         !(self.written.is_empty() && self.updated.is_empty() && self.removed.is_empty() && self.adopted.is_empty())
+    }
+
+    /// Anything worth reporting (a change, or something left alone).
+    pub fn notable(&self) -> bool {
+        self.changed() || !self.edited.is_empty() || !self.conflicts.is_empty() || !self.unavailable.is_empty()
     }
 }
 
@@ -228,7 +236,14 @@ pub fn sync_dir(dir: &Path, shown: String, wanted: &[&SkillSource], may_create: 
     let mut record = before.clone();
     for s in wanted {
         let target = dir.join(&s.id);
-        let src_hash = fingerprint(&s.dir)?.ok_or_else(|| CoreError::not_found(format!("skill source {}", s.dir.display())))?;
+        let Some(src_hash) = fingerprint(&s.dir)? else {
+            // An outside source not downloaded (yet): leave the copy as it is.
+            if s.source.is_none() {
+                return Err(CoreError::not_found(format!("skill source {}", s.dir.display())));
+            }
+            report.unavailable.push(s.id.clone());
+            continue;
+        };
         let disk = fingerprint(&target)?;
         match (record.skills.get(&s.id).map(|e| e.hash.clone()), disk) {
             (_, None) => {
@@ -303,9 +318,9 @@ fn prune_empty(dir: &Path, stop: Option<&Path>) {
 
 // ---- which skills go where ----
 
-/// Skills whose required modules are all in `on`.
+/// Skills whose modules are on in `on` (all of `requires`, one of `requiresAny`).
 pub fn skills_for<'a>(registry: &'a ContextRegistry, on: &BTreeSet<&str>) -> Vec<&'a SkillSource> {
-    registry.skills().iter().filter(|s| s.requires.iter().all(|r| on.contains(r.as_str()))).collect()
+    registry.skills().iter().filter(|s| s.wanted_with(on)).collect()
 }
 
 /// Known modules of `global`.
@@ -322,13 +337,14 @@ pub fn user_skills<'a>(registry: &'a ContextRegistry, global: &[String]) -> Vec<
     skills_for(registry, &known(registry, global))
 }
 
-/// Skills for the project directories: every required module is on (for the project or for all
-/// projects) and not all of them are on for all projects (those are in the user-wide directories).
+/// Skills for the project directories: their modules are on (for the project or for all
+/// projects) and not already through the modules on for all projects alone (those skills are in
+/// the user-wide directories).
 pub fn project_skills<'a>(registry: &'a ContextRegistry, modules: &[String]) -> Vec<&'a SkillSource> {
     let global = global_on(registry);
     let mut on = global.clone();
     on.extend(modules.iter().filter(|m| registry.get(m).is_some()).map(String::as_str));
-    skills_for(registry, &on).into_iter().filter(|s| !s.requires.iter().all(|r| global.contains(r.as_str()))).collect()
+    skills_for(registry, &on).into_iter().filter(|s| !s.wanted_with(&global)).collect()
 }
 
 /// Does `agent` take part in a project with these context files?
@@ -424,7 +440,7 @@ pub fn sync_project(
         if path.join(RECORD_FILE).is_file() {
             skill_dirs.push(d);
         }
-        if r.changed() || !r.edited.is_empty() || !r.conflicts.is_empty() {
+        if r.notable() {
             reports.push(r);
         }
     }
@@ -541,7 +557,7 @@ pub fn sync_user_dirs(
         if d.join(RECORD_FILE).is_file() {
             now.push(d.display().to_string());
         }
-        if r.changed() || !r.edited.is_empty() || !r.conflicts.is_empty() || r.skipped.is_some() {
+        if r.notable() || r.skipped.is_some() {
             reports.push(r);
         }
     }
@@ -721,7 +737,7 @@ mod tests {
         let dir = src.join(id);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("SKILL.md"), body).unwrap();
-        SkillSource { id: id.into(), plugin_id: requires[0].into(), dir, requires: requires.iter().map(|s| s.to_string()).collect() }
+        SkillSource::bundled(id, requires[0], dir, requires.iter().map(|s| s.to_string()).collect())
     }
 
     fn fixture() -> Fixture {

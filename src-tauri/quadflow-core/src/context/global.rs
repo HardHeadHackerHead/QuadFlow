@@ -85,6 +85,9 @@ pub struct GlobalContextSyncReport {
     pub unknown_modules: Vec<String>,
     /// User-wide skills directories the sync changed or found something to report in.
     pub skills: Vec<super::skills::SkillsDirReport>,
+    /// Outside skill sources that could not be downloaded (their skills wait).
+    #[serde(default)]
+    pub source_errors: Vec<super::sources::SkillSourceIssue>,
 }
 
 /// The process environment for expanding `contextFiles.user`, honoring [`ENV_HOME_DIR`]
@@ -236,6 +239,7 @@ pub fn sync_global(db: &AppDb, registry: &ContextRegistry, targets: &[GlobalCont
         modules,
         files: Vec::new(),
         skills: Vec::new(),
+        source_errors: Vec::new(),
     };
     let mut written: Vec<String> = Vec::new();
     if let Some(region) = &region {
@@ -303,6 +307,7 @@ pub fn sync_global(db: &AppDb, registry: &ContextRegistry, targets: &[GlobalCont
     // Skills of the modules on for all projects, in the user-wide skills directories.
     let skill_dirs: Vec<PathBuf> = targets.iter().filter_map(|t| t.skills_dir.as_ref().map(PathBuf::from)).collect();
     let previous = string_list(db, KEY_GLOBAL_SKILL_DIRS)?;
+    report.source_errors = super::sources::ensure(registry, &super::skills::user_skills(registry, &report.modules));
     let (skills, now) = super::skills::sync_user_dirs(registry, &report.modules, &skill_dirs, &previous)?;
     report.skills = skills;
     if now != previous {
@@ -326,6 +331,8 @@ pub fn set_global_module(
             return Err(unknown_module(registry, id));
         }
         if !modules.iter().any(|m| m == id) {
+            // The skills it brings from outside sources are downloaded first: offline, it stays off.
+            super::sources::ensure_for_enable(registry, &[], id, true)?;
             modules.push(id.to_string());
         }
     } else {

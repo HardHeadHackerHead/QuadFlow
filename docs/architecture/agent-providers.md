@@ -569,8 +569,8 @@ CLI: `quadflow context list` (modules with enabled flag + source plugin), `enabl
 **One switch per feature.** A context module controls both the feature's doc (§7.2) and its
 skills: a plugin's `contributes.agentSkills` (plugin-system.md §9.3) names skill directories
 (`skills/<id>/SKILL.md`) and the modules each one `requires` (default: the plugin's own module).
-A skill is written while every required module is on (for the project or for all projects) and
-removed when one goes off. Nothing is on by default; the "Add … docs?" offer for a plugin's
+A skill is written while every required module is on (and, with `requiresAny`, at least one of
+those; API 1.9) for the project or for all projects, and removed when one goes off. Nothing is on by default; the "Add … docs?" offer for a plugin's
 `default: true` doc (`src/plugins/contextDocs.ts`) therefore covers its skills too.
 
 **Where is the provider's business.** The provider spec says where the agent reads skills and
@@ -627,6 +627,25 @@ and re-syncs, so the skills of modules that are on come back in their current ve
 them. Either answer — or finding none — sets `legacySkillsAnswered` in
 `.quadflow/local/agent-setup.json`; a toast that times out asks again next time. Commands
 `agents_skills_legacy(projectRoot)`, `agents_skills_legacy_resolve(projectRoot, remove)`.
+
+**Skills from a pinned outside source** (API 1.9, `quadflow-core/src/context/sources.rs`). A
+plugin's `agentSkillSources` (plugin-system.md §9.3) name skills that live in someone else's GitHub
+repository at a pinned commit; the plugin ships none of their files. The source's skills are
+registered like bundled ones, with their directory in the download cache
+(`<appData>/cache/skill-sources/<pluginId>/<sourceId>/<sha>/<folder>`), so everything above
+applies to them unchanged. What differs:
+
+- `sources::ensure` downloads a pin only when a skill of it is wanted: `writer::enable_module` and
+  `global::set_global_module` download what the module being turned on needs **before** changing
+  the config (offline: an `external` error, the module stays off); `writer::sync` and
+  `global::sync_global` download missing pins of modules that are on and report failures in
+  `sourceErrors`.
+- A wanted skill whose cached folder does not exist is `unavailable` in the skills report: its
+  copy is left as it is (not written, not updated, not removed) until the source can be read.
+- A new pin (the plugin's `refSetting`) changes the cached folder and therefore the fingerprint:
+  the next sync updates unchanged copies and keeps edited ones, as for a plugin update.
+- Safety rules of the download (permission `network:codeload.github.com`, commit verification,
+  path and size checks, no execution): plugin-system.md §9.3.
 
 The former provider `scaffold` (copy a template dir, merge `settings.local.json`, write
 `.claude/.quadflow-scaffold-version`, setting `agents.scaffold.<id>`) is gone.

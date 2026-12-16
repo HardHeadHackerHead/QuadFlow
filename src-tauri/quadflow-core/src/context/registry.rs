@@ -36,16 +36,39 @@ pub struct ContextModuleInfo {
     pub skills: u32,
 }
 
-/// A plugin's `agentSkills` entry, resolved.
+/// A plugin's `agentSkills` entry (or a skill of its `agentSkillSources`), resolved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SkillSource {
     /// Directory name in the agent's skills dir.
     pub id: String,
     pub plugin_id: String,
-    /// Absolute directory holding the skill's `SKILL.md`.
+    /// Absolute directory holding the skill's `SKILL.md`. For a skill from an outside source it is
+    /// in the download cache and may not exist yet ([`super::sources`]).
     pub dir: PathBuf,
     /// Module ids that must all be on.
     pub requires: Vec<String>,
+    /// Module ids of which one must be on as well (empty = no such condition).
+    pub requires_any: Vec<String>,
+    /// [`RemoteSkillSource::key`] of the outside source the skill comes from.
+    pub source: Option<String>,
+}
+
+impl SkillSource {
+    /// A skill shipped in a plugin (tests and `agentSkills`).
+    pub fn bundled(id: &str, plugin_id: &str, dir: PathBuf, requires: Vec<String>) -> Self {
+        Self { id: id.into(), plugin_id: plugin_id.into(), dir, requires, requires_any: Vec::new(), source: None }
+    }
+
+    /// Are the skill's modules on in `on`?
+    pub fn wanted_with(&self, on: &BTreeSet<&str>) -> bool {
+        self.requires.iter().all(|r| on.contains(r.as_str()))
+            && (self.requires_any.is_empty() || self.requires_any.iter().any(|r| on.contains(r.as_str())))
+    }
+
+    /// Every module the skill names (`requires` and `requiresAny`).
+    pub fn modules(&self) -> impl Iterator<Item = &String> {
+        self.requires.iter().chain(&self.requires_any)
+    }
 }
 
 /// What an agent provider declares about skills and the `quadflow` permission (its
@@ -80,6 +103,10 @@ pub struct ContextRegistry {
     /// of them, [`super::skills::legacy_skills`]).
     known_skill_ids: BTreeSet<String>,
     agents: Vec<AgentSkillTarget>,
+    /// Outside skill sources of the active plugins ([`Self::with_sources`]).
+    remote: Vec<super::sources::RemoteSkillSource>,
+    /// Downloads outside sources; `None` = never (tests, a registry without sources).
+    fetcher: Option<super::sources::Fetcher>,
 }
 
 /// Docs bundled with core until each domain's plugin contributes its own
@@ -122,7 +149,10 @@ impl ContextRegistry {
     /// cannot be loaded, so docs stay available with a broken plugin setup.
     pub fn load(paths: &AppPaths, db: &AppDb, opts: &LoadOptions) -> (Self, Option<CoreError>) {
         match PluginRegistry::load_with(paths, db, opts) {
-            Ok(reg) => (Self::with_plugins(&reg), None),
+            Ok(reg) => (
+                Self::with_plugins(&reg).with_sources(&reg, &super::sources::cache_root(paths), Some(db), Some(super::sources::Fetcher::http())),
+                None,
+            ),
             Err(e) => (Self::builtin(), Some(e)),
         }
     }
@@ -175,7 +205,10 @@ impl ContextRegistry {
                     continue;
                 }
                 let Some(dir) = p.root.join(&sk.file).parent().map(PathBuf::from) else { continue };
-                self.add_skill(SkillSource { id: sk.id.clone(), plugin_id: p.id.clone(), dir, requires: sk.required_modules(&p.id) });
+                self.add_skill(SkillSource {
+                    requires_any: sk.requires_any.clone(),
+                    ..SkillSource::bundled(&sk.id, &p.id, dir, sk.required_modules(&p.id))
+                });
             }
         }
     }
@@ -200,7 +233,7 @@ impl ContextRegistry {
 
     fn count_skills(&mut self) {
         for m in &mut self.modules {
-            m.info.skills = self.skills.iter().filter(|s| s.requires.contains(&m.info.id)).count() as u32;
+            m.info.skills = self.skills.iter().filter(|s| s.modules().any(|r| *r == m.info.id)).count() as u32;
         }
     }
 
@@ -219,6 +252,62 @@ impl ContextRegistry {
 
     pub fn agents(&self) -> &[AgentSkillTarget] {
         &self.agents
+    }
+
+    /// Add the `agentSkillSources` of the active plugins: their skills are registered with their
+    /// directory in the download cache under `cache_root` ([`super::sources::cache_root`]), at the
+    /// pinned commit (the plugin's `refSetting` from `db` when it holds a SHA). `fetcher`
+    /// downloads a source when a module that needs it is on ([`super::sources::ensure`]).
+    pub fn with_sources(mut self, plugins: &PluginRegistry, cache_root: &std::path::Path, db: Option<&AppDb>, fetcher: Option<super::sources::Fetcher>) -> Self {
+        for p in plugins.all() {
+            if let Some(m) = &p.manifest {
+                for src in &m.contributes.agent_skill_sources {
+                    self.known_skill_ids.extend(src.skills.iter().map(|s| s.id.clone()));
+                }
+            }
+        }
+        for p in plugins.active() {
+            let Some(m) = &p.manifest else { continue };
+            for src in &m.contributes.agent_skill_sources {
+                let remote = super::sources::RemoteSkillSource::resolve(p, src, cache_root, db);
+                for sk in &src.skills {
+                    let dir = remote.skill_dir(sk.source_path());
+                    self.add_skill(SkillSource {
+                        id: sk.id.clone(),
+                        plugin_id: p.id.clone(),
+                        dir,
+                        requires: sk.required_modules(&p.id),
+                        requires_any: sk.requires_any.clone(),
+                        source: Some(remote.key()),
+                    });
+                }
+                self.remote.push(remote);
+            }
+        }
+        self.fetcher = fetcher;
+        self
+    }
+
+    /// Register an outside source (tests; plugins go through [`Self::with_sources`]).
+    pub fn add_remote(&mut self, remote: super::sources::RemoteSkillSource) {
+        self.remote.push(remote);
+    }
+
+    /// Set the downloader of outside sources.
+    pub fn set_fetcher(&mut self, fetcher: Option<super::sources::Fetcher>) {
+        self.fetcher = fetcher;
+    }
+
+    pub fn remote_sources(&self) -> &[super::sources::RemoteSkillSource] {
+        &self.remote
+    }
+
+    pub fn remote_source(&self, key: &str) -> Option<&super::sources::RemoteSkillSource> {
+        self.remote.iter().find(|r| r.key() == key)
+    }
+
+    pub fn fetcher(&self) -> Option<&super::sources::Fetcher> {
+        self.fetcher.as_ref()
     }
 
     /// Register a module (first registration of an id wins).

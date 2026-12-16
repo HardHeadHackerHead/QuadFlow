@@ -25,7 +25,7 @@ the user can revoke any of them later (the plugin then shows **Needs approval** 
 | `fs:read:any` / `fs:write:any` | any path | critical |
 | `shell:exec:<program>` | run `<program>` (bare name, resolved from PATH, argv, no shell) | high |
 | `shell:open-external` | open http(s)/mailto URLs in the browser | low |
-| `network:<host>[:port]` / `network:*` | `ctx.http.fetch` to that host (exact match; list each host) / any host | medium / high |
+| `network:<host>[:port]` / `network:*` | `ctx.http.fetch` to that host (exact match; list each host) / any host. `network:codeload.github.com` also lets core download the plugin's `agentSkillSources` | medium / high |
 | `notifications` | OS notifications | low |
 | `clipboard:read` / `clipboard:write` | the clipboard | medium / low |
 | `secrets` | OS keychain entries namespaced to the plugin | medium |

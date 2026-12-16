@@ -123,6 +123,10 @@ pub struct Contributes {
     /// Agent skills, written while their context modules are on (API 1.8, `context::skills`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agent_skills: Vec<AgentSkill>,
+    /// Agent skills downloaded from a pinned outside source instead of shipped in the plugin
+    /// (API 1.9, `context::sources`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_skill_sources: Vec<AgentSkillSource>,
     /// Command-palette entity search; implemented by the UI module's `paletteProviders[id]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub palette_providers: Vec<PaletteProviderSpec>,
@@ -435,20 +439,101 @@ pub struct AgentContextDoc {
 pub struct AgentSkill {
     pub id: String,
     pub file: String,
-    /// Context-module ids that must all be on. Empty = the plugin's own module (`<pluginId>`).
+    /// Context-module ids that must all be on. Empty (and no `requiresAny`) = the plugin's own
+    /// module (`<pluginId>`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
+    /// Context-module ids of which at least one must be on as well (API 1.9).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires_any: Vec<String>,
 }
 
 impl AgentSkill {
-    /// The modules this skill needs (`requires`, or `[plugin_id]` when omitted).
+    /// The modules this skill needs (`requires`, or `[plugin_id]` when neither `requires` nor
+    /// `requiresAny` is given).
     pub fn required_modules(&self, plugin_id: &str) -> Vec<String> {
-        if self.requires.is_empty() {
-            vec![plugin_id.to_string()]
-        } else {
-            self.requires.clone()
-        }
+        required_modules(&self.requires, &self.requires_any, plugin_id)
     }
+}
+
+fn required_modules(requires: &[String], requires_any: &[String], plugin_id: &str) -> Vec<String> {
+    if requires.is_empty() && requires_any.is_empty() {
+        vec![plugin_id.to_string()]
+    } else {
+        requires.to_vec()
+    }
+}
+
+/// `contributes.agentSkillSources[]` (API 1.9): skills that live in an outside repository and are
+/// downloaded at a pinned commit (`context::sources`) when a context module that needs them is
+/// turned on. The plugin ships none of their files.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSkillSource {
+    pub id: String,
+    /// Shown in the UI ("Snitch skills"). Default: the id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// GitHub repository, `owner/repo`. Downloaded from `codeload.github.com` (needs the
+    /// permission `network:codeload.github.com`).
+    pub github: String,
+    /// The pinned commit: a full 40-character SHA.
+    #[serde(rename = "ref")]
+    pub git_ref: String,
+    /// A string setting of this plugin (`contributes.settings`) that, holding a commit SHA,
+    /// overrides `ref` (moving the pin without a plugin update).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ref_setting: Option<String>,
+    /// Folder in the repository the skill paths are relative to (default: its root).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Globs (relative to `path`, `/`-separated) of files never written, e.g. `x/.mcp.json`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
+    /// License of the downloaded files, as shown to the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    pub skills: Vec<AgentSourceSkill>,
+}
+
+impl AgentSkillSource {
+    pub fn title(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.id)
+    }
+}
+
+/// One skill of an [`AgentSkillSource`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSourceSkill {
+    /// Directory name in the agents' skills directory.
+    pub id: String,
+    /// The skill's folder in the source (relative to the source's `path`; default: the id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires_any: Vec<String>,
+}
+
+impl AgentSourceSkill {
+    pub fn required_modules(&self, plugin_id: &str) -> Vec<String> {
+        required_modules(&self.requires, &self.requires_any, plugin_id)
+    }
+
+    /// Folder in the source.
+    pub fn source_path(&self) -> &str {
+        self.path.as_deref().unwrap_or(&self.id)
+    }
+}
+
+/// The host a GitHub skill source is downloaded from (permission `network:<host>`).
+pub const SKILL_SOURCE_HOST: &str = "codeload.github.com";
+
+/// Is `s` a full commit SHA (40 lowercase hex digits)?
+pub fn is_commit_sha(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -718,21 +803,61 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
     // Agent skills: a SKILL.md each, requiring at least one of the plugin's own modules.
     let own_modules: BTreeSet<String> =
         c.agent_context_docs.iter().map(|d| crate::context::registry::plugin_module_id(&m.id, &d.id)).collect();
+    // A skill must be gated by one of the plugin's own modules: one in `requires`, or every
+    // module of `requiresAny` its own.
+    let gated = |requires: &[String], any: &[String]| {
+        requires.iter().any(|r| own_modules.contains(r)) || (!any.is_empty() && any.iter().all(|r| own_modules.contains(r)))
+    };
+    let own_list = if own_modules.is_empty() { "none declared".to_string() } else { own_modules.iter().cloned().collect::<Vec<_>>().join(", ") };
+    let gate_msg = || format!("a skill must require one of this plugin's own context modules ({own_list}); declare it in agentContextDocs");
+    let mut skill_ids: Vec<(String, String)> = Vec::new();
     for (i, sk) in c.agent_skills.iter().enumerate() {
         file(format!("/contributes/agentSkills/{i}/file"), &sk.file, &mut err);
         if Path::new(&sk.file).file_name().and_then(|n| n.to_str()) != Some("SKILL.md") {
             err(format!("/contributes/agentSkills/{i}/file"), format!("{:?} must be a SKILL.md file", sk.file));
         }
-        let requires = sk.required_modules(&m.id);
-        if !requires.iter().any(|r| own_modules.contains(r)) {
-            let ptr = if sk.requires.is_empty() { "id" } else { "requires" };
-            err(
-                format!("/contributes/agentSkills/{i}/{ptr}"),
-                format!(
-                    "a skill must require one of this plugin's own context modules ({}); declare it in agentContextDocs",
-                    if own_modules.is_empty() { "none declared".to_string() } else { own_modules.iter().cloned().collect::<Vec<_>>().join(", ") }
-                ),
-            );
+        if !gated(&sk.required_modules(&m.id), &sk.requires_any) {
+            let ptr = if sk.requires.is_empty() && sk.requires_any.is_empty() { "id" } else { "requires" };
+            err(format!("/contributes/agentSkills/{i}/{ptr}"), gate_msg());
+        }
+        skill_ids.push((format!("/contributes/agentSkills/{i}/id"), sk.id.clone()));
+    }
+    let settings_props = c.settings.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object);
+    for (i, src) in c.agent_skill_sources.iter().enumerate() {
+        let at = |rest: &str| format!("/contributes/agentSkillSources/{i}{rest}");
+        if !is_commit_sha(&src.git_ref) {
+            err(at("/ref"), format!("{:?} must be a full 40-character commit SHA (lowercase hex); tags and branches can move", src.git_ref));
+        }
+        if let Some(p) = &src.path {
+            if let Err(msg) = check_rel_path(p) {
+                err(at("/path"), msg);
+            }
+        }
+        for (j, g) in src.exclude.iter().enumerate() {
+            if let Err(e) = globset::Glob::new(g) {
+                err(at(&format!("/exclude/{j}")), format!("invalid glob {g:?}: {e}"));
+            }
+        }
+        if let Some(key) = &src.ref_setting {
+            let is_string = settings_props.and_then(|p| p.get(key)).and_then(|p| p.get("type")).and_then(Value::as_str) == Some("string");
+            if !is_string {
+                err(at("/refSetting"), format!("{key:?} must be a string property of contributes.settings"));
+            }
+        }
+        let host_perm = format!("network:{SKILL_SOURCE_HOST}");
+        let needed = Permission::parse(&host_perm).expect("valid permission");
+        if !m.permissions.iter().any(|p| p.satisfies(&needed)) {
+            err(at(""), format!("downloading skills from GitHub needs the permission {host_perm:?} in permissions"));
+        }
+        for (j, sk) in src.skills.iter().enumerate() {
+            if let Err(msg) = check_rel_path(sk.source_path()) {
+                err(at(&format!("/skills/{j}/path")), msg);
+            }
+            if !gated(&sk.required_modules(&m.id), &sk.requires_any) {
+                let ptr = if sk.requires.is_empty() && sk.requires_any.is_empty() { "id" } else { "requires" };
+                err(at(&format!("/skills/{j}/{ptr}")), gate_msg());
+            }
+            skill_ids.push((at(&format!("/skills/{j}/id")), sk.id.clone()));
         }
     }
     for (i, cc) in c.cli_commands.iter().enumerate() {
@@ -797,9 +922,10 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
         c.agent_context_docs.iter().enumerate().map(|(i, t)| (format!("/contributes/agentContextDocs/{i}/id"), t.id.as_str())).collect(),
         &mut err,
     );
+    dup("agent skill", skill_ids.iter().map(|(p, id)| (p.clone(), id.as_str())).collect(), &mut err);
     dup(
-        "agent skill",
-        c.agent_skills.iter().enumerate().map(|(i, t)| (format!("/contributes/agentSkills/{i}/id"), t.id.as_str())).collect(),
+        "agent skill source",
+        c.agent_skill_sources.iter().enumerate().map(|(i, t)| (format!("/contributes/agentSkillSources/{i}/id"), t.id.as_str())).collect(),
         &mut err,
     );
     dup(
@@ -880,10 +1006,10 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
     }
 
     // Advisory.
-    if !c.agent_context_docs.is_empty() && c.cli_commands.is_empty() {
+    if !c.agent_context_docs.is_empty() && c.cli_commands.is_empty() && c.agent_skills.is_empty() && c.agent_skill_sources.is_empty() {
         warnings.push(ManifestIssue::new(
             "/contributes/agentContextDocs",
-            "agent context docs without cliCommands usually document nothing an agent can call",
+            "agent context docs without cliCommands or skills usually document nothing an agent can call",
         ));
     }
 }
@@ -1070,6 +1196,51 @@ mod tests {
         assert!(has(&e, "/contributes/agentSkills/1/requires"), "must require an own module: {e:?}");
         assert!(has(&e, "/contributes/agentSkills/2/file"), "must be a SKILL.md: {e:?}");
         assert!(has(&e, "/contributes/agentSkills/2/id"), "default requires = acme.hello, not declared; and a duplicate id: {e:?}");
+    }
+
+    #[test]
+    fn agent_skill_sources() {
+        let sha = "953e45f5aeec61c349f92dfc914fbebd571bb684";
+        let mut v = base();
+        v["contributes"] = json!({
+            "agentContextDocs": [{"id": "audits", "title": "Audits", "file": "docs/agent.md"}, {"id": "film", "title": "Film", "file": "docs/agent.md"}],
+            "settings": {"type": "object", "properties": {"pin": {"type": "string"}, "n": {"type": "integer"}}},
+            "agentSkillSources": [{
+                "id": "pack", "github": "someone/repo", "ref": sha, "refSetting": "pin", "path": "skills",
+                "exclude": ["one/.mcp.json"],
+                "skills": [
+                    {"id": "one", "requires": ["acme.hello.audits"]},
+                    {"id": "router", "requiresAny": ["acme.hello.audits", "acme.hello.film"]},
+                    {"id": "sec", "path": "snitch", "requires": ["acme.hello.audits", "issues"]}
+                ]
+            }]
+        });
+        v["permissions"] = json!(["network:codeload.github.com"]);
+        assert!(errs(&v).is_empty(), "{:?}", errs(&v));
+        let src = |v: &mut Value| v["contributes"]["agentSkillSources"][0].clone();
+        // Permission, pin, setting, gating, duplicates.
+        let mut w = v.clone();
+        w["permissions"] = json!([]);
+        assert!(has(&errs(&w), "/contributes/agentSkillSources/0"), "{:?}", errs(&w));
+        let mut w = v.clone();
+        w["contributes"]["agentSkillSources"][0]["ref"] = json!("main");
+        assert!(has(&errs(&w), "/contributes/agentSkillSources/0/ref"), "schema rejects a branch");
+        let mut w = v.clone();
+        w["contributes"]["agentSkillSources"][0]["refSetting"] = json!("n");
+        assert!(has(&errs(&w), "/contributes/agentSkillSources/0/refSetting"));
+        let mut w = v.clone();
+        w["contributes"]["agentSkillSources"][0]["skills"][1]["requiresAny"] = json!(["acme.hello.audits", "ideas"]);
+        assert!(has(&errs(&w), "/contributes/agentSkillSources/0/skills/1/requires"), "requiresAny alone must be all own modules");
+        let mut w = v.clone();
+        let dup = src(&mut w)["skills"][0].clone();
+        w["contributes"]["agentSkillSources"][0]["skills"].as_array_mut().unwrap().push(dup);
+        assert!(has(&errs(&w), "/contributes/agentSkillSources/0/skills/3/id"), "duplicate skill id");
+        let mut w = v.clone();
+        w["contributes"]["agentSkillSources"][0]["exclude"] = json!(["a/[b"]);
+        assert!(has(&errs(&w), "/contributes/agentSkillSources/0/exclude/0"));
+        let mut w = v.clone();
+        w["contributes"]["agentSkillSources"][0]["skills"][2]["path"] = json!("../x");
+        assert!(!errs(&w).is_empty());
     }
 
     #[test]

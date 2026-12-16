@@ -746,6 +746,15 @@ export interface AgentsApi {
 // ProviderInfo, DetectionResult, ModelInfo, LaunchAgentOptions, AgentBinding: agent-providers.md §5
 ```
 
+```ts
+// API 1.9, no permission: the plugin's own context modules, skills and skill sources (§9.3)
+export interface AgentContextApi {
+  state(o?: { projectRoot?: string }): Promise<PluginAgentContextState>
+  setModule(moduleId: string, enabled: boolean, o?: { allProjects?: boolean; projectRoot?: string }): Promise<PluginAgentContextState>
+  syncSkills(o?: { projectRoot?: string }): Promise<PluginAgentContextState>   // after moving a source's pin
+}
+```
+
 ### 6.5 Events, storage, settings, secrets
 
 ```ts
@@ -1123,6 +1132,69 @@ that belong to the plugin's feature:
 - Where skills go is the agent provider's business (`agentProvider.skills`), as is tracking
   ownership, updates and safe removal: agent-providers.md §7.3. The first plugin to declare an id
   wins; ids of every installed plugin (active or not) are recognised by the one-time cleanup.
+- `requiresAny` (API 1.9): module ids of which **at least one** must be on as well (e.g. a router
+  skill wanted whenever any of a plugin's groups is on). A skill is gated by the plugin's own
+  modules when one is in `requires` or every module of `requiresAny` is its own.
+
+**Skills from a pinned outside source** (API 1.9). A plugin can bring skills it does not ship —
+someone else's skill pack, kept and released by its author — with `agentSkillSources`:
+
+```jsonc
+"permissions": ["network:codeload.github.com"],
+"agentSkillSources": [{
+  "id": "snitch", "title": "Snitch skills", "license": "MIT with Commons Clause",
+  "github": "owner/repo",                        // GitHub repository
+  "ref": "953e45f5aeec61c349f92dfc914fbebd571bb684",   // pinned commit: a full SHA, never a branch or tag
+  "refSetting": "skillsRef",                     // optional: a string setting that moves the pin
+  "path": "skills",                              // folder the skill paths are relative to
+  "exclude": ["snitch-cloudflare/.mcp.json"],    // globs of files never written
+  "skills": [
+    { "id": "snitch-security", "path": "snitch", "requires": ["snitch.audits"] },
+    { "id": "snitch-router", "requiresAny": ["snitch.audits", "snitch.film"] }
+  ]
+}]
+```
+
+- A separate list, not a `source` on `agentSkills`: the repository, pin and excludes belong to the
+  whole pack and the pin moves as one. Skills are **listed explicitly** (not discovered from the
+  repository): ids, folders and `requires` are known without the network (module skill counts,
+  the one-time cleanup, inline launch), and a newer commit cannot add skills the plugin's
+  manifest never declared — new skills arrive with a plugin update. `path` per skill maps a
+  folder whose name differs from the skill's name.
+- **Download on demand.** Nothing is fetched at install. When a module that one of the source's
+  skills needs is turned on (for the project or for all projects), core downloads
+  `https://codeload.github.com/<repo>/zip/<ref>` first; offline, the switch fails with the reason
+  and stays off. A sync (project open, plugin change) downloads a missing pin for modules that are
+  on and reports failures in `sourceErrors` (`ContextSyncReport`, `GlobalContextSyncReport`); the
+  skills of a source that is not available are left as they are (`unavailable` in the skills
+  report), never removed.
+- **Permission.** The plugin must declare `network:codeload.github.com` (validated) and hold it
+  (enforced before any request; bundled plugins are granted their declared permissions, installed
+  ones at install).
+- **Verification and safety.** A full commit SHA pins immutable content. The archive must be a zip
+  of at most 64 MiB whose entries all sit in one top folder `<repo>-<sha>` and whose comment (GitHub
+  writes the commit there), when present, is the pinned SHA. Every entry is checked before
+  anything is written: no absolute paths, `..`, drive prefixes, backslashes, symbolic links or
+  special files; at most 20 000 entries, 32 MiB per file, 256 MiB for the extracted skill folders
+  (copies are capped, declared sizes are not trusted). Only the declared skill folders are
+  extracted, minus `exclude`; a declared skill missing from the commit fails the download.
+  Nothing from the archive is ever executed.
+- **Cache.** `<appData>/cache/skill-sources/<pluginId>/<sourceId>/<sha>/`, extracted into a
+  temporary folder and renamed into place when complete (marker `.quadflow-source.json`). Moving
+  the pin prunes the previous commit's folder. From the cache on, the skills are ordinary skill
+  directories: written, fingerprinted, updated and removed exactly like bundled ones
+  (agent-providers.md §7.3).
+- **Moving the pin.** `refSetting` names a string property of the plugin's `contributes.settings`;
+  when it holds a commit SHA it replaces `ref` (anything else is ignored). The plugin checks for a
+  newer commit itself (`http.fetch` with `network:api.github.com`) and, when the user agrees,
+  stores the new SHA with `ctx.settings.set` and calls `ctx.agentContext.syncSkills()`: the new
+  commit is downloaded and the unchanged copies updated (edited ones kept). Other projects follow
+  on their next sync (project open).
+- **The plugin's own switches** (API 1.9): `ctx.agentContext.state()` lists the plugin's modules
+  (on for the project / all projects), skills (`active`: the agents get it) and sources (pin,
+  cached, permitted); `setModule(id, on, { allProjects })` flips one of the plugin's **own**
+  modules (others are refused); `syncSkills()` re-syncs. No permission: only what the manifest
+  declares.
 
 ---
 

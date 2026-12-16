@@ -652,6 +652,79 @@ export interface AgentSessionFile {
   modifiedAt: number
 }
 
+/**
+ * One of the plugin's own context modules (`contributes.agentContextDocs`) in
+ * {@link PluginAgentContextState} (API 1.9).
+ */
+export interface PluginContextModule {
+  /** Module id: `<pluginId>` or `<pluginId>.<docId>`. */
+  id: string
+  title: string
+  /** On for the project. */
+  enabled: boolean
+  /** On for all projects. */
+  global: boolean
+  /** How many skills name this module. */
+  skills: number
+}
+/** One of the plugin's skills (`agentSkills` or `agentSkillSources`) in {@link PluginAgentContextState}. */
+export interface PluginContextSkill {
+  id: string
+  requires: string[]
+  requiresAny: string[]
+  /** `<pluginId>/<sourceId>` of the outside source it comes from; `null` for a bundled skill. */
+  source: string | null
+  /** Its modules are on for the project (or for all projects): the agents get it. */
+  active: boolean
+}
+/** One of the plugin's `agentSkillSources` in {@link PluginAgentContextState}. */
+export interface PluginSkillSourceStatus {
+  id: string
+  title: string
+  /** GitHub `owner/repo`. */
+  repo: string
+  /** The pinned commit in effect (the `refSetting` value when it holds a SHA, else the manifest's). */
+  ref: string
+  /** The manifest's pin. */
+  defaultRef: string
+  refSetting: string | null
+  license: string | null
+  /** The pinned commit is downloaded. */
+  cached: boolean
+  /** The plugin holds `network:codeload.github.com`. */
+  permitted: boolean
+  /** Skill ids it provides. */
+  skills: string[]
+}
+/** {@link AgentContextApi.state} (API 1.9). */
+export interface PluginAgentContextState {
+  modules: PluginContextModule[]
+  skills: PluginContextSkill[]
+  sources: PluginSkillSourceStatus[]
+}
+/**
+ * API 1.9 — the plugin's **own** agent context modules (plugin-system.md §9.3): show and flip
+ * them in the plugin's UI (e.g. one switch per group of skills), per project or for all
+ * projects. No permission: only modules the plugin declares. `projectRoot` defaults to the active
+ * project.
+ */
+export interface AgentContextApi {
+  state(o?: { projectRoot?: string }): Promise<PluginAgentContextState>
+  /**
+   * Turn one of the plugin's modules on or off for the project (`allProjects`: for all projects).
+   * Turning on a module whose skills come from an outside source downloads them first; offline,
+   * it rejects (`external`) and the module stays off.
+   */
+  setModule(moduleId: string, enabled: boolean, o?: { allProjects?: boolean; projectRoot?: string }): Promise<PluginAgentContextState>
+  /**
+   * Re-sync the plugin's skills into the project's (and the user-wide) skills directories, e.g.
+   * after moving the pin of an `agentSkillSources` entry through its `refSetting`: the new commit
+   * is downloaded and unchanged copies are updated (edited ones are kept). Rejects when one of
+   * the plugin's sources cannot be downloaded.
+   */
+  syncSkills(o?: { projectRoot?: string }): Promise<PluginAgentContextState>
+}
+
 // ---------------------------------------------------------------------------
 // §6.5 Events, storage, settings, secrets
 // ---------------------------------------------------------------------------
@@ -1007,6 +1080,8 @@ export interface PluginContext {
   readonly data: DataApi
   readonly terminals: TerminalsApi
   readonly agents: AgentsApi
+  /** API 1.9 — the plugin's own agent context modules and skills. */
+  readonly agentContext: AgentContextApi
   readonly events: EventsApi
   readonly storage: StorageApi
   readonly settings: SettingsApi

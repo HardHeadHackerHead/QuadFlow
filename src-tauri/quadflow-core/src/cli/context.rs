@@ -4,6 +4,7 @@ use super::output::Out;
 use super::Ctx;
 use crate::agents::ProviderSet;
 use crate::context::global::{self, GlobalContextSyncReport, GlobalContextTarget};
+use crate::context::sources;
 use crate::context::skills::SkillsDirReport;
 use crate::context::writer::{self, ContextSyncReport};
 use crate::context::{ContextModuleInfo, ContextRegistry};
@@ -108,13 +109,15 @@ struct Loaded {
 /// with a warning on stderr.
 fn load(ctx: &Ctx, out: &mut Out) -> Loaded {
     match plugin_cli::load_registry(ctx) {
-        Ok((_, db, plugins)) => {
+        Ok((paths, db, plugins)) => {
             let globals = global::global_modules(&db).unwrap_or_else(|e| {
                 let _ = writeln!(out.io.stderr, "warning: all-projects context modules are unavailable: {}", e.message);
                 Vec::new()
             });
             Loaded {
-                reg: ContextRegistry::with_plugins(&plugins).with_global(globals),
+                reg: ContextRegistry::with_plugins(&plugins)
+                    .with_sources(&plugins, &sources::cache_root(&paths), Some(&db), Some(sources::Fetcher::http()))
+                    .with_global(globals),
                 commands: plugin_cli::commands(&plugins),
                 providers: ProviderSet::from_registry(&plugins),
                 db: Some(db),
@@ -148,7 +151,7 @@ fn human_sync(w: &mut dyn std::io::Write, r: &ContextSyncReport) -> std::io::Res
     for m in &r.unknown_modules {
         writeln!(w, "  warning: module {m:?} is enabled but not available (plugin disabled?)")?;
     }
-    Ok(())
+    human_source_errors(w, &r.source_errors)
 }
 
 fn human_skills(w: &mut dyn std::io::Write, reports: &[SkillsDirReport]) -> std::io::Result<()> {
@@ -164,6 +167,7 @@ fn human_skills(w: &mut dyn std::io::Write, reports: &[SkillsDirReport]) -> std:
             ("adopted", &r.adopted),
             ("kept", &r.edited),
             ("conflict", &r.conflicts),
+            ("waiting", &r.unavailable),
         ] {
             if !list.is_empty() {
                 writeln!(w, "  {what:>9}  {}: {}", r.dir, list.join(", "))?;
@@ -175,6 +179,16 @@ fn human_skills(w: &mut dyn std::io::Write, reports: &[SkillsDirReport]) -> std:
         if !r.conflicts.is_empty() {
             writeln!(w, "             (conflict: a skill of that name QuadFlow did not write is in the way)")?;
         }
+        if !r.unavailable.is_empty() {
+            writeln!(w, "             (waiting: their outside source is not downloaded; left as they are)")?;
+        }
+    }
+    Ok(())
+}
+
+fn human_source_errors(w: &mut dyn std::io::Write, issues: &[sources::SkillSourceIssue]) -> std::io::Result<()> {
+    for i in issues {
+        writeln!(w, "  warning: {} ({}) could not be downloaded: {}", i.title, i.plugin_id, i.message)?;
     }
     Ok(())
 }
@@ -205,7 +219,7 @@ fn human_global_sync(w: &mut dyn std::io::Write, r: &GlobalContextSyncReport) ->
     for m in &r.unknown_modules {
         writeln!(w, "  warning: module {m:?} is on for all projects but not available (plugin disabled?)")?;
     }
-    Ok(())
+    human_source_errors(w, &r.source_errors)
 }
 
 /// After the all-projects set changed: re-render the current project's region and skills (they

@@ -6,6 +6,7 @@
 //! windows/webviews, file dialogs and URL opening.
 
 mod agents;
+mod context;
 mod native;
 pub mod dev;
 pub mod live;
@@ -228,6 +229,7 @@ impl HostExtension for AppExtension {
         let mut v = Vec::new();
         v.extend(terminals::methods(self));
         v.extend(agents::methods(self));
+        v.extend(context::methods(self));
         v.extend(native::methods(self));
         v.extend(misc_methods(self));
         v

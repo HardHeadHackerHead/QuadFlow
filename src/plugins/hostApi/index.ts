@@ -611,6 +611,12 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
       },
       onSessionLinked: (cb) => stream(t, 'agents.onSessionLinked', {}, (e) => cb(e as never), log),
     },
+    agentContext: {
+      state: (o) => inv('agentContext.state', { projectRoot: o?.projectRoot }),
+      setModule: (moduleId, enabled, o) =>
+        inv('agentContext.setModule', { module: moduleId, enabled, allProjects: o?.allProjects ?? false, projectRoot: o?.projectRoot }),
+      syncSkills: (o) => inv('agentContext.syncSkills', { projectRoot: o?.projectRoot }),
+    },
     events: {
       on: (topic, cb) => onHostEvent(topic, cb),
       emit: (topic, payload) => emitPluginEvent(id, topic, payload ?? null),

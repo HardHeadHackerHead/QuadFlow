@@ -22,6 +22,7 @@ mod misc;
 mod shell;
 
 pub use fs::{resolve_in_root, FsScopeName};
+pub use kv::settings_namespace;
 
 use crate::domains::app::secrets::Secrets;
 use crate::error::{CoreError, Result};

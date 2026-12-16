@@ -173,6 +173,13 @@
           },
           "description": "Agent skills (API 1.8). QuadFlow writes a skill into each agent's skills directory while every context module it requires is on, and removes it again when one is turned off."
         },
+        "agentSkillSources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/agentSkillSource"
+          },
+          "description": "Agent skills from a pinned outside source (API 1.9): QuadFlow downloads the skill folders of a GitHub repository at a pinned commit when a context module that needs them is turned on, caches them and writes them like agentSkills. The plugin ships none of their files."
+        },
         "paletteProviders": {
           "type": "array",
           "items": {
@@ -706,7 +713,122 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
           },
-          "description": "Context-module ids that must all be on (for the project, or for all projects) for the skill to be written; at least one of this plugin's own modules. Default: the plugin's module (the agentContextDocs entry whose id equals the plugin id)."
+          "description": "Context-module ids that must all be on (for the project, or for all projects) for the skill to be written. The skill must be gated by one of this plugin's own modules: one here, or every module of requiresAny. Default (neither given): the plugin's module (the agentContextDocs entry whose id equals the plugin id)."
+        },
+        "requiresAny": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+          },
+          "description": "API 1.9: context-module ids of which at least one must be on as well (e.g. a router skill wanted whenever any of several groups is on)."
+        }
+      }
+    },
+    "agentSkillSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "github",
+        "ref",
+        "skills"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+          "description": "Unique within the plugin; names the cache folder."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Shown in the UI, e.g. \"Snitch skills\". Default: the id."
+        },
+        "github": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "GitHub repository owner/repo. The archive comes from codeload.github.com, which the plugin must declare as network:codeload.github.com."
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The pinned commit: a full 40-character SHA (tags and branches can move)."
+        },
+        "refSetting": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A string setting of this plugin (contributes.settings) that, holding a commit SHA, overrides ref: the plugin moves the pin (e.g. after asking the user) without a plugin update. Other values are ignored."
+        },
+        "path": {
+          "$ref": "#/$defs/relPath",
+          "description": "Folder in the repository the skill paths are relative to (default: the repository root)."
+        },
+        "exclude": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "Globs (relative to path, / separated) of files that are never written, e.g. snitch-cloudflare/.mcp.json."
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "License of the downloaded files, as shown to the user."
+        },
+        "skills": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/agentSourceSkill"
+          },
+          "description": "The skills taken from the source (others in it are ignored), each gated like agentSkills."
+        }
+      }
+    },
+    "agentSourceSkill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "The skill's name: the directory it is written to in the agent's skills directory."
+        },
+        "path": {
+          "$ref": "#/$defs/relPath",
+          "description": "The skill's folder in the source, relative to the source path (default: the id)."
+        },
+        "requires": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+          },
+          "description": "Context-module ids that must all be on, as for agentSkills."
+        },
+        "requiresAny": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+          },
+          "description": "API 1.9: context-module ids of which at least one must be on as well (e.g. a router skill wanted whenever any of several groups is on)."
         }
       }
     },

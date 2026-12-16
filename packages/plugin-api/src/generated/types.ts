@@ -323,6 +323,73 @@ export type AgentSessionUnlinked = {
 export type AgentSkill = AgentSkill_Serialize | AgentSkill_Deserialize;
 
 /**
+ *  `contributes.agentSkillSources[]` (API 1.9): skills that live in an outside repository and are
+ *  downloaded at a pinned commit (`context::sources`) when a context module that needs them is
+ *  turned on. The plugin ships none of their files.
+ */
+export type AgentSkillSource = AgentSkillSource_Serialize | AgentSkillSource_Deserialize;
+
+/**
+ *  `contributes.agentSkillSources[]` (API 1.9): skills that live in an outside repository and are
+ *  downloaded at a pinned commit (`context::sources`) when a context module that needs them is
+ *  turned on. The plugin ships none of their files.
+ */
+export type AgentSkillSource_Deserialize = {
+	id: string,
+	/**  Shown in the UI ("Snitch skills"). Default: the id. */
+	title?: string | null,
+	/**
+	 *  GitHub repository, `owner/repo`. Downloaded from `codeload.github.com` (needs the
+	 *  permission `network:codeload.github.com`).
+	 */
+	github: string,
+	/**  The pinned commit: a full 40-character SHA. */
+	ref: string,
+	/**
+	 *  A string setting of this plugin (`contributes.settings`) that, holding a commit SHA,
+	 *  overrides `ref` (moving the pin without a plugin update).
+	 */
+	refSetting?: string | null,
+	/**  Folder in the repository the skill paths are relative to (default: its root). */
+	path?: string | null,
+	/**  Globs (relative to `path`, `/`-separated) of files never written, e.g. `x/.mcp.json`. */
+	exclude?: string[],
+	/**  License of the downloaded files, as shown to the user. */
+	license?: string | null,
+	skills: AgentSourceSkill_Deserialize[],
+};
+
+/**
+ *  `contributes.agentSkillSources[]` (API 1.9): skills that live in an outside repository and are
+ *  downloaded at a pinned commit (`context::sources`) when a context module that needs them is
+ *  turned on. The plugin ships none of their files.
+ */
+export type AgentSkillSource_Serialize = {
+	id: string,
+	/**  Shown in the UI ("Snitch skills"). Default: the id. */
+	title?: string | null,
+	/**
+	 *  GitHub repository, `owner/repo`. Downloaded from `codeload.github.com` (needs the
+	 *  permission `network:codeload.github.com`).
+	 */
+	github: string,
+	/**  The pinned commit: a full 40-character SHA. */
+	ref: string,
+	/**
+	 *  A string setting of this plugin (`contributes.settings`) that, holding a commit SHA,
+	 *  overrides `ref` (moving the pin without a plugin update).
+	 */
+	refSetting?: string | null,
+	/**  Folder in the repository the skill paths are relative to (default: its root). */
+	path?: string | null,
+	/**  Globs (relative to `path`, `/`-separated) of files never written, e.g. `x/.mcp.json`. */
+	exclude?: string[],
+	/**  License of the downloaded files, as shown to the user. */
+	license?: string | null,
+	skills: AgentSourceSkill_Serialize[],
+};
+
+/**
  *  `contributes.agentSkills[]` (API 1.8): a skill directory (the one holding `file`, a `SKILL.md`)
  *  that QuadFlow writes into each agent's skills directory as `<id>/` while every module in
  *  `requires` is on.
@@ -330,8 +397,13 @@ export type AgentSkill = AgentSkill_Serialize | AgentSkill_Deserialize;
 export type AgentSkill_Deserialize = {
 	id: string,
 	file: string,
-	/**  Context-module ids that must all be on. Empty = the plugin's own module (`<pluginId>`). */
+	/**
+	 *  Context-module ids that must all be on. Empty (and no `requiresAny`) = the plugin's own
+	 *  module (`<pluginId>`).
+	 */
 	requires?: string[],
+	/**  Context-module ids of which at least one must be on as well (API 1.9). */
+	requiresAny?: string[],
 };
 
 /**
@@ -342,8 +414,36 @@ export type AgentSkill_Deserialize = {
 export type AgentSkill_Serialize = {
 	id: string,
 	file: string,
-	/**  Context-module ids that must all be on. Empty = the plugin's own module (`<pluginId>`). */
+	/**
+	 *  Context-module ids that must all be on. Empty (and no `requiresAny`) = the plugin's own
+	 *  module (`<pluginId>`).
+	 */
 	requires?: string[],
+	/**  Context-module ids of which at least one must be on as well (API 1.9). */
+	requiresAny?: string[],
+};
+
+/**  One skill of an [`AgentSkillSource`]. */
+export type AgentSourceSkill = AgentSourceSkill_Serialize | AgentSourceSkill_Deserialize;
+
+/**  One skill of an [`AgentSkillSource`]. */
+export type AgentSourceSkill_Deserialize = {
+	/**  Directory name in the agents' skills directory. */
+	id: string,
+	/**  The skill's folder in the source (relative to the source's `path`; default: the id). */
+	path?: string | null,
+	requires?: string[],
+	requiresAny?: string[],
+};
+
+/**  One skill of an [`AgentSkillSource`]. */
+export type AgentSourceSkill_Serialize = {
+	/**  Directory name in the agents' skills directory. */
+	id: string,
+	/**  The skill's folder in the source (relative to the source's `path`; default: the id). */
+	path?: string | null,
+	requires?: string[],
+	requiresAny?: string[],
 };
 
 /**  Toolbar section a pinned item lives in. */
@@ -690,6 +790,8 @@ export type ContextSyncReport = {
 	skills: SkillsDirReport[],
 	/**  `cliPermission` rules added or removed. */
 	permissions: CliPermissionChange[],
+	/**  Outside skill sources that could not be downloaded (their skills wait, [`super::sources`]). */
+	sourceErrors?: SkillSourceIssue[],
 };
 
 export type Contributes = Contributes_Serialize | Contributes_Deserialize;
@@ -706,6 +808,11 @@ export type Contributes_Deserialize = {
 	agentContextDocs?: AgentContextDoc[],
 	/**  Agent skills, written while their context modules are on (API 1.8, `context::skills`). */
 	agentSkills?: AgentSkill_Deserialize[],
+	/**
+	 *  Agent skills downloaded from a pinned outside source instead of shipped in the plugin
+	 *  (API 1.9, `context::sources`).
+	 */
+	agentSkillSources?: AgentSkillSource_Deserialize[],
 	/**  Command-palette entity search; implemented by the UI module's `paletteProviders[id]`. */
 	paletteProviders?: PaletteProviderSpec[],
 	/**  Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3). */
@@ -728,6 +835,11 @@ export type Contributes_Serialize = {
 	agentContextDocs?: AgentContextDoc[],
 	/**  Agent skills, written while their context modules are on (API 1.8, `context::skills`). */
 	agentSkills?: AgentSkill_Serialize[],
+	/**
+	 *  Agent skills downloaded from a pinned outside source instead of shipped in the plugin
+	 *  (API 1.9, `context::sources`).
+	 */
+	agentSkillSources?: AgentSkillSource_Serialize[],
 	/**  Command-palette entity search; implemented by the UI module's `paletteProviders[id]`. */
 	paletteProviders?: PaletteProviderSpec[],
 	/**  Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3). */
@@ -4439,6 +4551,15 @@ export type Sidecar_Serialize = {
 	restart: SidecarRestart,
 };
 
+/**  A source that could not be downloaded. */
+export type SkillSourceIssue = {
+	/**  `<pluginId>/<sourceId>`. */
+	source: string,
+	pluginId: string,
+	title: string,
+	message: string,
+};
+
 /**  What a sync did in one skills directory. */
 export type SkillsDirReport = {
 	/**  The directory: project-relative (`/`-separated) or absolute for a user-wide one. */
@@ -4454,6 +4575,8 @@ export type SkillsDirReport = {
 	conflicts: string[],
 	/**  Why nothing was written (the agent's directory does not exist on this machine). */
 	skipped: string | null,
+	/**  Wanted skills whose outside source is not downloaded (offline): left as they are. */
+	unavailable?: string[],
 };
 
 export type StatusChange = StatusChange_Serialize | StatusChange_Deserialize;

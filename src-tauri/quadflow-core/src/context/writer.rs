@@ -52,6 +52,9 @@ pub struct ContextSyncReport {
     pub skills: Vec<SkillsDirReport>,
     /// `cliPermission` rules added or removed.
     pub permissions: Vec<CliPermissionChange>,
+    /// Outside skill sources that could not be downloaded (their skills wait, [`super::sources`]).
+    #[serde(default)]
+    pub source_errors: Vec<super::sources::SkillSourceIssue>,
 }
 
 /// The managed region (markers included, trailing newline): the docs of the enabled modules, in
@@ -137,14 +140,23 @@ pub fn remove_region_with(current: &str, markers: (&str, &str)) -> Option<String
 
 /// Rewrite the managed region of every configured context file and bring the agents' skills
 /// directories and permission rules in line ([`skills::sync_project`]), under the project lock.
+///
+/// Outside skill sources the turned-on modules need are downloaded first (outside the lock); one
+/// that cannot be is reported in `sourceErrors` and its skills are left as they are.
 pub fn sync(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor, repair: bool) -> Result<ContextSyncReport> {
     let root = project.root().path.clone();
+    let source_errors = if registry.remote_sources().is_empty() {
+        Vec::new()
+    } else {
+        super::sources::ensure_for_project(registry, &project_config::read(project)?.agent_context.modules)
+    };
     project.write(actor, |tx| {
         let cfg: project_config::ProjectConfig = tx.read_singleton()?;
         let mut report = sync_files(&root, &cfg.agent_context, registry, repair)?;
         let (skills, permissions) = skills::sync_project(tx, &root, &cfg.agent_context, registry)?;
         report.skills = skills;
         report.permissions = permissions;
+        report.source_errors = source_errors;
         Ok(report)
     })
 }
@@ -231,6 +243,11 @@ pub fn update_config(
 pub fn enable_module(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor, id: &str) -> Result<ContextSyncReport> {
     if registry.get(id).is_none() {
         return Err(unknown_module(registry, id));
+    }
+    // The skills it brings from outside sources are downloaded first: offline, it stays off.
+    let modules = project_config::read(project)?.agent_context.modules;
+    if !modules.iter().any(|m| m == id) {
+        super::sources::ensure_for_enable(registry, &modules, id, false)?;
     }
     update_config(project, registry, actor, |ac| {
         if !ac.modules.iter().any(|m| m == id) {
