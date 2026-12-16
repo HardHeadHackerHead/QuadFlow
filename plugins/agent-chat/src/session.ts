@@ -10,10 +10,10 @@
  * Subagent threads (Claude Code Agent / Task calls) are followed beside it (`threads`).
  */
 import type { PluginContext } from '@quadflow/plugin-api'
-import { applyChunk, emptyTranscript, prependChunk, rebuildIndex, type ChatItem, type Transcript } from './parse'
-import { chatProvider, type ChatProvider, type SessionRef, type SubagentSource, type SubagentThreadData } from './providers'
+import { applyChunk, emptyTranscript, prependChunk, rebuildIndex, type ChatItem, type Transcript } from './parse.ts'
+import { chatProvider, type ChatProvider, type SessionRef, type SubagentSource, type SubagentThreadData } from './providers/index.ts'
 
-export type { SessionRef } from './providers'
+export type { SessionRef } from './providers/index.ts'
 
 /** Bytes of history shown first, and per "load earlier" page. */
 export const PAGE_BYTES = 1536 * 1024
@@ -43,6 +43,20 @@ export interface FollowState {
   threadsRev: number
 }
 
+/** A live read that has not answered after this long is given up (the next poll reads again). */
+export const READ_TIMEOUT_MS = 15000
+
+class ReadTimeout extends Error {}
+
+/** `p`, or a {@link ReadTimeout} rejection after `ms`. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ReadTimeout('read timed out')), ms)
+  })
+  return Promise.race([p, late]).finally(() => clearTimeout(timer))
+}
+
 const utf8Len = (s: string) => new TextEncoder().encode(s).length
 
 /** Id of the notice put first after following the agent into another session. */
@@ -65,17 +79,19 @@ export class SessionFollower {
   private timers: ReturnType<typeof setTimeout>[] = []
   private interval: ReturnType<typeof setInterval> | null = null
   private unwatch: (() => void) | null = null
+  private onVisible: (() => void) | null = null
   private unwatchSwitches: (() => void) | null = null
   private subs: SubagentSource | null = null
   private threads: ReadonlyMap<string, SubagentThreadData> = new Map()
   private threadsRev = 0
   private subsAlive = 0
 
-  constructor(
-    private ctx: PluginContext,
-    ref: SessionRef,
-    private onChange: (s: FollowState) => void,
-  ) {
+  private ctx: PluginContext
+  private onChange: (s: FollowState) => void
+
+  constructor(ctx: PluginContext, ref: SessionRef, onChange: (s: FollowState) => void) {
+    this.ctx = ctx
+    this.onChange = onChange
     const p = chatProvider(ref.providerId)
     if (!p) throw new Error(`Agent Chat cannot read ${ref.providerId} sessions`)
     this.provider = p
@@ -144,6 +160,11 @@ export class SessionFollower {
     this.interval = null
     this.unwatch?.()
     this.unwatch = null
+    if (this.onVisible) {
+      document.removeEventListener('visibilitychange', this.onVisible)
+      window.removeEventListener('focus', this.onVisible)
+      this.onVisible = null
+    }
   }
 
   private emit() {
@@ -241,6 +262,16 @@ export class SessionFollower {
       }
     }
     if (!this.interval) this.interval = setInterval(() => void this.pump(), POLL_MS)
+    // A background window's timers are throttled (to once a minute): catch up the moment it is
+    // shown again.
+    if (!this.onVisible && typeof document !== 'undefined') {
+      const onVisible = () => {
+        if (document.visibilityState === 'visible') void this.pump()
+      }
+      document.addEventListener('visibilitychange', onVisible)
+      window.addEventListener('focus', onVisible)
+      this.onVisible = onVisible
+    }
     // Lines written between the tail and the watch.
     void this.pump()
   }
@@ -259,7 +290,7 @@ export class SessionFollower {
         this.again = false
         for (;;) {
           if (!this.path || epoch !== this.epoch) return
-          const r = await this.ctx.fs.readRange(this.path, 'home', { offset: this.next, maxBytes: LIVE_BYTES, lines: true })
+          const r = await withTimeout(this.ctx.fs.readRange(this.path, 'home', { offset: this.next, maxBytes: LIVE_BYTES, lines: true }), READ_TIMEOUT_MS)
           if (this.stopped || epoch !== this.epoch) return
           if (r.truncated) {
             // Rewritten from scratch: start over from its tail.
@@ -267,7 +298,10 @@ export class SessionFollower {
             return
           }
           this.next = r.nextOffset
-          if (r.text && applyChunk(this.t, r.text, this.provider)) {
+          // Reading again after a failed read: the error is over.
+          const recovered = this.status.kind === 'error'
+          if (recovered) this.status = { kind: 'live' }
+          if ((r.text && applyChunk(this.t, r.text, this.provider)) || recovered) {
             this.emit()
             this.syncSubagents()
           }
@@ -275,6 +309,8 @@ export class SessionFollower {
         }
       } while (this.again)
     } catch (e) {
+      // A read that never answered (the window was in the background): the next poll reads again.
+      if (e instanceof ReadTimeout) return
       if (epoch === this.epoch) this.fail(e)
     } finally {
       this.pumping = false
