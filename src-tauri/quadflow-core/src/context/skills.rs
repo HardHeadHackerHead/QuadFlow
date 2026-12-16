@@ -911,6 +911,33 @@ mod tests {
     }
 
     #[test]
+    fn whole_skill_folders_are_copied_tracked_and_removed() {
+        let f = fixture();
+        let src = f.reg.skill("a-one").unwrap().dir.clone();
+        std::fs::create_dir_all(src.join("references")).unwrap();
+        std::fs::create_dir_all(src.join("scripts/lib")).unwrap();
+        std::fs::write(src.join("references/api.md"), "ref\n").unwrap();
+        std::fs::write(src.join("scripts/lib/run.sh"), "echo hi\n").unwrap();
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "alpha").unwrap();
+        let dst = root(&f).join(".agent/skills/a-one");
+        assert_eq!(std::fs::read_to_string(dst.join("scripts/lib/run.sh")).unwrap(), "echo hi\n");
+        // A new file in the plugin's copy updates the unchanged folder.
+        std::fs::write(src.join("references/more.md"), "more\n").unwrap();
+        assert_eq!(writer::sync(&f.p.store, &f.reg, &actor(), false).unwrap().skills[0].updated, ["a-one"]);
+        assert!(dst.join("references/more.md").is_file());
+        // An edit to a nested file counts as an edit: kept.
+        std::fs::write(dst.join("references/api.md"), "mine\n").unwrap();
+        let rep = writer::disable_module(&f.p.store, &f.reg, &actor(), "alpha").unwrap();
+        assert_eq!(rep.skills[0].edited, ["a-one"]);
+        assert!(dst.join("scripts/lib/run.sh").is_file());
+        // Unedited: the whole folder goes.
+        std::fs::remove_dir_all(&dst).unwrap();
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "alpha").unwrap();
+        writer::disable_module(&f.p.store, &f.reg, &actor(), "alpha").unwrap();
+        assert!(!dst.exists());
+    }
+
+    #[test]
     fn rule_editing_prunes_what_it_emptied() {
         let d = tempfile::tempdir().unwrap();
         let r = AddedRule { file: "s.json".into(), path: vec!["a".into(), "b".into()], rule: "R".into() };

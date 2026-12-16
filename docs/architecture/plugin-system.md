@@ -1107,10 +1107,16 @@ that belong to the plugin's feature:
 
 - `id` is the skill's name (`^[a-z0-9][a-z0-9-]{0,63}$`): the directory it is written to, usually
   also its slash command. `file` is the skill's `SKILL.md`; everything in its directory goes along.
-  Put skills under `skills/` (bundled and packed with the plugin, like `docs/` and `assets/`).
+  A skill folder may hold more than its `SKILL.md` (`references/`, `scripts/`, `templates/` …):
+  the whole folder is copied, fingerprinted and removed as one. Keep skill folders under
+  `skills/` (or `assets/` / `docs/`): those directories are bundled and packed whole, while files
+  elsewhere are packed only when the manifest names them.
 - `requires`: context-module ids that must **all** be on (for the project, or for all projects);
   default `[<pluginId>]`. At least one must be a module of this plugin (validated), so a skill
   belongs to its feature; other ids may name other plugins' modules.
+  A plugin with several features declares one `agentContextDocs` entry per feature (modules
+  `<pluginId>.<docId>`) and points each skill's `requires` at its feature's module, so one plugin
+  can have several switches.
 - One switch per feature: `quadflow context enable <module>` (or Settings → Context Modules) adds the
   module's doc and every skill whose requirements are now met; disable removes them again. The
   module's `skills` count (`ContextModuleInfo.skills`) says how many skills need it.
