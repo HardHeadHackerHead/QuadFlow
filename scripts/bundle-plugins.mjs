@@ -13,7 +13,7 @@
  *     (the package's `build` script — `quadflow-plugin build --no-sidecar` from
  *     @quadflow/plugin-build, which also runs the shared-import check — else `vite build` when a
  *     vite.config.ts exists) → `cargo build --release` of a Rust `sidecar/` crate →
- *     copy `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, `bin/` and the sidecar binary for
+ *     copy `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, `skills/`, `bin/` and the sidecar binary for
  *     the current target → check every file the manifest references was staged.
  *     A plugin whose package.json has `quadflow.variantOf: "<id>"` has no sources: it stages that
  *     plugin's build under its own manifest. `quadflow.isolation: "sandboxed"` writes
@@ -174,7 +174,7 @@ for (const plugin of selected) {
   mkdirSync(out, { recursive: true })
   cpSync(join(dir, 'quadflow-plugin.json'), join(out, 'quadflow-plugin.json'))
   for (const base of src === plugin ? [dir] : [srcDir, dir]) {
-    for (const sub of ['dist', 'assets', 'docs', 'bin']) {
+    for (const sub of ['dist', 'assets', 'docs', 'skills', 'bin']) {
       if (existsSync(join(base, sub))) cpSync(join(base, sub), join(out, sub), { recursive: true })
     }
   }

@@ -67,7 +67,7 @@ provider hook (file:line references are to the `oss` branch at 6be01d8).
 | `src-tauri/src/lib.rs:923-1095` | Codex session scan of `~/.codex/sessions` | generic scanner |
 | `src-tauri/src/lib.rs:1298,1339-1460`, `src-tauri/src/session_context.rs` | token estimates, Claude JSONL parsing | provider hook `contextUsage` (claude-code / codex plugins) |
 | `src-tauri/src/lib.rs:1464-1540` | Claude rewind points | claude-code plugin tile/command (`fs:read:home`) |
-| `src-tauri/src/lib.rs:707-880` `scaffold_claude_config` + `resources/claude-template/` | `.claude/` scaffold + `CLAUDE.md` | claude-code manifest `scaffold` (§7.3) |
+| `src-tauri/src/lib.rs:707-880` `scaffold_claude_config` + `resources/claude-template/` | `.claude/` scaffold + `CLAUDE.md` | per-feature skills: plugins' `agentSkills` + the provider's `skills` / `cliPermission` (§7.3) |
 | `src-tauri/src/usage_monitor.rs` (whole), `src/stores/usageMonitorStore.ts` | `cmd /C claude` + `/usage` scrape | claude-code hook `usage`; Usage Monitor plugin consumes the generic interface |
 | `src-tauri/quadcode-core/src/context.rs:33-71,170-230` | `CLAUDE.md` + `.claude/quadflow-context/` | provider `contextFile` + `ProjectConfig.agentContext` (§7) |
 | `src-tauri/quadcode-core/src/missions.rs:78-93,523,583-716` | `AgentProvider` enum, hardcoded Claude model ids in builtins | `providerId: String`; builtin agent definitions use `model: None` (provider default) |
@@ -222,12 +222,21 @@ JSON Schema `packages/plugin-api/schema/agent-provider.schema.json` (`$id`
     "contextFile": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Project-root agent instructions file, e.g. CLAUDE.md, AGENTS.md" },
     "contextFiles": { "type": "object", "properties": { "user": { "type": "string", "description": "User-wide instructions file template, e.g. {home}/.claude/CLAUDE.md (§7.4)" } } },
 
-    "scaffold": {
-      "type": "object", "additionalProperties": false, "required": ["from", "into"],
+    "skills": {
+      "type": "object", "additionalProperties": false,
+      "description": "API 1.8: where the agent reads skills (§7.3)",
       "properties": {
-        "from": { "type": "string", "description": "Directory inside the plugin" },
-        "into": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$", "description": "Project-relative target dir, e.g. .claude" },
-        "jsonMerge": { "type": "array", "items": { "type": "string" }, "description": "Files merged (arrays unioned) instead of skipped when present" }
+        "project": { "type": "string", "description": "Project-relative skills dir, e.g. .claude/skills" },
+        "user": { "type": "string", "description": "User-wide skills dir template, e.g. {home}/.claude/skills (all-projects modules)" }
+      }
+    },
+    "cliPermission": {
+      "type": "object", "additionalProperties": false, "required": ["jsonFile", "path", "rule"],
+      "description": "API 1.8: the rule that lets the agent run quadflow, added while a module is on (§7.3)",
+      "properties": {
+        "jsonFile": { "type": "string", "description": "Project-relative JSON file, e.g. .claude/settings.local.json" },
+        "path": { "type": "array", "items": { "type": "string" }, "description": "Keys to the array, e.g. [\"permissions\", \"allow\"]" },
+        "rule": { "type": "string", "description": "The entry, e.g. Bash(quadflow:*)" }
       }
     },
 
@@ -546,27 +555,81 @@ For each file in `files`:
   `CoreError::Corrupt` naming the file (no silent truncation; `quadflow context sync --repair`
   truncates from the start marker).
 - Written with `atomic_write` under the project lock; unchanged content → no write.
-- `sync` runs on: `quadflow context enable|disable|files …|sync`, project open (GUI), plugin
-  enable/disable/update (GUI, for the active project), and `ProjectConfig` external changes.
+- `sync` runs on: `quadflow context enable|disable|reset|files …|sync`, project open (GUI),
+  plugin enable/disable/update (GUI, for the active project), all-projects module changes (for the
+  current project), and `ProjectConfig` external changes. The same call brings the skills and the
+  `cliPermission` rule in line (§7.3).
 
 CLI: `quadflow context list` (modules with enabled flag + source plugin), `enable <id>`,
 `disable <id>`, `reset`, `files list|add|remove`, `sync [--repair]`; `quadflow docs [<id>|--list]`.
 `--global` variants: §7.4.
 
-### 7.3 Provider scaffold (`.claude/` template)
+### 7.3 Skills of the turned-on modules — `quadflow-core/src/context/skills.rs`
 
-The claude-code plugin carries `assets/claude-template/` (skills + `settings.local.json`;
-content rewritten per roadmap §6 — only `Bash(quadflow:*)` + generic commands, no `mcp__*`, no
-qwick). Manifest `scaffold: { "from": "assets/claude-template", "into": ".claude",
-"jsonMerge": ["settings.local.json"] }`.
+**One switch per feature.** A context module controls both the feature's doc (§7.2) and its
+skills: a plugin's `contributes.agentSkills` (plugin-system.md §9.3) names skill directories
+(`skills/<id>/SKILL.md`) and the modules each one `requires` (default: the plugin's own module).
+A skill is written while every required module is on (for the project or for all projects) and
+removed when one goes off. Nothing is on by default; the "Add … docs?" offer for a plugin's
+`default: true` doc (`src/plugins/contextDocs.ts`) therefore covers its skills too.
 
-`agents::scaffold::apply(project, provider)`: copy files that do not exist; for `jsonMerge` files
-that exist, union arrays at the same JSON paths (e.g. `permissions.allow`) and add missing object
-keys, never removing user entries; write atomically; write `.claude/.quadflow-scaffold-version` =
-plugin version. Runs on project open when the provider is enabled and setting
-`agents.scaffold.<providerId>` (default `true`) is on, and on demand (Settings → Agents →
-"Set up <provider> in this project"). `CLAUDE.md.template` is gone: the context file is produced
-only by §7.2.
+**Where is the provider's business.** The provider spec says where the agent reads skills and
+which rule lets it run `quadflow`; core names no agent:
+
+```jsonc
+"skills": { "project": ".claude/skills", "user": "{home}/.claude/skills" },          // claude-code
+"cliPermission": { "jsonFile": ".claude/settings.local.json", "path": ["permissions", "allow"], "rule": "Bash(quadflow:*)" }
+```
+
+A provider takes part in a project when its `contextFile` is one of the project's managed context
+files (`agentContext.files`, §7.1); a provider without `skills` gets none (Codex today). Skills
+whose required modules are all on for all projects go to `skills.user` instead (synced with the
+user-wide files, §7.4; created only when the directory's parent exists), the others to
+`skills.project`, like the docs: rendered once.
+
+**Tracked ownership.** Each skills directory QuadFlow writes to holds `.quadflow-skills.json`:
+`{ "skills": { "<id>": { "plugin": "<pluginId>", "hash": "<sha256>" } } }`. The hash covers every
+file of the skill directory with line endings normalised to LF (a CRLF checkout is not an edit).
+The record lives next to the copies it describes: one mechanism for project and user-wide
+directories, and a skills directory committed to git carries its record. Per directory:
+
+| On disk | Wanted | Not wanted |
+|---|---|---|
+| missing | written, recorded | — (dropped from the record) |
+| recorded, unchanged | updated when the plugin's copy changed | removed |
+| recorded, edited since | kept as is (`edited`) | kept, dropped from the record (it is the user's now) |
+| not recorded, identical to the plugin's copy | adopted into the record | untouched |
+| not recorded, different | untouched (`conflict`) | untouched |
+
+When the record empties, the record file goes and the directories it leaves empty are removed (up
+to the project root). Machine-local state in `.quadflow/local/agent-setup.json`: the project
+skills directories written to (so a provider that goes away, or whose `contextFile` stops being
+managed, is cleaned up) and the `cliPermission` rules QuadFlow added.
+
+**Permission.** While any known module is on for the project (or all projects), the provider's
+`cliPermission.rule` is added to the array at `path` in `jsonFile` (created if missing). Only a rule
+QuadFlow added is removed again when none is on (with the containers it empties; a file left as
+`{}` is deleted); a rule that was already there is the user's. Nothing else is merged: the old
+template's ~50 general rules are gone.
+
+**Launching a skill the agent lacks.** Plugin buttons start skills as slash commands
+(`/issue-to-prompt CODE-3`). When the agent does not have that skill (module off, a provider
+without skills, a worktree), `agents_launch` sends the skill's instructions inline instead
+(`skills::inline_missing_skill`: frontmatter dropped, `$ARGUMENTS` replaced).
+
+**One-time cleanup.** Projects set up before this held unrecorded copies of every QuadFlow skill.
+`skills::legacy_skills` lists the directories in each provider's project skills dir whose name is
+a skill id any installed plugin declares (or a retired one, `plugin-dev`), that hold a `SKILL.md`,
+are not recorded and not tracked by git. On project open (after the sync, which already adopted
+identical copies of skills that are on) the shell offers once to remove them
+(`src/plugins/legacySkills.ts`: a toast, then a confirm dialog listing them). Remove deletes them
+and re-syncs, so the skills of modules that are on come back in their current version; Keep leaves
+them. Either answer — or finding none — sets `legacySkillsAnswered` in
+`.quadflow/local/agent-setup.json`; a toast that times out asks again next time. Commands
+`agents_skills_legacy(projectRoot)`, `agents_skills_legacy_resolve(projectRoot, remove)`.
+
+The former provider `scaffold` (copy a template dir, merge `settings.local.json`, write
+`.claude/.quadflow-scaffold-version`, setting `agents.scaffold.<id>`) is gone.
 
 ### 7.4 All-projects (global) modules — `quadflow-core/src/context/global.rs`
 
@@ -591,6 +654,9 @@ isolated runs; the CLI reads it from its env, the app from the process env).
   (`quadflow context sync --global --repair`).
 - A file is created only when its directory exists (the agent is set up on this machine), else it
   is reported `skipped`.
+- **Skills too.** The skills whose required modules are all on for all projects are written to each
+  provider's `skills.user` directory with the rules of §7.3 (created only when its parent exists);
+  `context/globalSkillDirs` records the directories that hold QuadFlow skills, for cleanup.
 - No known global module (none on, or their plugins disabled) → the region is removed from every
   recorded file and current target; a file left empty is deleted. Files no longer a target (the
   provider plugin went away) lose the region too.
@@ -631,7 +697,8 @@ module next to "This project".
 | `agents_session_link(terminalId, sessionId)` | manual link for `unlinked` |
 | `agents_one_shot(providerId, cwd, prompt) -> String` | stdout of a non-interactive run (commit messages) |
 | `agents_context_sync(projectRoot) -> SyncReport` | §7.2 |
-| `agents_scaffold(projectRoot, providerId)` | §7.3 |
+| `agents_skills_legacy(projectRoot) -> Vec<AgentLegacySkills>` | §7.3 one-time cleanup offer |
+| `agents_skills_legacy_resolve(projectRoot, remove) -> Vec<String>` | §7.3 |
 
 Plugins reach these through `ctx.agents.*` (`agents:read` / `agents:launch`).
 Hook-based data (`usage`, `contextUsage`, `sessionTitle`, `sessionInfo`) is requested by the frontend directly
@@ -777,7 +844,8 @@ exit → `CoreError::External` with stderr tail. Used by the GitHub plugin for c
         "idFrom": { "fileStem": true }, "cwdFrom": { "dir": true }
       },
       "contextFile": "CLAUDE.md",
-      "scaffold": { "from": "assets/claude-template", "into": ".claude", "jsonMerge": ["settings.local.json"] },
+      "skills": { "project": ".claude/skills", "user": "{home}/.claude/skills" },
+      "cliPermission": { "jsonFile": ".claude/settings.local.json", "path": ["permissions", "allow"], "rule": "Bash(quadflow:*)" },
       "attention": { "patterns": ["Type something", "^\\s*>\\s*1\\.", "\\[ \\]\\s"] },
       "hooks": ["usage", "contextUsage", "sessionTitle", "sessionInfo", "prepareWorktree"]
     },
@@ -903,7 +971,7 @@ Notes:
 - Command palette: `core/launch-agent:<providerId>` per provider.
 - Settings → Agents: per-provider default model, custom models (validated), default approval mode,
   default effort, `startupDelayMs`, `autoSubmitPrompt`, catalog status + refresh, project context
-  files and modules (§7.1), scaffold toggle.
+  files and modules (§7.1).
 
 ---
 

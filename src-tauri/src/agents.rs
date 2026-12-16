@@ -459,7 +459,13 @@ impl AgentsState {
         let line = command_line(shell_kind, &plan.program, &plan.argv)?;
         let launched_at = now_ms();
         let output = terminals.subscribe_output(&terminal_id).ok();
-        let prompt = opts.prompt.clone().filter(|p| !p.trim().is_empty());
+        let prompt = opts.prompt.clone().filter(|p| !p.trim().is_empty()).map(|p| {
+            // `/<skill> …` for a QuadFlow skill the agent does not have (its module is off, or the
+            // agent reads no skills): send the skill's instructions instead (agent-providers.md §7.3).
+            let reg = crate::commands::agents::context_registry(app, core);
+            quadflow_core::context::skills::inline_missing_skill(&reg, &spec.id, &cwd, &quadflow_core::context::global::app_process_env(), &p)
+                .unwrap_or(p)
+        });
         let auto_submit = opts.auto_submit.or_else(|| Self::agent_setting(core, "autoSubmitPrompt")).unwrap_or(true);
         let startup_delay: u64 = Self::agent_setting(core, "startupDelayMs").unwrap_or(3000);
         {

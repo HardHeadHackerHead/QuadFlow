@@ -166,6 +166,13 @@
             "$ref": "#/$defs/agentContextDoc"
           }
         },
+        "agentSkills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/agentSkill"
+          },
+          "description": "Agent skills (API 1.8). QuadFlow writes a skill into each agent's skills directory while every context module it requires is on, and removes it again when one is turned off."
+        },
         "paletteProviders": {
           "type": "array",
           "items": {
@@ -671,6 +678,35 @@
           "type": "boolean",
           "default": false,
           "description": "Enabled by default in new projects when the plugin is enabled."
+        }
+      }
+    },
+    "agentSkill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "The skill's name: the directory it is written to in the agent's skills directory, usually also its slash command."
+        },
+        "file": {
+          "$ref": "#/$defs/relPath",
+          "description": "The skill's SKILL.md inside the plugin, e.g. skills/<id>/SKILL.md. Everything in its directory is written with it."
+        },
+        "requires": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+          },
+          "description": "Context-module ids that must all be on (for the project, or for all projects) for the skill to be written; at least one of this plugin's own modules. Default: the plugin's module (the agentContextDocs entry whose id equals the plugin id)."
         }
       }
     },

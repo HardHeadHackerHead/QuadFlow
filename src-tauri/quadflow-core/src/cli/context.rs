@@ -4,6 +4,7 @@ use super::output::Out;
 use super::Ctx;
 use crate::agents::ProviderSet;
 use crate::context::global::{self, GlobalContextSyncReport, GlobalContextTarget};
+use crate::context::skills::SkillsDirReport;
 use crate::context::writer::{self, ContextSyncReport};
 use crate::context::{ContextModuleInfo, ContextRegistry};
 use crate::domains::project_config;
@@ -24,34 +25,37 @@ pub enum ContextAction {
         #[arg(long)]
         global: bool,
     },
-    /// Include a module's reference in the project's agent context files.
+    /// Turn a module on: its reference goes into the project's agent context files and its skills
+    /// into the agents' skills directories.
     Enable {
         /// Module id (see `quadflow context list`).
         module: String,
-        /// For all projects: write it into the agents' user-wide instruction files instead.
+        /// For all projects: write it into the agents' user-wide instruction files and skills
+        /// directories instead.
         #[arg(long)]
         global: bool,
     },
-    /// Remove a module from the agent context files.
+    /// Turn a module off: its reference and its skills are removed again.
     Disable {
         module: String,
         /// Turn it off for all projects (the user-wide instruction files).
         #[arg(long)]
         global: bool,
     },
-    /// Disable every module (the base `quadflow` module stays).
+    /// Turn every module off for this project.
     Reset,
     /// Manage which context files (e.g. AGENTS.md) carry the managed region.
     Files {
         #[command(subcommand)]
         action: FilesAction,
     },
-    /// Rewrite the managed region of every context file.
+    /// Rewrite the managed region of every context file and bring the agents' skills in line.
     Sync {
         /// Truncate a dangling start marker instead of failing.
         #[arg(long)]
         repair: bool,
-        /// The agents' user-wide instruction files (all-projects modules) instead of the project's.
+        /// The agents' user-wide instruction files and skills (all-projects modules) instead of the
+        /// project's.
         #[arg(long)]
         global: bool,
     },
@@ -137,8 +141,40 @@ fn human_sync(w: &mut dyn std::io::Write, r: &ContextSyncReport) -> std::io::Res
         let what = if f.created { "created" } else if f.changed { "updated" } else { "unchanged" };
         writeln!(w, "  {what:>9}  {}", f.file)?;
     }
+    human_skills(w, &r.skills)?;
+    for p in &r.permissions {
+        writeln!(w, "  {:>9}  {} in {}", if p.added { "added" } else { "removed" }, p.rule, p.file)?;
+    }
     for m in &r.unknown_modules {
         writeln!(w, "  warning: module {m:?} is enabled but not available (plugin disabled?)")?;
+    }
+    Ok(())
+}
+
+fn human_skills(w: &mut dyn std::io::Write, reports: &[SkillsDirReport]) -> std::io::Result<()> {
+    for r in reports {
+        if let Some(why) = &r.skipped {
+            writeln!(w, "  {:>9}  {} ({why})", "skipped", r.dir)?;
+            continue;
+        }
+        for (what, list) in [
+            ("written", &r.written),
+            ("updated", &r.updated),
+            ("removed", &r.removed),
+            ("adopted", &r.adopted),
+            ("kept", &r.edited),
+            ("conflict", &r.conflicts),
+        ] {
+            if !list.is_empty() {
+                writeln!(w, "  {what:>9}  {}: {}", r.dir, list.join(", "))?;
+            }
+        }
+        if !r.edited.is_empty() {
+            writeln!(w, "             (kept: edited since QuadFlow wrote them)")?;
+        }
+        if !r.conflicts.is_empty() {
+            writeln!(w, "             (conflict: a skill of that name QuadFlow did not write is in the way)")?;
+        }
     }
     Ok(())
 }
@@ -165,20 +201,19 @@ fn human_global_sync(w: &mut dyn std::io::Write, r: &GlobalContextSyncReport) ->
         };
         writeln!(w, "  {what:>9}  {}", f.path)?;
     }
+    human_skills(w, &r.skills)?;
     for m in &r.unknown_modules {
         writeln!(w, "  warning: module {m:?} is on for all projects but not available (plugin disabled?)")?;
     }
     Ok(())
 }
 
-/// After the all-projects set changed: re-render the current project's region (it leaves the
-/// global modules out), if the command runs inside a project with context files.
+/// After the all-projects set changed: re-render the current project's region and skills (they
+/// leave the global modules out), if the command runs inside a project.
 fn resync_project(ctx: &Ctx, reg: &ContextRegistry) {
     if let Ok(store) = ctx.project_store() {
-        if project_config::read(&store).is_ok_and(|c| !c.agent_context.files.is_empty()) {
-            if let Err(e) = writer::sync(&store, reg, &ctx.actor, false) {
-                log::warn!("[context] project re-sync: {}", e.message);
-            }
+        if let Err(e) = writer::sync(&store, reg, &ctx.actor, false) {
+            log::warn!("[context] project re-sync: {}", e.message);
         }
     }
 }
@@ -206,7 +241,7 @@ fn handle_global(ctx: &Ctx, out: &mut Out, l: Loaded, action: ContextAction) -> 
             };
             out.ok(&data, &[], |w| {
                 for m in &data.modules {
-                    writeln!(w, "  {} {:<10} {}", if m.global { "[x]" } else { "[ ]" }, m.info.id, m.info.title)?;
+                    writeln!(w, "  {} {:<10} {}{}", if m.global { "[x]" } else { "[ ]" }, m.info.id, m.info.title, skills_note(&m.info))?;
                 }
                 human_global_files(w, &data.global_files)
             })
@@ -237,6 +272,14 @@ fn human_global_files(w: &mut dyn std::io::Write, files: &[GlobalContextTarget])
         writeln!(w, "  {:<12} {}{note}", f.display_name, f.path)?;
     }
     Ok(())
+}
+
+fn skills_note(m: &ContextModuleInfo) -> String {
+    match m.skills {
+        0 => String::new(),
+        1 => " (+1 skill)".into(),
+        n => format!(" (+{n} skills)"),
+    }
 }
 
 fn is_global(action: &ContextAction) -> bool {
@@ -291,7 +334,7 @@ pub fn handle(ctx: &Ctx, out: &mut Out, action: ContextAction) -> i32 {
                         Some("both") => "  (project + all projects)",
                         _ => "",
                     };
-                    writeln!(w, "  {mark} {:<10} {}{scope}", m.info.id, m.info.title)?;
+                    writeln!(w, "  {mark} {:<10} {}{}{scope}", m.info.id, m.info.title, skills_note(&m.info))?;
                 }
                 if data.files.is_empty() {
                     writeln!(w, "\nNo context files configured (`quadflow context files add AGENTS.md`).")
@@ -313,11 +356,7 @@ pub fn handle(ctx: &Ctx, out: &mut Out, action: ContextAction) -> i32 {
             })
         }
         ContextAction::Reset => out.result(
-            writer::update_config(&store, &reg, actor, |ac| {
-                ac.modules.clear();
-                Ok(())
-            })
-            .map(|(_, r)| r),
+            writer::reset_modules(&store, &reg, actor),
             |w, r| {
                 writeln!(w, "All context modules disabled.")?;
                 human_sync(w, r)

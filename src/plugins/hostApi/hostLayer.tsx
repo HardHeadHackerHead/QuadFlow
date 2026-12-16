@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { Button, ConfirmDialog, Field, Input, Modal, Toaster } from '@quadflow/ui'
 
 type Dialog =
-  | { id: number; kind: 'confirm'; title: string; message: string; confirmLabel?: string; danger?: boolean; resolve(v: boolean): void }
+  | { id: number; kind: 'confirm'; title: string; message: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean; resolve(v: boolean): void }
   | { id: number; kind: 'prompt'; title: string; label?: string; initial?: string; resolve(v: string | null): void }
 
 let dialogs: Dialog[] = []
@@ -39,7 +39,7 @@ function remove(id: number) {
   emit()
 }
 
-export function hostConfirm(o: { title: string; message: string; confirmLabel?: string; danger?: boolean }): Promise<boolean> {
+export function hostConfirm(o: { title: string; message: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
   ensureMounted()
   return new Promise((resolve) => {
     dialogs = [...dialogs, { id: nextId++, kind: 'confirm', ...o, resolve }]
@@ -111,6 +111,7 @@ function HostLayer() {
             title={d.title}
             message={d.message}
             confirmLabel={d.confirmLabel}
+            cancelLabel={d.cancelLabel}
             danger={d.danger}
             overlayId={`plugin-confirm-${d.id}`}
             onConfirm={() => {

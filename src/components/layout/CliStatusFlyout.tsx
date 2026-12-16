@@ -383,15 +383,17 @@ function ContextModulesSection() {
         <span className="text-[10px] text-vibe-muted">{enabledCount}/{contextModules.length} enabled</span>
       </div>
       <div className="text-[10px] text-vibe-muted px-4 pb-2">
-        Toggle which CLI subcommand reference docs get injected into this project's agent context files.
-        Agents in this project will see the docs for enabled modules without needing to ask.
+        Each switch adds a QuadFlow feature's reference docs to this project's agent context files and its
+        skills to the agents' skills folders; off removes both. Agents see enabled features without asking.
       </div>
       <div className="px-2 pb-3 space-y-0.5 max-h-56 overflow-auto">
         {contextModules.length === 0 && (
-          <div className="px-2 py-2 text-[11px] text-vibe-muted">No modules — this project may not be scaffolded yet.</div>
+          <div className="px-2 py-2 text-[11px] text-vibe-muted">No modules — no enabled plugin contributes one.</div>
         )}
         {contextModules.map((m) => {
-          const desc = MODULE_DESCRIPTIONS[m.name] ?? `Inject the ${m.name} reference into the agent context files.`
+          const desc =
+            (MODULE_DESCRIPTIONS[m.name] ?? `Inject the ${m.name} reference into the agent context files.`) +
+            (m.skills > 0 ? ` Also adds ${m.skills} skill${m.skills === 1 ? '' : 's'}.` : '')
           const isHovered = hoveredModule === m.name
           return (
             <div key={m.name} className="px-2 py-1 rounded hover:bg-vibe-bg/60">

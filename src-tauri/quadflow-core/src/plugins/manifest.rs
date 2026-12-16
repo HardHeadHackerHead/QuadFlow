@@ -120,6 +120,9 @@ pub struct Contributes {
     pub cli_commands: Vec<CliCommand>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agent_context_docs: Vec<AgentContextDoc>,
+    /// Agent skills, written while their context modules are on (API 1.8, `context::skills`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_skills: Vec<AgentSkill>,
     /// Command-palette entity search; implemented by the UI module's `paletteProviders[id]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub palette_providers: Vec<PaletteProviderSpec>,
@@ -424,6 +427,30 @@ pub struct AgentContextDoc {
     pub default: bool,
 }
 
+/// `contributes.agentSkills[]` (API 1.8): a skill directory (the one holding `file`, a `SKILL.md`)
+/// that QuadFlow writes into each agent's skills directory as `<id>/` while every module in
+/// `requires` is on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSkill {
+    pub id: String,
+    pub file: String,
+    /// Context-module ids that must all be on. Empty = the plugin's own module (`<pluginId>`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+}
+
+impl AgentSkill {
+    /// The modules this skill needs (`requires`, or `[plugin_id]` when omitted).
+    pub fn required_modules(&self, plugin_id: &str) -> Vec<String> {
+        if self.requires.is_empty() {
+            vec![plugin_id.to_string()]
+        } else {
+            self.requires.clone()
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum SidecarRuntime {
@@ -688,6 +715,26 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
     for (i, d) in c.agent_context_docs.iter().enumerate() {
         file(format!("/contributes/agentContextDocs/{i}/file"), &d.file, &mut err);
     }
+    // Agent skills: a SKILL.md each, requiring at least one of the plugin's own modules.
+    let own_modules: BTreeSet<String> =
+        c.agent_context_docs.iter().map(|d| crate::context::registry::plugin_module_id(&m.id, &d.id)).collect();
+    for (i, sk) in c.agent_skills.iter().enumerate() {
+        file(format!("/contributes/agentSkills/{i}/file"), &sk.file, &mut err);
+        if Path::new(&sk.file).file_name().and_then(|n| n.to_str()) != Some("SKILL.md") {
+            err(format!("/contributes/agentSkills/{i}/file"), format!("{:?} must be a SKILL.md file", sk.file));
+        }
+        let requires = sk.required_modules(&m.id);
+        if !requires.iter().any(|r| own_modules.contains(r)) {
+            let ptr = if sk.requires.is_empty() { "id" } else { "requires" };
+            err(
+                format!("/contributes/agentSkills/{i}/{ptr}"),
+                format!(
+                    "a skill must require one of this plugin's own context modules ({}); declare it in agentContextDocs",
+                    if own_modules.is_empty() { "none declared".to_string() } else { own_modules.iter().cloned().collect::<Vec<_>>().join(", ") }
+                ),
+            );
+        }
+    }
     for (i, cc) in c.cli_commands.iter().enumerate() {
         if let Some(docs) = &cc.docs {
             file(format!("/contributes/cliCommands/{i}/docs"), docs, &mut err);
@@ -748,6 +795,11 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
     dup(
         "agent context doc",
         c.agent_context_docs.iter().enumerate().map(|(i, t)| (format!("/contributes/agentContextDocs/{i}/id"), t.id.as_str())).collect(),
+        &mut err,
+    );
+    dup(
+        "agent skill",
+        c.agent_skills.iter().enumerate().map(|(i, t)| (format!("/contributes/agentSkills/{i}/id"), t.id.as_str())).collect(),
         &mut err,
     );
     dup(
@@ -996,6 +1048,28 @@ mod tests {
         let mut v = base();
         v["sidecar"] = json!({"binaries": {"windows-x86_64": "../bin/x.exe"}});
         assert!(!errs(&v).is_empty());
+    }
+
+    #[test]
+    fn agent_skills() {
+        let mut v = base();
+        v["contributes"] = json!({
+            "agentContextDocs": [{"id": "hello", "title": "Hello", "file": "docs/agent.md"}],
+            "agentSkills": [
+                {"id": "say-hi", "file": "skills/say-hi/SKILL.md", "requires": ["acme.hello.hello", "ideas"]},
+                {"id": "no-own", "file": "skills/no-own/SKILL.md", "requires": ["ideas"]},
+                {"id": "say-hi", "file": "skills/x/README.md"},
+                {"id": "Bad_Id", "file": "skills/b/SKILL.md"}
+            ]
+        });
+        let e = errs(&v);
+        assert!(has(&e, "/contributes/agentSkills/3/id"), "schema: {e:?}");
+        v["contributes"]["agentSkills"].as_array_mut().unwrap().pop();
+        let e = errs(&v);
+        assert!(!has(&e, "/contributes/agentSkills/0/requires"), "{e:?}");
+        assert!(has(&e, "/contributes/agentSkills/1/requires"), "must require an own module: {e:?}");
+        assert!(has(&e, "/contributes/agentSkills/2/file"), "must be a SKILL.md: {e:?}");
+        assert!(has(&e, "/contributes/agentSkills/2/id"), "default requires = acme.hello, not declared; and a duplicate id: {e:?}");
     }
 
     #[test]

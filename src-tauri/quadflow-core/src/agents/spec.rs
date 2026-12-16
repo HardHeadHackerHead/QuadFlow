@@ -37,8 +37,14 @@ pub struct AgentProviderSpec {
     /// user-wide one, e.g. `{home}/.agent/AGENT.md`), for global context modules.
     #[serde(default)]
     pub context_files: ContextFilesSpec,
+    /// Where the agent reads skills (API 1.8): QuadFlow writes the skills of the turned-on context
+    /// modules there (`context::skills`).
     #[serde(default)]
-    pub scaffold: Option<ScaffoldSpec>,
+    pub skills: Option<SkillsSpec>,
+    /// The project-local permission rule that lets the agent run `quadflow` (API 1.8), added while
+    /// at least one context module is on.
+    #[serde(default)]
+    pub cli_permission: Option<CliPermissionSpec>,
     #[serde(default)]
     pub attention: Option<AttentionSpec>,
     #[serde(default)]
@@ -294,13 +300,36 @@ fn default_max_files() -> usize {
     2000
 }
 
+/// `skills` (API 1.8): the agent's skill directories (`<dir>/<skill>/SKILL.md`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillsSpec {
+    /// Project-relative directory, e.g. `.agent/skills`.
+    #[serde(default)]
+    pub project: Option<String>,
+    /// User-wide directory as a path template (`{home}`, `{appData}`, `{localAppData}`), e.g.
+    /// `{home}/.agent/skills`: skills of the modules on for all projects go there.
+    #[serde(default)]
+    pub user: Option<String>,
+}
+
+/// `cliPermission` (API 1.8): a string QuadFlow adds to a JSON array in a project-local settings
+/// file (e.g. an allow rule for `quadflow`) while at least one context module is on, and removes
+/// again (only if it added it) when none is.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ScaffoldSpec {
-    pub from: String,
-    pub into: String,
-    #[serde(default)]
-    pub json_merge: Vec<String>,
+pub struct CliPermissionSpec {
+    /// Project-relative JSON file, e.g. `.agent/settings.json` (`jsonFile`).
+    pub json_file: String,
+    /// Object keys leading to the array, e.g. `["permissions", "allow"]`.
+    pub path: Vec<String>,
+    /// The array entry.
+    pub rule: String,
+}
+
+/// A project-relative path: `/`-separated, no empty / `.` / `..` segments, not absolute.
+pub fn is_safe_project_path(v: &str) -> bool {
+    !v.is_empty() && !v.starts_with('/') && !v.contains('\\') && v.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -327,7 +356,7 @@ impl AgentProviderSpec {
 pub struct ProviderRef<'a> {
     pub plugin_id: &'a str,
     pub spec: &'a AgentProviderSpec,
-    /// Plugin root (scaffold sources). `None` for providers without a plugin dir.
+    /// Plugin root. `None` for providers without a plugin dir.
     pub root: Option<&'a Path>,
 }
 
@@ -425,11 +454,24 @@ pub fn parse_spec(v: &Value) -> std::result::Result<AgentProviderSpec, Vec<Manif
     if s.strategy == SessionStrategy::Preassign && spec.launch.session_id.is_none() {
         errs.push(issue("/launch/sessionId", "preassign needs launch.sessionId"));
     }
-    if let Some(sc) = &spec.scaffold {
-        for (p, v) in [("/scaffold/from", &sc.from), ("/scaffold/into", &sc.into)] {
-            if v.split('/').any(|seg| seg == ".." || seg.is_empty() && v != ".") || v.starts_with('/') {
-                errs.push(issue(p, "must be a relative path without .."));
+    if let Some(sk) = &spec.skills {
+        if let Some(p) = &sk.project {
+            if !is_safe_project_path(p) {
+                errs.push(issue("/skills/project", "must be a relative path without . or .. segments"));
             }
+        }
+        if let Some(u) = &sk.user {
+            if u.split('/').any(|seg| seg == ".." || seg == ".") {
+                errs.push(issue("/skills/user", "must not contain . or .. segments"));
+            }
+        }
+    }
+    if let Some(cp) = &spec.cli_permission {
+        if !is_safe_project_path(&cp.json_file) || !cp.json_file.ends_with(".json") {
+            errs.push(issue("/cliPermission/jsonFile", "must be a project-relative *.json path without . or .. segments"));
+        }
+        if cp.path.is_empty() || cp.path.iter().any(String::is_empty) {
+            errs.push(issue("/cliPermission/path", "must name at least one non-empty key"));
         }
     }
     if errs.is_empty() {
@@ -548,6 +590,27 @@ mod tests {
         let mut v = fixtures::discover();
         v["sessions"].as_object_mut().unwrap().remove("cwdFrom");
         assert!(parse_spec(&v).unwrap_err().iter().any(|e| e.path == "/sessions/cwdFrom"));
+    }
+
+    #[test]
+    fn skills_and_cli_permission() {
+        let mut v = fixtures::preassign();
+        v["skills"] = json!({ "project": ".alpha/skills", "user": "{home}/.alpha/skills" });
+        v["cliPermission"] = json!({ "jsonFile": ".alpha/settings.json", "path": ["permissions", "allow"], "rule": "Run(quadflow)" });
+        let s = parse_spec(&v).unwrap();
+        assert_eq!(s.skills.unwrap().project.as_deref(), Some(".alpha/skills"));
+        assert_eq!(s.cli_permission.unwrap().path, ["permissions", "allow"]);
+        for (k, bad) in [
+            ("skills", json!({ "project": "../skills" })),
+            ("skills", json!({ "project": "./skills" })),
+            ("skills", json!({ "user": "/etc/skills" })),
+            ("cliPermission", json!({ "jsonFile": "settings.yaml", "path": ["a"], "rule": "r" })),
+            ("cliPermission", json!({ "jsonFile": "s.json", "path": [], "rule": "r" })),
+        ] {
+            let mut v = fixtures::preassign();
+            v[k] = bad.clone();
+            assert!(parse_spec(&v).is_err(), "{k}: {bad}");
+        }
     }
 
     #[test]

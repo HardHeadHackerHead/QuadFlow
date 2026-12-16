@@ -1079,7 +1079,7 @@ subcommand `quadflow <name> <args…>`:
   with the plugin's granted permissions (read from the app DB). Terminal/agent/native methods are
   unavailable in CLI mode (`unsupported`).
 
-### 9.3 Agent context docs
+### 9.3 Agent context docs and skills
 
 The context-module registry (`quadflow-core/src/context/registry.rs`) is built from every
 **active** plugin's `agentContextDocs` (there is no always-on core doc: each module stands alone
@@ -1091,8 +1091,32 @@ hand"):
 `quadflow docs <module>` prints any registered module; `quadflow context enable|disable <module>`
 edits `ProjectConfig.agentContext.modules`; writing the managed regions into the provider context
 files (`CLAUDE.md`, `AGENTS.md`, …) is specified in agent-providers.md §7. On plugin enable, docs
-with `default: true` are suggested (toast "Add Issues docs to this project's agent context?"),
+with `default: true` are suggested (toast "Add Issues docs and skills to this project's agent context?"),
 never silently added to a git-tracked file.
+
+**Skills** (API 1.8). `agentSkills: [{ "id", "file", "requires"? }]` contributes agent skills
+that belong to the plugin's feature:
+
+```jsonc
+"agentContextDocs": [{ "id": "issues", "title": "Issues", "file": "docs/agent.md" }],
+"agentSkills": [
+  { "id": "triage-issues", "file": "skills/triage-issues/SKILL.md" },                        // requires ["issues"]
+  { "id": "ideas-to-issues", "file": "skills/ideas-to-issues/SKILL.md", "requires": ["ideas", "issues"] }
+]
+```
+
+- `id` is the skill's name (`^[a-z0-9][a-z0-9-]{0,63}$`): the directory it is written to, usually
+  also its slash command. `file` is the skill's `SKILL.md`; everything in its directory goes along.
+  Put skills under `skills/` (bundled and packed with the plugin, like `docs/` and `assets/`).
+- `requires`: context-module ids that must **all** be on (for the project, or for all projects);
+  default `[<pluginId>]`. At least one must be a module of this plugin (validated), so a skill
+  belongs to its feature; other ids may name other plugins' modules.
+- One switch per feature: `quadflow context enable <module>` (or Settings → Context Modules) adds the
+  module's doc and every skill whose requirements are now met; disable removes them again. The
+  module's `skills` count (`ContextModuleInfo.skills`) says how many skills need it.
+- Where skills go is the agent provider's business (`agentProvider.skills`), as is tracking
+  ownership, updates and safe removal: agent-providers.md §7.3. The first plugin to declare an id
+  wins; ids of every installed plugin (active or not) are recognised by the one-time cleanup.
 
 ---
 
@@ -1484,7 +1508,7 @@ devDependency `@quadflow/plugin-build`, dependencies `@quadflow/plugin-api`, `@q
 
 - `npm run build:plugins` = `npm run build --workspaces --if-present` for `packages/*` then
   `plugins/*`, then `node scripts/bundle-plugins.mjs`, which copies for each plugin:
-  `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, and sidecar binaries for the **current**
+  `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, `skills/`, and sidecar binaries for the **current**
   target (`bin/<os>-<arch>/…` produced by `cargo build -p <plugin>-sidecar --release`) into
   `src-tauri/resources/plugins/<id>/`, and the sandbox runtime into
   `src-tauri/resources/plugin-runtime/`.
@@ -1726,7 +1750,7 @@ the wrapper into the built-in `core` plugin (§5.5).
     package version = manifest version) → `tsc -p` → the package `build` script (else
     `vite build`) → shim check on `ui.entry` → `cargo build --release -p <crate>` for a
     `sidecar/Cargo.toml`, binary copied to `sidecar.binaries[<os>-<arch>]` → copy
-    `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, `bin/` → every manifest-referenced file
+    `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, `skills/`, `bin/` → every manifest-referenced file
     must exist in the staged copy. Stages `packages/plugin-runtime/dist` →
     `resources/plugin-runtime/` once PL-6 creates it. A full run removes staged plugins that are no
     longer selected (a release build after a dev build never ships `hello`).
@@ -2293,6 +2317,16 @@ the wrapper into the built-in `core` plugin (§5.5).
   - `@quadflow/plugin-build` Node sidecars: `package.json` → `quadflow.sidecarExternal: string[]`
     leaves optional native add-ons as runtime imports, and bundled CommonJS uses
     `strictRequires: true` (require cycles in discord.js broke at load otherwise).
+- 2026-12-16 — **`PLUGIN_API_VERSION` 1.7.0 → 1.8.0**: per-feature agent skills (§9.3,
+  agent-providers.md §7.3). New contribution **`contributes.agentSkills`** (`{ id, file, requires? }`):
+  a skill is written into the agents' skills directories while every module it requires is on, and
+  removed again when one goes off. Agent providers declare **`skills`** (`project` / `user` skills
+  directories) and **`cliPermission`** (the `quadflow` allow rule, added only while a module is on).
+  The provider **`scaffold`** (template copy with `jsonMerge`, `.quadflow-scaffold-version`, setting
+  `agents.scaffold.<id>`) is removed — no compatibility before the first public release. The 50
+  QuadFlow skills moved from `plugins/claude-code/assets/claude-template/skills/` into the plugins of
+  their features (ideas, issues, plans, scripts, ship, missions, discovery); `plugin-dev` no longer
+  ships. Plugins with `agentSkills` need `apiVersion` `^1.8.0`; `skills/` is bundled and packed.
 - 2026-12-15 — **`PLUGIN_API_VERSION` 1.6.0 → 1.7.0** (additive): resuming from a terminal view.
   A restored agent terminal (after an app restart) waits behind the host's Resume card; a view
   covering the terminal now gets **`instance.state.terminal.resumePending`** (`TerminalViewContext`)

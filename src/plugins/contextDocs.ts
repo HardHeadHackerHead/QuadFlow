@@ -5,6 +5,8 @@
  * `agentContextDocs`. On plugin enable, docs marked `default: true` are only
  * *suggested* for the active project — one toast per doc with an "Add"
  * action — never silently written into a (possibly git-tracked) context file.
+ * Turning the module on also adds the plugin's `agentSkills` that need it
+ * (agent-providers.md §7.3), so the offer names them too.
  */
 import { toast } from '@quadflow/ui'
 import { getAgentContext, setAgentContextModule } from '../lib/core/agents'
@@ -20,6 +22,7 @@ export function pluginDocModuleId(pluginId: string, docId: string): string {
 /** After enabling `pluginId`: offer its default docs for the active project. */
 export async function suggestPluginContextDocs(pluginId: string, manifest: PluginInfo_Serialize['manifest']): Promise<void> {
   const docs = (manifest?.contributes?.agentContextDocs ?? []).filter((d) => d.default)
+  const skills = manifest?.contributes?.agentSkills ?? []
   const root = useProjectStore.getState().activeProject?.workingDirectory
   if (docs.length === 0 || !root) return
   let state
@@ -35,8 +38,9 @@ export async function suggestPluginContextDocs(pluginId: string, manifest: Plugi
     if (!mod || mod.enabled || mod.global) continue
     // The toast stack is mounted lazily (first plugin toast); make sure it exists.
     ensureToaster()
+    const withSkills = skills.some((s) => (s.requires?.length ? s.requires : [pluginId]).includes(id))
     toast({
-      message: `Add ${d.title} docs to this project's agent context?`,
+      message: `Add ${d.title} ${withSkills ? 'docs and skills' : 'docs'} to this project's agent context?`,
       duration: 12_000,
       action: {
         label: 'Add',

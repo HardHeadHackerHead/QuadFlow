@@ -154,14 +154,25 @@
       }
     },
 
-    "scaffold": {
+    "skills": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["from", "into"],
+      "description": "API 1.8: where the agent reads skills (one directory per skill holding its SKILL.md). QuadFlow writes the agentSkills of the turned-on context modules there and removes them again when the module is turned off",
       "properties": {
-        "from": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$", "description": "Directory inside the plugin" },
-        "into": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$", "description": "Project-relative target dir, e.g. .agent" },
-        "jsonMerge": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$" }, "description": "Files merged (arrays unioned) instead of skipped when present" }
+        "project": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+$", "description": "Project-relative skills directory, e.g. .claude/skills" },
+        "user": { "type": "string", "pattern": "^\\{(home|appData|localAppData)\\}/[A-Za-z0-9._/-]+$", "description": "User-wide skills directory, e.g. {home}/.claude/skills; skills of modules on for all projects go there" }
+      }
+    },
+
+    "cliPermission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonFile", "path", "rule"],
+      "description": "API 1.8: a rule QuadFlow adds to a JSON array in a project-local settings file while at least one context module is on (and removes again, if it added it, when none is)",
+      "properties": {
+        "jsonFile": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.json$", "description": "Project-relative JSON file, e.g. .claude/settings.local.json" },
+        "path": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Object keys leading to the array, e.g. [\"permissions\", \"allow\"]" },
+        "rule": { "type": "string", "minLength": 1, "description": "The array entry, e.g. Bash(quadflow:*)" }
       }
     },
 

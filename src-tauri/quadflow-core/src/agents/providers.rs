@@ -14,7 +14,7 @@ pub struct ProviderEntry {
     pub plugin_id: String,
     pub plugin_version: String,
     pub spec: AgentProviderSpec,
-    /// Plugin root (scaffold sources); `None` for shell-registered providers.
+    /// Plugin root; `None` for shell-registered providers.
     pub root: Option<PathBuf>,
 }
 

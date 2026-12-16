@@ -6,6 +6,7 @@
 //! end marker is `corrupt`.
 
 use super::registry::ContextRegistry;
+use super::skills::{self, CliPermissionChange, SkillsDirReport};
 use crate::domains::project_config::{self, AgentContextConfig};
 use crate::error::{CoreError, Result};
 use crate::model::Actor;
@@ -47,6 +48,10 @@ pub struct ContextSyncReport {
     pub files: Vec<ContextFileResult>,
     /// Enabled modules no registered doc exists for (e.g. plugin disabled).
     pub unknown_modules: Vec<String>,
+    /// Skills directories the sync changed or found something to report in ([`skills`]).
+    pub skills: Vec<SkillsDirReport>,
+    /// `cliPermission` rules added or removed.
+    pub permissions: Vec<CliPermissionChange>,
 }
 
 /// The managed region (markers included, trailing newline): the docs of the enabled modules, in
@@ -130,12 +135,17 @@ pub fn remove_region_with(current: &str, markers: (&str, &str)) -> Option<String
     Some(format!("{before}{after}"))
 }
 
-/// Rewrite the managed region of every configured context file, under the project lock.
+/// Rewrite the managed region of every configured context file and bring the agents' skills
+/// directories and permission rules in line ([`skills::sync_project`]), under the project lock.
 pub fn sync(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor, repair: bool) -> Result<ContextSyncReport> {
     let root = project.root().path.clone();
     project.write(actor, |tx| {
         let cfg: project_config::ProjectConfig = tx.read_singleton()?;
-        sync_files(&root, &cfg.agent_context, registry, repair)
+        let mut report = sync_files(&root, &cfg.agent_context, registry, repair)?;
+        let (skills, permissions) = skills::sync_project(tx, &root, &cfg.agent_context, registry)?;
+        report.skills = skills;
+        report.permissions = permissions;
+        Ok(report)
     })
 }
 
@@ -238,6 +248,15 @@ pub fn disable_module(project: &ProjectStore, registry: &ContextRegistry, actor:
         if before == ac.modules.len() && registry.get(id).is_none() {
             return Err(unknown_module(registry, id));
         }
+        Ok(())
+    })
+    .map(|(_, r)| r)
+}
+
+/// Turn every module off for the project (its docs and skills go).
+pub fn reset_modules(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor) -> Result<ContextSyncReport> {
+    update_config(project, registry, actor, |ac| {
+        ac.modules.clear();
         Ok(())
     })
     .map(|(_, r)| r)

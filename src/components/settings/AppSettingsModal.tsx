@@ -2014,19 +2014,20 @@ function ContextModulesSection() {
         <svg className="w-5 h-5 text-vibe-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
         </svg>
-        <h3 className="text-sm font-medium text-vibe-text">Context Modules (QuadFlow CLI)</h3>
+        <h3 className="text-sm font-medium text-vibe-text">Context Modules (docs + skills)</h3>
       </div>
       <div className="bg-vibe-bg rounded-lg p-4 space-y-3">
         <p className="text-sm text-vibe-muted">
-          The <code className="bg-vibe-surface px-1 py-0.5 rounded">quadflow</code> CLI is installed for every
-          project. Enable modules here to inject their reference docs into the agents' instruction files
-          &mdash; agents then know the module's commands without extra prompting. Disabled
-          modules can still be loaded on-demand in a session via
+          Each switch turns one QuadFlow feature on for agents: its reference docs go into the agents'
+          instruction files and its skills (slash commands such as <code className="bg-vibe-surface px-1 py-0.5 rounded">/issue-summary</code>)
+          into the agents' skills folders, so agents know the feature without extra prompting. Off removes both
+          again; nothing is on by default. A skill that needs several features appears once all of them are on.
+          Off modules can still be read on demand with
           <code className="ml-1 bg-vibe-surface px-1 py-0.5 rounded">quadflow docs &lt;module&gt;</code>.
         </p>
         <p className="text-xs text-vibe-muted">
           <span className="text-vibe-text">This project</span> writes into the managed region of the project's
-          instruction files (each agent's file at the project root).{' '}
+          instruction files (each agent's file at the project root) and the project's skills folders.{' '}
           <span className="text-vibe-text">All projects</span> writes into a managed region of each agent's
           user-wide instructions file
           {writtenFiles.length > 0 ? (
@@ -2041,8 +2042,9 @@ function ContextModulesSection() {
               )
             </>
           ) : null}
-          , so agents see it in every folder; such a module is then left out of project files to avoid
-          duplicates. Content outside the managed regions is never touched.
+          and skills folder, so agents see it in every folder; such a module is then left out of project files to
+          avoid duplicates. Content outside the managed regions, your own skills and skills you edited are never
+          touched.
           {skippedFiles.length > 0 && (
             <> Skipped (agent not set up here): {skippedFiles.map((f) => f.displayName).join(', ')}.</>
           )}
@@ -2065,6 +2067,11 @@ function ContextModulesSection() {
                   <div className="text-sm text-vibe-text">{m.title || m.name}</div>
                   <div className="text-xs text-vibe-muted">
                     <code>quadflow docs {m.name}</code>
+                    {m.skills > 0 && (
+                      <span title="Skills this module adds (some also need another module on)">
+                        {' '}&middot; docs + {m.skills} skill{m.skills === 1 ? '' : 's'}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-6">

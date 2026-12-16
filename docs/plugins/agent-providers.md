@@ -50,7 +50,14 @@ toolbar and onboarding. Spec: [agent-providers.md](../architecture/agent-provide
 - `contextFiles.user` (API 1.5, optional): the user-wide instructions file the agent reads in every
   project, as a path template (`{home}/.claude/CLAUDE.md`). Context modules the user turns on for
   *all projects* are written into a managed region there (only when its directory exists).
-- `scaffold`: copy a directory from the plugin into the project (e.g. a `.claude/` template).
+- `skills` (API 1.8, optional): where the agent reads skills — `project` (`.claude/skills`) and
+  `user` (`{home}/.claude/skills`). QuadFlow writes the `agentSkills` of the context modules turned
+  on there and removes them again when a module goes off; it never touches skills it did not write
+  or that were edited since. Without `skills`, plugin buttons that start a skill send its
+  instructions as the prompt instead.
+- `cliPermission` (API 1.8, optional): `{ jsonFile, path, rule }`, the rule that lets the agent run
+  `quadflow` (e.g. `Bash(quadflow:*)` at `permissions.allow` in `.claude/settings.local.json`),
+  added while any module is on and removed again (only if QuadFlow added it) when none is.
 - `attention.patterns`: regexes on terminal output that mean "the agent waits for you".
 
 ## Hooks

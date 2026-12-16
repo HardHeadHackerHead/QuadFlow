@@ -82,6 +82,7 @@ No other fields are allowed.
 | `settings` | JSON Schema |  |  |
 | `cliCommands` | [cliCommand](#clicommand)[] |  |  |
 | `agentContextDocs` | [agentContextDoc](#agentcontextdoc)[] |  |  |
+| `agentSkills` | [agentSkill](#agentskill)[] |  | Agent skills (API 1.8). QuadFlow writes a skill into each agent's skills directory while every context module it requires is on, and removes it again when one is turned off |
 | `paletteProviders` | [paletteProvider](#paletteprovider)[] |  | Command-palette entity search; the UI module exports paletteProviders[id] |
 | `titleGenerators` | [titleGenerator](#titlegenerator)[] |  | Terminal-title generators (API 1.3); the UI module exports titleGenerators[id] |
 | `terminalViews` | [terminalView](#terminalview)[] |  | Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles |
@@ -240,6 +241,17 @@ No other fields are allowed.
 
 No other fields are allowed.
 
+<a id="agentskill"></a>
+### `agentSkill`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string | yes | The skill's name: the directory it is written to in the agent's skills directory, usually also its slash command; pattern `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `file` | path | yes | The skill's SKILL.md inside the plugin, e.g. skills/<id>/SKILL.md. Everything in its directory is written with it; relative to the plugin root |
+| `requires` | string[] |  | Context-module ids that must all be on (for the project, or for all projects) for the skill to be written; at least one of this plugin's own modules. Default: the plugin's module (the agentContextDocs entry whose id equals the plugin id); items: pattern `^[a-z0-9][a-z0-9._-]{0,95}$`; min 1 item(s); unique |
+
+No other fields are allowed.
+
 <a id="paletteprovider"></a>
 ### `paletteProvider`
 
@@ -329,7 +341,8 @@ Declarative agent CLI provider interpreted by quadflow-core (docs/architecture/a
 | `sessions` | [object](#ap-sessions) | yes |  |
 | `contextFile` | string | yes | Project-root agent instructions file, e.g. AGENTS.md; pattern `^[A-Za-z0-9._-]+$` |
 | `contextFiles` | [object](#ap-contextfiles) |  | API 1.5: instruction files beyond the project's contextFile |
-| `scaffold` | [object](#ap-scaffold) |  |  |
+| `skills` | [object](#ap-skills) |  | API 1.8: where the agent reads skills (one directory per skill holding its SKILL.md). QuadFlow writes the agentSkills of the turned-on context modules there and removes them again when the module is turned off |
+| `cliPermission` | [object](#ap-clipermission) |  | API 1.8: a rule QuadFlow adds to a JSON array in a project-local settings file while at least one context module is on (and removes again, if it added it, when none is) |
 | `attention` | [object](#ap-attention) |  |  |
 | `hooks` | (`usage` \| `contextUsage` \| `sessionTitle` \| `sessionInfo` \| `prepareWorktree`)[] |  | Which procedural hooks the plugin implements (UI module agentProvider or sidecar agentProvider/*); unique |
 
@@ -517,14 +530,28 @@ API 1.5: instruction files beyond the project's contextFile
 
 No other fields are allowed.
 
-<a id="ap-scaffold"></a>
-### `scaffold`
+<a id="ap-skills"></a>
+### `skills`
+
+API 1.8: where the agent reads skills (one directory per skill holding its SKILL.md). QuadFlow writes the agentSkills of the turned-on context modules there and removes them again when the module is turned off
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `from` | string | yes | Directory inside the plugin; pattern `^[A-Za-z0-9._/-]+$` |
-| `into` | string | yes | Project-relative target dir, e.g. .agent; pattern `^[A-Za-z0-9._/-]+$` |
-| `jsonMerge` | string[] |  | Files merged (arrays unioned) instead of skipped when present; items: pattern `^[A-Za-z0-9._/-]+$` |
+| `project` | string |  | Project-relative skills directory, e.g. .claude/skills; pattern `^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+$` |
+| `user` | string |  | User-wide skills directory, e.g. {home}/.claude/skills; skills of modules on for all projects go there; pattern `^\{(home\|appData\|localAppData)\}/[A-Za-z0-9._/-]+$` |
+
+No other fields are allowed.
+
+<a id="ap-clipermission"></a>
+### `cliPermission`
+
+API 1.8: a rule QuadFlow adds to a JSON array in a project-local settings file while at least one context module is on (and removes again, if it added it, when none is)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `jsonFile` | string | yes | Project-relative JSON file, e.g. .claude/settings.local.json; pattern `^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.json$` |
+| `path` | string[] | yes | Object keys leading to the array, e.g. ["permissions", "allow"]; min 1 item(s) |
+| `rule` | string | yes | The array entry, e.g. Bash(quadflow:*); min length 1 |
 
 No other fields are allowed.
 

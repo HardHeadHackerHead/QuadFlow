@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { Project, DefaultWorkspaceConfig } from '../types'
 import * as appData from '../lib/appData'
 import { useTerminalStore } from './terminalStore'
-import { scaffoldProjectProviders } from '../agents/providerRegistry'
+import { offerLegacySkillCleanup } from '../plugins/legacySkills'
 import { useAppSettingsStore } from './appSettingsStore'
 import { resolveDefaultWorkingDir, onDataChanged } from '../lib/core'
 
@@ -86,20 +86,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     useTerminalStore.getState().setGlobalWorkingDirectory(opened.workingDirectory)
     // The core has activated it: publish it at once. Plugins (`ctx.project.current()`, e.g. the
     // editor resolving an absolute path against the project root) and the UI must not see the
-    // previous project, or none at startup, while the provider scaffolds below are written.
+    // previous project, or none at startup, while the agent context below is written.
     const active = { ...opened, isActive: true }
     set({
       projects: upsert(get().projects.map((p) => ({ ...p, isActive: false })), active),
       activeProject: active,
     })
-    // Agent provider scaffolds (manifest `scaffold`): missing files only.
-    try {
-      await scaffoldProjectProviders(opened.workingDirectory)
-    } catch (error) {
-      console.error('Failed to scaffold agent provider config:', error)
-    }
-    // Agent context files (each provider's `contextFile`): managed region from ProjectConfig.agentContext.
-    syncAgentContext(opened.workingDirectory).catch((error) => console.error('Failed to sync agent context files:', error))
+    // Agent context (ProjectConfig.agentContext): the managed region of each provider's
+    // `contextFile` and the skills of the turned-on modules; then, once per project, the offer to
+    // remove skills an older QuadFlow copied in.
+    syncAgentContext(opened.workingDirectory)
+      .then(() => offerLegacySkillCleanup(opened.workingDirectory))
+      .catch((error) => console.error('Failed to sync agent context files:', error))
     reloadProjectScopedData(active)
     return active
   },

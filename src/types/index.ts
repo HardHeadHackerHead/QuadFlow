@@ -434,12 +434,14 @@ export function isTileTool(id: string): boolean {
 
 /**
  * Status of a single QuadFlow context module within a project. A module is
- * "enabled" iff its bundled docs are currently injected into the project's
- * agent context files' managed region.
+ * "enabled" iff its docs are in the project's agent context files' managed region and its skills
+ * in the agents' skills directories.
  */
 export interface ContextModuleStatus {
   name: string
   title: string
+  /** How many skills need this module (written while it, and any other module they need, is on). */
+  skills: number
   /** On for the project (per-project toggle). */
   enabled: boolean
   /** On for all projects (written into the agents' user-wide instruction files). */

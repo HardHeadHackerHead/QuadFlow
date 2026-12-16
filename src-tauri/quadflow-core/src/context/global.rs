@@ -15,6 +15,8 @@
 //! - With no (known) global module, the region is removed again from every file it was written
 //!   to (`context/globalFiles` records them) and from the current targets; a file left empty is
 //!   deleted.
+//! - The skills of the modules on for all projects go to the providers' user-wide skills
+//!   directories (`skills.user`) the same way ([`super::skills::sync_user_dirs`]).
 //! - Synced when the global set changes, when plugins change (their docs and provider specs) and
 //!   at app start.
 
@@ -34,6 +36,8 @@ pub const SETTINGS_NS: &str = "context";
 pub const KEY_GLOBAL_MODULES: &str = "globalModules";
 /// Absolute paths the global region was last written to (`string[]`), for cleanup.
 pub const KEY_GLOBAL_FILES: &str = "globalFiles";
+/// User-wide skills directories that hold skills QuadFlow wrote (`string[]`), for cleanup.
+pub const KEY_GLOBAL_SKILL_DIRS: &str = "globalSkillDirs";
 /// Home directory override for the user-wide files (tests, isolated runs).
 pub const ENV_HOME_DIR: &str = "QUADFLOW_HOME_DIR";
 
@@ -51,6 +55,9 @@ pub struct GlobalContextTarget {
     pub path: String,
     /// Its directory exists, so the file can be written.
     pub available: bool,
+    /// The provider's user-wide skills directory (`skills.user`, expanded), where the skills of the
+    /// modules on for all projects go ([`super::skills`]).
+    pub skills_dir: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -76,6 +83,8 @@ pub struct GlobalContextSyncReport {
     pub files: Vec<GlobalContextFileResult>,
     /// Global modules no registered doc exists for (e.g. plugin disabled).
     pub unknown_modules: Vec<String>,
+    /// User-wide skills directories the sync changed or found something to report in.
+    pub skills: Vec<super::skills::SkillsDirReport>,
 }
 
 /// The process environment for expanding `contextFiles.user`, honoring [`ENV_HOME_DIR`]
@@ -106,6 +115,17 @@ pub fn expand_user_file(template: &str, env: &ProcessEnv) -> Result<PathBuf> {
     Ok(p.components().collect())
 }
 
+/// Expand and check a `skills.user` template: an absolute directory, no `..`.
+pub fn expand_user_dir(template: &str, env: &ProcessEnv) -> Result<PathBuf> {
+    let p = env
+        .expand(template)
+        .ok_or_else(|| CoreError::invalid_input(format!("cannot expand skills directory {template:?} (unknown or unset variable)")))?;
+    if !p.is_absolute() || p.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(CoreError::invalid_input(format!("invalid user skills directory {}: expected an absolute path", p.display())));
+    }
+    Ok(p.components().collect())
+}
+
 /// The user-wide files of every provider that declares one (`contextFiles.user`), deduplicated.
 pub fn targets(providers: &ProviderSet, env: &ProcessEnv) -> Vec<GlobalContextTarget> {
     let mut out: Vec<GlobalContextTarget> = Vec::new();
@@ -114,11 +134,27 @@ pub fn targets(providers: &ProviderSet, env: &ProcessEnv) -> Vec<GlobalContextTa
         match expand_user_file(t, env) {
             Ok(p) => {
                 let path = p.display().to_string();
-                if out.iter().any(|x| same_path(&x.path, &path)) {
+                let skills_dir = e.spec.skills.as_ref().and_then(|s| s.user.as_deref()).and_then(|t| match expand_user_dir(t, env) {
+                    Ok(d) => Some(d.display().to_string()),
+                    Err(err) => {
+                        log::warn!("[context] provider {:?}: {}", e.spec.id, err.message);
+                        None
+                    }
+                });
+                if let Some(x) = out.iter_mut().find(|x| same_path(&x.path, &path)) {
+                    if x.skills_dir.is_none() {
+                        x.skills_dir = skills_dir;
+                    }
                     continue;
                 }
                 let available = p.parent().is_some_and(Path::is_dir);
-                out.push(GlobalContextTarget { provider_id: e.spec.id.clone(), display_name: e.spec.display_name.clone(), path, available });
+                out.push(GlobalContextTarget {
+                    provider_id: e.spec.id.clone(),
+                    display_name: e.spec.display_name.clone(),
+                    path,
+                    available,
+                    skills_dir,
+                });
             }
             Err(err) => log::warn!("[context] provider {:?}: {}", e.spec.id, err.message),
         }
@@ -199,6 +235,7 @@ pub fn sync_global(db: &AppDb, registry: &ContextRegistry, targets: &[GlobalCont
         unknown_modules: modules.iter().filter(|m| registry.get(m).is_none()).cloned().collect(),
         modules,
         files: Vec::new(),
+        skills: Vec::new(),
     };
     let mut written: Vec<String> = Vec::new();
     if let Some(region) = &region {
@@ -262,6 +299,15 @@ pub fn sync_global(db: &AppDb, registry: &ContextRegistry, targets: &[GlobalCont
     if written != recorded {
         let v = serde_json::Value::Array(written.into_iter().map(serde_json::Value::String).collect());
         settings::set(db, SETTINGS_NS, KEY_GLOBAL_FILES, v)?;
+    }
+    // Skills of the modules on for all projects, in the user-wide skills directories.
+    let skill_dirs: Vec<PathBuf> = targets.iter().filter_map(|t| t.skills_dir.as_ref().map(PathBuf::from)).collect();
+    let previous = string_list(db, KEY_GLOBAL_SKILL_DIRS)?;
+    let (skills, now) = super::skills::sync_user_dirs(registry, &report.modules, &skill_dirs, &previous)?;
+    report.skills = skills;
+    if now != previous {
+        let v = serde_json::Value::Array(now.into_iter().map(serde_json::Value::String).collect());
+        settings::set(db, SETTINGS_NS, KEY_GLOBAL_SKILL_DIRS, v)?;
     }
     Ok(report)
 }
@@ -330,6 +376,7 @@ mod tests {
                 display_name: id.to_uppercase(),
                 available: p.parent().unwrap().is_dir(),
                 path: p.display().to_string(),
+                skills_dir: None,
             }
         };
         let t = vec![mk("alpha", "{home}/.alpha/ALPHA.md"), mk("beta", "{home}/.beta/BETA.md")];

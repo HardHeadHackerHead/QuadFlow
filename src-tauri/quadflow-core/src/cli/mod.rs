@@ -158,7 +158,7 @@ enum Commands {
         list: bool,
     },
 
-    /// Manage the context modules written into this project's agent context files.
+    /// Manage the context modules: their docs in this project's agent context files and their skills.
     Context {
         #[command(subcommand)]
         action: context::ContextAction,

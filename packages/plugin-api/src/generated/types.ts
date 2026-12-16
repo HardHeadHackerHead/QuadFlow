@@ -221,6 +221,13 @@ export type AgentLaunchResult = {
 	binding: AgentBinding,
 };
 
+/**  Unrecorded copies of QuadFlow skills in one project skills directory ([`legacy_skills`]). */
+export type AgentLegacySkills = {
+	/**  Project-relative directory. */
+	dir: string,
+	names: string[],
+};
+
 export type AgentModelInfo = {
 	id: string,
 	label: string,
@@ -275,13 +282,6 @@ export type AgentRestoreEntry = {
 	binding: AgentBinding,
 };
 
-export type AgentScaffoldReport = {
-	/**  Project-relative paths written. */
-	created: string[],
-	merged: string[],
-	skipped: string[],
-};
-
 export type AgentSessionInfo = {
 	providerId: string,
 	id: string,
@@ -313,6 +313,37 @@ export type AgentSessionStrategy = "preassign" | "discover" | "none";
 export type AgentSessionUnlinked = {
 	terminalId: string,
 	providerId: string,
+};
+
+/**
+ *  `contributes.agentSkills[]` (API 1.8): a skill directory (the one holding `file`, a `SKILL.md`)
+ *  that QuadFlow writes into each agent's skills directory as `<id>/` while every module in
+ *  `requires` is on.
+ */
+export type AgentSkill = AgentSkill_Serialize | AgentSkill_Deserialize;
+
+/**
+ *  `contributes.agentSkills[]` (API 1.8): a skill directory (the one holding `file`, a `SKILL.md`)
+ *  that QuadFlow writes into each agent's skills directory as `<id>/` while every module in
+ *  `requires` is on.
+ */
+export type AgentSkill_Deserialize = {
+	id: string,
+	file: string,
+	/**  Context-module ids that must all be on. Empty = the plugin's own module (`<pluginId>`). */
+	requires?: string[],
+};
+
+/**
+ *  `contributes.agentSkills[]` (API 1.8): a skill directory (the one holding `file`, a `SKILL.md`)
+ *  that QuadFlow writes into each agent's skills directory as `<id>/` while every module in
+ *  `requires` is on.
+ */
+export type AgentSkill_Serialize = {
+	id: string,
+	file: string,
+	/**  Context-module ids that must all be on. Empty = the plugin's own module (`<pluginId>`). */
+	requires?: string[],
 };
 
 /**  Toolbar section a pinned item lives in. */
@@ -556,6 +587,14 @@ export type CliCommand_Serialize = {
 
 export type CliHandler = { type: "sidecar" } | { type: "exec"; binaries: { [key in string]: string } };
 
+/**  A `cliPermission` rule added to or removed from a settings file. */
+export type CliPermissionChange = {
+	file: string,
+	rule: string,
+	/**  `true` = added, `false` = removed. */
+	added: boolean,
+};
+
 export type Command = Command_Serialize | Command_Deserialize;
 
 export type CommandContribution = CommandContribution_Serialize | CommandContribution_Deserialize;
@@ -636,12 +675,21 @@ export type ContextModuleInfo = {
 	title: string,
 	/**  `"core"` or the contributing plugin id. */
 	source: string,
+	/**
+	 *  How many known skills need this module (they are written while it and the other modules
+	 *  they require are on).
+	 */
+	skills: number,
 };
 
 export type ContextSyncReport = {
 	files: ContextFileResult[],
 	/**  Enabled modules no registered doc exists for (e.g. plugin disabled). */
 	unknownModules: string[],
+	/**  Skills directories the sync changed or found something to report in ([`skills`]). */
+	skills: SkillsDirReport[],
+	/**  `cliPermission` rules added or removed. */
+	permissions: CliPermissionChange[],
 };
 
 export type Contributes = Contributes_Serialize | Contributes_Deserialize;
@@ -656,6 +704,8 @@ export type Contributes_Deserialize = {
 	settings?: JsonValue | null,
 	cliCommands?: CliCommand_Deserialize[],
 	agentContextDocs?: AgentContextDoc[],
+	/**  Agent skills, written while their context modules are on (API 1.8, `context::skills`). */
+	agentSkills?: AgentSkill_Deserialize[],
 	/**  Command-palette entity search; implemented by the UI module's `paletteProviders[id]`. */
 	paletteProviders?: PaletteProviderSpec[],
 	/**  Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3). */
@@ -676,6 +726,8 @@ export type Contributes_Serialize = {
 	settings?: JsonValue | null,
 	cliCommands?: CliCommand_Serialize[],
 	agentContextDocs?: AgentContextDoc[],
+	/**  Agent skills, written while their context modules are on (API 1.8, `context::skills`). */
+	agentSkills?: AgentSkill_Serialize[],
 	/**  Command-palette entity search; implemented by the UI module's `paletteProviders[id]`. */
 	paletteProviders?: PaletteProviderSpec[],
 	/**  Terminal-title generators; implemented by the UI module's `titleGenerators[id]` (API 1.3). */
@@ -1137,6 +1189,11 @@ export type GlobalContextTarget = {
 	path: string,
 	/**  Its directory exists, so the file can be written. */
 	available: boolean,
+	/**
+	 *  The provider's user-wide skills directory (`skills.user`, expanded), where the skills of the
+	 *  modules on for all projects go ([`super::skills`]).
+	 */
+	skillsDir: string | null,
 };
 
 export type GlobalTile = {
@@ -4380,6 +4437,23 @@ export type Sidecar_Serialize = {
 	env?: { [key in string]: string },
 	activation: SidecarActivation,
 	restart: SidecarRestart,
+};
+
+/**  What a sync did in one skills directory. */
+export type SkillsDirReport = {
+	/**  The directory: project-relative (`/`-separated) or absolute for a user-wide one. */
+	dir: string,
+	written: string[],
+	updated: string[],
+	removed: string[],
+	/**  Identical copies QuadFlow had not recorded, now recorded. */
+	adopted: string[],
+	/**  Skills QuadFlow wrote that were edited since: kept as they are (not updated, not removed). */
+	edited: string[],
+	/**  Wanted skills whose directory holds something QuadFlow did not write: left alone. */
+	conflicts: string[],
+	/**  Why nothing was written (the agent's directory does not exist on this machine). */
+	skipped: string | null,
 };
 
 export type StatusChange = StatusChange_Serialize | StatusChange_Deserialize;

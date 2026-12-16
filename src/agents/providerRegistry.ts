@@ -23,9 +23,8 @@ import type {
   PluginContext,
 } from '@quadflow/plugin-api'
 import { commands, type AgentHook, type AgentProviderInfo, type AgentSessionInfo } from '../generated/bindings'
-import { call, CoreCallError } from '../lib/core'
+import { call } from '../lib/core'
 import { listAgentProviders } from '../lib/core/agents'
-import { getSettings } from '../lib/appData'
 import { loadPluginModule } from '../plugins/loader'
 import { ensurePluginRegistry, usePluginRegistry } from '../plugins/registry'
 
@@ -169,27 +168,4 @@ export async function providerPrepareWorktree(
   if (!p?.hooks.includes('prepareWorktree')) return false
   await callHook(p, 'prepareWorktree', w)
   return true
-}
-
-// ---- project scaffold (§7.3) ----
-
-/**
- * Project open: apply every active provider's project scaffold
- * (`agents_scaffold`; missing files only, JSON-merged settings) unless the
- * setting `agents.scaffold.<providerId>` is `false`.
- */
-export async function scaffoldProjectProviders(projectRoot: string): Promise<void> {
-  const [providers, settings] = await Promise.all([
-    listProviders(),
-    getSettings('agents').catch(() => ({}) as Record<string, unknown>),
-  ])
-  for (const p of providers) {
-    if (settings[`scaffold.${p.id}`] === false) continue
-    try {
-      await call(commands.agentsScaffold(projectRoot, p.id))
-    } catch (e) {
-      if (e instanceof CoreCallError && e.error.code === 'unsupported') continue // provider without a scaffold
-      console.error(`[agents] scaffold ${p.id} failed:`, e)
-    }
-  }
 }

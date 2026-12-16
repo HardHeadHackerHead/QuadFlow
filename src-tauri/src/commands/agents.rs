@@ -6,11 +6,11 @@ use crate::agents::{AgentCatalogUpdated, AgentRelaunchOptions, AgentRestoreEntry
 use crate::core_state::{blocking, CoreState};
 use crate::terminal::TerminalManager;
 use quadflow_core::agents::catalog::AgentCatalogStatus;
-use quadflow_core::agents::scaffold::{self, AgentScaffoldReport};
 use quadflow_core::agents::{
     one_shot::one_shot, AgentBinding, AgentDetection, AgentLaunchOptions, AgentLaunchResult, AgentModelInfo,
     AgentProviderInfo, AgentSessionInfo,
 };
+use quadflow_core::context::skills::{self, AgentLegacySkills};
 use quadflow_core::context::writer::{self, ContextSyncReport};
 use quadflow_core::context::global::{self, GlobalContextSyncReport, GlobalContextTarget};
 use quadflow_core::context::{ContextModuleInfo, ContextRegistry};
@@ -217,26 +217,6 @@ pub async fn agents_one_shot(
     .await
 }
 
-/// Copy a provider plugin's scaffold into the project (§7.3).
-#[tauri::command]
-#[specta::specta]
-pub async fn agents_scaffold(
-    core: State<'_, CoreState>,
-    agents: Agents<'_>,
-    project_root: String,
-    provider_id: String,
-) -> Result<AgentScaffoldReport, CoreError> {
-    let (c, a) = (core.core.clone(), agents.inner().clone());
-    blocking(move || {
-        let e = a.provider(&c, &provider_id)?;
-        let (Some(sc), Some(root)) = (&e.spec.scaffold, &e.root) else {
-            return Err(CoreError::unsupported(format!("{} has no project scaffold", e.spec.display_name)));
-        };
-        scaffold::apply(&PathBuf::from(project_root), root, sc, &e.plugin_version)
-    })
-    .await
-}
-
 // ---- project context (§7) ----
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -278,9 +258,10 @@ fn open_store(c: &quadflow_core::Core, root: &str) -> Result<Arc<quadflow_core::
     }
 }
 
-/// Core context modules + the active plugins' `agentContextDocs` (plugin-system.md §9.3),
+/// Core context modules + the active plugins' `agentContextDocs` and `agentSkills` and the
+/// providers' skill directories (plugin-system.md §9.3),
 /// from the app's cached plugin-registry snapshot (no extra disk scan / DB write).
-fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> ContextRegistry {
+pub(crate) fn context_registry(app: &AppHandle, c: &quadflow_core::Core) -> ContextRegistry {
     use tauri::Manager;
     let Some(state) = app.try_state::<crate::plugin_host::PluginHostState>() else {
         return ContextRegistry::builtin();
@@ -331,9 +312,10 @@ pub fn sync_global_context(app: &AppHandle, c: &quadflow_core::Core) -> Result<G
     global::sync_global(&*c.app_db()?, &reg, &global_targets(app, c), false)
 }
 
-/// Plugins (docs, provider specs) may have changed: re-sync the user-wide files in the
-/// background when the registry's fingerprint differs from the last sync. The first call
-/// (the shell's first `plugins_list` at app start) always syncs.
+/// Plugins (docs, skills, provider specs) may have changed: re-sync the user-wide files and
+/// skills, and the active project's context files and skills, in the background when the
+/// registry's fingerprint differs from the last sync. The first call (the shell's first
+/// `plugins_list` at app start) always syncs.
 pub fn sync_global_context_on_plugin_change(app: &AppHandle, c: &Arc<quadflow_core::Core>, reg: &quadflow_core::plugins::PluginRegistry) {
     use parking_lot::Mutex;
     use std::collections::BTreeMap;
@@ -347,13 +329,26 @@ pub fn sync_global_context_on_plugin_change(app: &AppHandle, c: &Arc<quadflow_co
         *last = Some(next);
     }
     let (app, c) = (app.clone(), Arc::clone(c));
-    std::thread::spawn(move || match sync_global_context(&app, &c) {
-        Ok(r) => {
-            for f in r.files.iter().filter(|f| f.changed) {
-                log::info!("[context] {} {}", if f.removed { "removed the all-projects region from" } else { "updated" }, f.path);
+    std::thread::spawn(move || {
+        match sync_global_context(&app, &c) {
+            Ok(r) => {
+                for f in r.files.iter().filter(|f| f.changed) {
+                    log::info!("[context] {} {}", if f.removed { "removed the all-projects region from" } else { "updated" }, f.path);
+                }
+                for s in r.skills.iter().filter(|s| s.changed()) {
+                    log::info!("[context] skills in {}: {s:?}", s.dir);
+                }
+            }
+            Err(e) => log::warn!("[context] all-projects context sync: {e}"),
+        }
+        // The active project: plugin docs and skills come and go with their plugins.
+        let active = c.app_db().ok().and_then(|db| quadflow_core::domains::app::projects::active(&db).ok().flatten());
+        if let Some(p) = active {
+            let synced = open_store(&c, &p.root).and_then(|store| writer::sync(&store, &context_registry(&app, &c), &quadflow_core::model::Actor::os_user(), false));
+            if let Err(e) = synced {
+                log::warn!("[context] project context sync after a plugin change: {e}");
             }
         }
-        Err(e) => log::warn!("[context] all-projects context sync: {e}"),
     });
 }
 
@@ -428,10 +423,7 @@ pub async fn agents_context_set_global_module(
         global::set_global_module(&*c.app_db()?, &reg, &global_targets(&app, &c), &module, enabled)?;
         let reg = context_registry(&app, &c);
         if let Some(root) = project_root {
-            let store = open_store(&c, &root)?;
-            if !project_config::read(&store)?.agent_context.files.is_empty() {
-                writer::sync(&store, &reg, &actor, false)?;
-            }
+            writer::sync(&*open_store(&c, &root)?, &reg, &actor, false)?;
         }
         Ok(global_state(&app, &c, &reg))
     })
@@ -445,10 +437,7 @@ pub async fn agents_context_reset(app: AppHandle, core: State<'_, CoreState>, pr
     blocking(move || {
         let store = open_store(&c, &project_root)?;
         let reg = context_registry(&app, &c);
-        writer::update_config(&store, &reg, &actor, |ac| {
-            ac.modules.clear();
-            Ok(())
-        })?;
+        writer::reset_modules(&store, &reg, &actor)?;
         context_state(&store, &reg)
     })
     .await
@@ -507,6 +496,41 @@ pub async fn agents_context_sync(
             }
         }
         writer::sync(&store, &reg, &actor, false)
+    })
+    .await
+}
+
+// ---- one-time cleanup of unrecorded QuadFlow skills (agent-providers.md §7.3) ----
+
+/// Unrecorded copies of QuadFlow's skills in the project's skills directories, to offer removing
+/// once; empty once answered.
+#[tauri::command]
+#[specta::specta]
+pub async fn agents_skills_legacy(app: AppHandle, core: State<'_, CoreState>, project_root: String) -> Result<Vec<AgentLegacySkills>, CoreError> {
+    let (c, actor) = (core.core.clone(), core.actor.clone());
+    blocking(move || skills::legacy_skills(&*open_store(&c, &project_root)?, &context_registry(&app, &c), &actor)).await
+}
+
+/// Answer the cleanup offer: `remove` deletes those copies (then the skills of the modules that
+/// are on are written again in their current version). Never asked again for the project.
+/// Returns the removed directories.
+#[tauri::command]
+#[specta::specta]
+pub async fn agents_skills_legacy_resolve(
+    app: AppHandle,
+    core: State<'_, CoreState>,
+    project_root: String,
+    remove: bool,
+) -> Result<Vec<String>, CoreError> {
+    let (c, actor) = (core.core.clone(), core.actor.clone());
+    blocking(move || {
+        let store = open_store(&c, &project_root)?;
+        let reg = context_registry(&app, &c);
+        let removed = skills::resolve_legacy_skills(&store, &reg, &actor, remove)?;
+        if !removed.is_empty() {
+            writer::sync(&store, &reg, &actor, false)?;
+        }
+        Ok(removed)
     })
     .await
 }

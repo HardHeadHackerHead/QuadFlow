@@ -12,7 +12,7 @@ npm run build
 npm run pack        # release/<id>-<version>.zip and release/<id>-<version>.zip.sha256
 ```
 
-The archive's root holds `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, README/LICENSE and
+The archive's root holds `quadflow-plugin.json`, `dist/`, `assets/`, `docs/`, `skills/`, README/LICENSE and
 every file the manifest references for the current platform. A plugin that ships native binaries
 (a Rust sidecar, `exec` CLI handlers) gets one archive per platform,
 `<id>-<version>-<os>-<arch>.zip` (`windows-x86_64`, `macos-aarch64`, `linux-x86_64`, …): run

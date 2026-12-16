@@ -391,7 +391,7 @@ export async function watchPlugin(root, { sidecar = true } = {}) {
 // Packaging
 // ---------------------------------------------------------------------------
 
-const PACK_DIRS = ['dist', 'assets', 'docs']
+const PACK_DIRS = ['dist', 'assets', 'docs', 'skills']
 const PACK_FILES = ['quadflow-plugin.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt', 'NOTICE']
 
 /** Archive name per plugin-system.md §15.2: `<id>-<version>[-<os>-<arch>].zip`. */
@@ -401,7 +401,7 @@ export function archiveName(manifest, target = currentTarget()) {
 
 /**
  * Release zip for this machine's target (+ `<zip>.sha256`) in `outDir`. Contents: the manifest,
- * `dist/`, `assets/`, `docs/`, top-level README/LICENSE/CHANGELOG, and every file the manifest
+ * `dist/`, `assets/`, `docs/`, `skills/`, top-level README/LICENSE/CHANGELOG, and every file the manifest
  * references for this target (sidecar binary or Node entry). The archive root holds
  * `quadflow-plugin.json`, as installs require (§12.3). Run after a build.
  */

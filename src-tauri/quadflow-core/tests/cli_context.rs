@@ -200,3 +200,83 @@ fn docs_list_and_module() {
     assert_eq!(code, 0);
     assert!(out.contains("quadflow docsy"));
 }
+
+/// Bundled plugins: `skilly` (a doc + a skill) and the provider `delta`, which reads skills from
+/// `.delta/skills` (`{home}/.delta/skills` user-wide) and takes a `quadflow` rule in
+/// `.delta/settings.json`.
+fn skill_plugins(cwd: &Path) {
+    let res = cwd.join(".qf-test-data").join("res").join("plugins");
+    let dir = res.join("skilly");
+    std::fs::create_dir_all(dir.join("skills/skilly-go")).unwrap();
+    let manifest = serde_json::json!({
+        "id": "skilly", "name": "Skilly", "version": "1.0.0", "apiVersion": "^1.0.0",
+        "platforms": ["windows", "macos", "linux"],
+        "contributes": {
+            "agentContextDocs": [{"id": "skilly", "title": "Skilly", "file": "docs/agent.md"}],
+            "agentSkills": [{"id": "skilly-go", "file": "skills/skilly-go/SKILL.md"}]
+        }
+    });
+    std::fs::write(dir.join("quadflow-plugin.json"), manifest.to_string()).unwrap();
+    std::fs::create_dir_all(dir.join("docs")).unwrap();
+    std::fs::write(dir.join("docs/agent.md"), "# Skilly\n").unwrap();
+    std::fs::write(dir.join("skills/skilly-go/SKILL.md"), "---\nname: skilly-go\n---\nGo.\n").unwrap();
+    let dir = res.join("delta");
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest = serde_json::json!({
+        "id": "delta", "name": "Delta", "version": "1.0.0", "apiVersion": "^1.0.0",
+        "platforms": ["windows", "macos", "linux"],
+        "contributes": {"agentProvider": {
+            "id": "delta", "displayName": "Delta Agent",
+            "detect": { "command": "delta-agent-not-installed", "versionArgs": ["--version"] },
+            "launch": { "args": [] },
+            "models": {},
+            "sessions": { "strategy": "none" },
+            "contextFile": "DELTA.md",
+            "contextFiles": { "user": "{home}/.delta/DELTA.md" },
+            "skills": { "project": ".delta/skills", "user": "{home}/.delta/skills" },
+            "cliPermission": { "jsonFile": ".delta/settings.json", "path": ["allow"], "rule": "quadflow *" }
+        }}
+    });
+    std::fs::write(dir.join("quadflow-plugin.json"), manifest.to_string()).unwrap();
+}
+
+#[test]
+fn skills_follow_the_module_switch() {
+    let p = TempProject::new();
+    let root = p.store.root().path.clone();
+    skill_plugins(&root);
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".delta")).unwrap();
+    let h = home.path().display().to_string();
+    let run = |args: &[&str]| cli_home(&root, &h, args);
+    let skill = root.join(".delta/skills/skilly-go/SKILL.md");
+
+    // The provider takes part once its context file is managed.
+    let (code, out, err) = run(&["context", "enable", "skilly"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!skill.exists(), "DELTA.md is not a managed context file yet");
+    let (code, out, _) = run(&["context", "files", "add", "DELTA.md", "--json"]);
+    assert_eq!(code, 0);
+    let v = json(&out);
+    assert_eq!(v["data"]["skills"][0]["written"][0], "skilly-go", "{v}");
+    assert_eq!(v["data"]["permissions"][0]["added"], true);
+    assert!(skill.is_file());
+    assert_eq!(std::fs::read_to_string(root.join(".delta/settings.json")).unwrap().trim(), "{\n  \"allow\": [\n    \"quadflow *\"\n  ]\n}");
+    let (_, out, _) = run(&["context", "list", "--json"]);
+    assert_eq!(json(&out)["data"]["modules"][0]["skills"], 1);
+
+    let (code, out, _) = run(&["context", "disable", "skilly"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("removed") && !root.join(".delta").exists(), "{out}");
+
+    // On for all projects: the skill goes to the user-wide skills dir instead.
+    let (code, out, err) = run(&["context", "enable", "skilly", "--global", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(home.path().join(".delta/skills/skilly-go/SKILL.md").is_file());
+    assert!(!skill.exists());
+    assert!(root.join(".delta/settings.json").is_file(), "a module is on (for all projects): the rule is added");
+    let (code, _, _) = run(&["context", "disable", "skilly", "--global"]);
+    assert_eq!(code, 0);
+    assert!(!home.path().join(".delta/skills").exists() && home.path().join(".delta").is_dir());
+    assert!(!root.join(".delta").exists());
+}
