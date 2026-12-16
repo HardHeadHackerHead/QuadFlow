@@ -92,7 +92,7 @@ test('validatePage / titles', () => {
   assert.equal(validatePage('a.html', enc('<p>x</p>')), null)
   assert.equal(validatePage('A.HTM', enc('<p>x</p>')), null)
   assert.match(validatePage('a.txt', enc('x')) ?? '', /not an \.html/)
-  assert.match(validatePage('out/shot.PNG', enc('x')) ?? '', /put the image's path on its own line/)
+  assert.match(validatePage('out/shot.PNG', enc('x')) ?? '', /put its path on its own line in your reply/)
   assert.match(validatePage('a.html', enc('')) ?? '', /empty/)
   assert.match(validatePage('a.html', new Uint8Array([60, 0, 62])) ?? '', /not a text file/)
   assert.match(validatePage('a.html', new Uint8Array(MAX_PAGE_BYTES + 1).fill(32)) ?? '', /larger than 2 MB/)
