@@ -16,9 +16,10 @@ numbers, and UI mockups you draw yourself. **Not for** plain text answers, code,
 Markdown already shows well. Do not restate the page in your reply: a sentence about what it shows
 (or what to look at) is enough.
 
-**Never for images that already exist** (screenshots, PNG/JPG/GIF/WebP/SVG files): do not wrap
-them in a page. Put the image's path on its own line in your reply (`out/shot.png`) or write
-`![](out/shot.png)` — Agent Chat shows it inline, with a full-size view on click.
+**Not just to display an image.** To show a screenshot or other image file as it is, put its path
+on its own line in your reply (`out/shot.png`) or write `![](out/shot.png)` — Agent Chat shows it
+inline, with a full-size view on click. Images inside a page are fine when the page adds something
+around them: before/after side by side, annotations or callouts, a mockup built around a screenshot.
 
 ## Writing the page
 
