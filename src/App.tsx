@@ -42,6 +42,7 @@ import { maybeShowOnboarding } from './onboarding/onboardingStore'
 import ImportV1Dialog from './onboarding/ImportV1Dialog'
 import { maybeShowImportV1 } from './onboarding/importV1Store'
 import { commands } from './generated/bindings'
+import { startProjectAttention } from './lib/projectAttention'
 
 export default function App() {
   const { terminals, layoutTree, minimizedTerminals } = useTerminalStore()
@@ -140,6 +141,7 @@ export default function App() {
     installLiveReload()
     installCliScreenshots()
     installNativeFileDrop()
+    startProjectAttention()
     initializeWorkspaces({
       loadToolConfigs: () => toolStore.loadToolConfigs(),
       loadGlobalWorkspace: () => useGlobalWorkspaceStore.getState().loadFromDb(),

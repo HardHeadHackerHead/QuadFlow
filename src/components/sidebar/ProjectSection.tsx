@@ -8,6 +8,8 @@ import { relativeTime } from '../../lib/timeUtils'
 import { terminalApi } from '../../lib/tauri-api'
 import { getLiveTerminalCountsByProject } from '../../lib/appData'
 import type { Project } from '../../types'
+import { attentionFor, attentionText, useProjectAttentionStore } from '../../lib/projectAttention'
+import type { ProjectAttention } from '../../generated/bindings'
 
 const SORT_LABELS: Record<ProjectSortBy, string> = {
   name: 'Name',
@@ -60,6 +62,8 @@ interface ProjectRowProps {
   isSwitching: boolean
   termCount: number
   needsAttention: boolean
+  /** Live attention items of this project (plugin API 1.11): e.g. an agent waiting for an answer. */
+  waiting: ProjectAttention[]
   renamingId: string | null
   renameValue: string
   renameRef: RefObject<HTMLInputElement>
@@ -71,7 +75,7 @@ interface ProjectRowProps {
 }
 
 function ProjectRow({
-  project, isActive, isHidden, isSwitching, termCount, needsAttention,
+  project, isActive, isHidden, isSwitching, termCount, needsAttention, waiting,
   renamingId, renameValue, renameRef, setRenameValue, handleRename, setRenamingId,
   handleSwitch, setContextMenu,
 }: ProjectRowProps) {
@@ -111,6 +115,19 @@ function ProjectRow({
             {project.name}
           </span>
           <div className="flex items-center gap-1 flex-shrink-0">
+            {waiting.length > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 rounded px-1 text-[9px] font-semibold uppercase tracking-wide bg-amber-500/20 text-amber-300 animate-pulse"
+                title={waiting.map(attentionText).join('\n')}
+                data-testid="project-attention-badge"
+                data-project-id={project.id}
+              >
+                <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l2.5 2.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                {waiting.length > 1 ? waiting.length : 'waiting'}
+              </span>
+            )}
             {needsAttention && (
               <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse flex-shrink-0" title="Waiting for input" />
             )}
@@ -147,6 +164,7 @@ export default function ProjectSection({ searchQuery }: ProjectSectionProps) {
   const { projects, activeProject, loadProjects, deleteProject, updateProject, touchProject } = useProjectStore()
   const terminals = useTerminalStore(s => s.terminals)
   const { switchToProject, handleOpenFolder } = useSwitchProject()
+  const attention = useProjectAttentionStore((s) => s.items)
 
   // Per-project terminal counts from the Rust backend (all live PTYs, not just active project)
   const [projectTerminalCounts, setProjectTerminalCounts] = useState<Record<string, number>>({})
@@ -284,6 +302,7 @@ export default function ProjectSection({ searchQuery }: ProjectSectionProps) {
             isSwitching={switchingId === project.id}
             termCount={projectTerminalCounts[project.id] || 0}
             needsAttention={project.id === activeProject?.id && activeNeedsAttention}
+            waiting={attentionFor(attention, project.id)}
             renamingId={renamingId}
             renameValue={renameValue}
             renameRef={renameRef}
@@ -324,6 +343,7 @@ export default function ProjectSection({ searchQuery }: ProjectSectionProps) {
                 isSwitching={switchingId === project.id}
                 termCount={projectTerminalCounts[project.id] || 0}
                 needsAttention={project.id === activeProject?.id && activeNeedsAttention}
+                waiting={attentionFor(attention, project.id)}
                 renamingId={renamingId}
                 renameValue={renameValue}
                 renameRef={renameRef}
