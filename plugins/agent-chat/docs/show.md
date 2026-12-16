@@ -16,14 +16,20 @@ path on its own line in your reply instead). Don't restate the page in your repl
 **Before writing a page, run `quadflow show kit`**: the page rules (one file, no network, fluid
 width), ready-made themed components (`qf-bar-chart`, `qf-line-chart`, `qf-donut`, `qf-stats`,
 `qf-table`, `qf-options`, `qf-rank`, `qf-kanban`, `qf-slider`, `qf-rating`, `qf-tags`,
-`qf-compare`, `qf-timeline`, `qf-tabs`, `qf-callout`, `qf-code`, `qf-diff`), the theme variables
-and examples. `quadflow show kit <example>` prints a page to start from.
+`qf-compare`, `qf-timeline`, `qf-tabs`, `qf-callout`, `qf-code`, `qf-diff`, `qf-question`), the
+theme variables and examples. `quadflow show kit <example>` prints a page to start from.
+
+`quadflow show` checks the page and prints warnings: fix them and show it again, once. Before
+showing a complex page, render it with `quadflow show snapshot page.html` and look at the PNG it
+prints (the chat's exact view; `--width 480` for a narrow column).
 
 ## Asking through a page
 
 A page can ask: choose between options, rank or reorder, fill several fields, mark up a mockup.
 A plain yes/no or one short question → ask in chat. A plain `<form>` needs no script and is styled
-for you; its named fields are the answer. The answer is only saved — you read it yourself:
+for you; its named fields are the answer. Three or more questions are asked one at a time with a
+review step; `<qf-question>` asks one with icons and live previews. The answer is only saved — you
+read it yourself:
 
 ```bash
 quadflow show ask.html                    # note the <id>

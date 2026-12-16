@@ -212,8 +212,8 @@ chat never types it to the agent.
   injected only into pages that use a `<qf-…>` element or `qf.ui`): `qf-bar-chart`,
   `qf-line-chart`, `qf-donut`, `qf-sparkline`, `qf-stats`/`qf-stat`, `qf-table`, `qf-options`,
   `qf-rank`, `qf-kanban`, `qf-slider`, `qf-rating`, `qf-tags`, `qf-compare`, `qf-timeline`,
-  `qf-tabs`, `qf-callout`, `qf-code`, `qf-diff` (usage in `docs/show.md`; every one in
-  `docs/examples/kit-gallery.html`, examples to start from in `docs/examples/{form,options,dashboard}.html`, printed by `quadflow show kit <name>`; the full reference is `docs/show-kit.md`, printed by `quadflow show kit`). Light-DOM
+  `qf-tabs`, `qf-callout`, `qf-code`, `qf-diff`, `qf-question` (usage in `docs/show.md`; every one in
+  `docs/examples/kit-gallery.html`, examples to start from in `docs/examples/{form,steps,question,options,dashboard}.html`, printed by `quadflow show kit <name>`; the full reference is `docs/show-kit.md`, printed by `quadflow show kit`). Light-DOM
   custom elements: data as JSON in a child `<script type="application/json">` (or `el.data`),
   options as attributes; one with `name` keeps its value as JSON in a hidden
   `<input data-qf-json>`, captured, restored and locked like any field. Charts follow one mark
@@ -248,6 +248,92 @@ chat never types it to the agent.
   1.11 it also sets a project attention item: when you are in another project, a toast says
   "Claude in <project> is waiting for your answer: <title>" (**Go there** switches and scrolls to
   the card) and the project gets a badge in the sidebar until the wait ends.
+
+#### Page quality: defaults, checks, snapshots, a test set, feedback
+
+Agents write pages inconsistently, so the page system does the design work and checks every page:
+
+- **Defaults** (`src/show/kit/layout.js`, `steps.js`, `layout.css`, injected into every page with
+  the forms): a page with a `<title>` that does not start with a heading gets a **header** (the
+  title, and `<meta name="description">` or its first paragraph as the intro; off with
+  `<meta name="qf-header" content="off">` or for pages that lay out `<body>` as a row / grid).
+  Images, canvases and SVG shrink to the column; a table wider than the frame scrolls in its own
+  box; long words wrap. A `<form>` with three or more questions is asked **step by step**: a
+  progress bar (its segments jump back to visited steps), Back / Next (Next checks the step's
+  required fields; Enter moves on), a review step listing every answer with **Edit** links, then
+  Submit. Questions are fieldsets, `<qf-question>`s, named kit inputs, labels with their field or
+  blocks of named fields; text right before a question belongs to it; runs of one-line fields
+  (text, number, date, select …) share a step (at most four), so a short settings form stays one
+  page. Explicit steps: `data-qf-step` on sections; `<form data-qf-steps="off|on">` turns it off /
+  forces it. Every field stays in the form (hidden steps are `display: none`), so drafts, restore,
+  validation (a failed submit opens the step with the problem) and answers are unchanged; a
+  restored draft opens at the first step that is missing something; an answered page shows the
+  review read-only (Change answer brings the Edit links back); the chat's own Submit is offered
+  only on the review step. `<qf-question>` (`src/show/kit/questions.js`) asks one question with
+  options that have a title, description, icon (emoji / inline SVG) and an HTML **preview** shown
+  in one area that follows the option pointed at or picked (or `preview="inline"`); types
+  `choice`, `multi`, `text`, `scale`. Plain forms get the same previews with `data-qf-preview`
+  inside an option's label.
+- **Checks when shown** (`src/show/lint.ts`, pure, with a small forgiving HTML parser):
+  `quadflow show` prints warnings after its usual lines (`--json`: `data.warnings: [{code,
+  message, hint}]`) and never refuses a page for them: no title, fixed widths over ~600px (also
+  fixed grid tracks) and vw / vh sizing, fixed background colors on large areas or many fixed
+  colors and no theme variables, network / file resources and network calls (blocked anyway),
+  nested frames, scripts that do not parse, fields without a name (left out of the answer, unless
+  the page answers by script), choice options without a label or with the same label, many
+  questions with steps turned off, unknown `qf-*` elements, bad or missing component JSON,
+  `qf-question` without options, very large pages. At most three warnings per code. The agent docs
+  ask for one fix pass, not a loop.
+- **Snapshots** (`sidecar/snapshot.ts`, `src/show/snapshot.ts`): `quadflow show snapshot <id |
+  file.html> [--out] [--width] [--theme] [--scale] [--full] [--json]` builds the exact document
+  the chat writes into its frame (`snapshotDocument`: the page, the theme tokens, the injected kit,
+  the frame's Content-Security-Policy first in `<head>`), renders it in a headless Chromium
+  (Microsoft Edge on Windows — WebView2's engine — else Chrome / Chromium; `QUADFLOW_SHOW_BROWSER`
+  names another) with a throwaway profile, no window and no focus, over the DevTools protocol, and
+  writes a PNG (default: `%TEMP%/quadflow-show/<page>-<theme>-<width>.png`, the first 1600 px —
+  what the chat shows at once). It then runs the layout check (`src/show/kit/check.js`, also used
+  by the GUI harness) and reports render problems: wider than the frame, broken components,
+  images that did not load, script errors and blocked loads, very tall pages. The chat keeps its
+  current theme tokens in the plugin's data (`theme.json`, written when a card renders) so a
+  snapshot looks like the chat; without it the defaults are used. It needs neither QuadFlow's
+  window nor a core change, and works on every QuadFlow that runs the plugin; it fails with a
+  clear message when no Edge / Chrome is installed. The browser process tree is the command's own
+  and is killed afterwards.
+- **A standing test set** (`test/pages/`, 29 realistic, messy agent pages — long options with
+  code, a 60-row table, bare HTML, deep nesting, twelve questions, odd component data, 8,000
+  words, a fragment, pages fighting the defaults with their own CSS, data-URL mockups, the
+  original problem page, …; `test/pages/expect.json` says what each is about, the lint codes it
+  must get and the render problems the chat may show for it): `test/show-pages.test.ts` checks the
+  lint output of every page; `scripts/ui/agent-chat-pages.test.mjs` shows every page in the real
+  chat at a narrow and a wide window in dark and light and fails on anything wider than its frame,
+  sideways scrolling, broken components, script errors or blocked loads not accepted for that page
+  (the page bridge records them as `qf.errors`), and saves a
+  screenshot of every card (`QF_UI_SHOTS_DIR`) for review. No baseline images are committed (116
+  PNGs would bloat the repo); the layout checks are the assertions. It also runs the step-by-step
+  flow and feedback end to end.
+- **Feedback** (`src/show/feedback.ts`, `feedbackStore.ts`): every page card has a subtle 👍 / 👎
+  (also on answered pages) and an optional note. QuadFlow keeps it — it is **never sent to the
+  agent** or put into the chat: next to the render (`renders/<id>.feedback.json`) and in an
+  app-wide index in the plugin's data (`feedback/<project key>-<id>.json`, one file per page), with
+  the page title, the agent / provider and session, the times, the rating, the note, the answer
+  state, the project root and the page's path. Clicking the same thumb again removes it.
+
+#### Reviewing page feedback (for developers)
+
+When the user says "let's check the reviews":
+
+```bash
+quadflow show feedback               # this project's rated pages, newest first (👎 / 👍, note, page path)
+quadflow show feedback --all --bad   # every project, only the bad ones (--good, --limit n, --json)
+quadflow show feedback copy <id> plugins/agent-chat/test/pages   # the page + its feedback, to add to the test set
+```
+
+Then open the page (`page:` path) or render it as the chat did with
+`quadflow show snapshot <file>`, fix the system (defaults in `src/show/kit/`, a lint rule in
+`src/show/lint.ts`, docs in `docs/show-kit.md`) rather than the one page, add the copied page to
+`test/pages/expect.json` with what it must produce, and run `npm test` and
+`node --test scripts/ui/agent-chat-pages.test.mjs`. (The agent context docs do not mention
+feedback on purpose: agents should not read it during normal work.)
 
 Agents learn the command from the context module **`agent-chat.show`** ("Show pages in Agent
 Chat", `docs/show.md`): off by default; turn it on per project with
@@ -334,6 +420,6 @@ Attached images and shown pages are written to the plugin's own project folder
 
 ```bash
 npm run build      # dist/ and bin/sidecar.mjs (the `quadflow show` command)
-npm test           # parsers, rendering helpers, input encoding, paths, session browser, `show` (+ answers)
+npm test           # parsers, rendering helpers, input encoding, paths, session browser, `show` (+ answers, lint, feedback, the page test set)
 npm run dev        # rebuild on save (with `quadflow plugins dev add .`)
 ```
