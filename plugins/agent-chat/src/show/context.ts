@@ -9,6 +9,8 @@ import type { AgentReads } from './reads.ts'
 export interface ShowContextValue {
   terminalId: string | null
   reads: ReadonlyMap<string, AgentReads>
+  /** The session the pages come from (kept with the user's feedback on a page). */
+  agent?: { providerId: string | null; sessionId: string | null } | null
 }
-export const ShowContext = createContext<ShowContextValue>({ terminalId: null, reads: new Map() })
+export const ShowContext = createContext<ShowContextValue>({ terminalId: null, reads: new Map(), agent: null })
 export const useShowContext = () => useContext(ShowContext)

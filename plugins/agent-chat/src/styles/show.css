@@ -257,3 +257,94 @@
 .qf-ac__scrollwrap:has(.qf-ac__htmlcard--stuck) .qf-ac__jump {
   bottom: 52px;
 }
+/* Feedback on a page (👍 / 👎 + note): subtle until hovered or rated. */
+.qf-ac__fb {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+.qf-ac__htmlcard:hover .qf-ac__fb,
+.qf-ac__fb:focus-within,
+.qf-ac__fb--rated {
+  opacity: 1;
+}
+.qf-ac__fbbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 5px;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+  font: inherit;
+  font-size: calc(var(--ac-font-size, 13px) * 0.8);
+  cursor: pointer;
+}
+.qf-ac__fbbtn:hover {
+  color: rgb(var(--qf-text));
+  background: rgb(var(--qf-surface));
+  border-color: rgb(var(--qf-border));
+}
+.qf-ac__fbbtn:focus-visible {
+  outline: 2px solid rgb(var(--qf-primary));
+  outline-offset: 1px;
+}
+.qf-ac__fbbtn--on {
+  color: rgb(var(--qf-primary));
+  background: rgb(var(--qf-primary) / 0.12);
+  border-color: rgb(var(--qf-primary) / 0.35);
+}
+.qf-ac__fbbtn--note {
+  margin-left: 2px;
+}
+.qf-ac__fbnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid rgb(var(--qf-border));
+  background: rgb(var(--qf-surface) / 0.6);
+}
+.qf-ac__fbnote-l {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 260px;
+  min-width: 0;
+  font-size: calc(var(--ac-font-size, 13px) * 0.92);
+  font-weight: 600;
+  color: rgb(var(--qf-text));
+}
+.qf-ac__fbnote-l span {
+  font-weight: 400;
+  color: rgb(var(--qf-text-muted));
+  font-size: calc(var(--ac-font-size, 13px) * 0.85);
+}
+.qf-ac__fbnote textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 6px;
+  background: rgb(var(--qf-bg-elevated));
+  color: rgb(var(--qf-text));
+  font: inherit;
+  font-weight: 400;
+}
+.qf-ac__fbnote textarea:focus {
+  outline: none;
+  border-color: rgb(var(--qf-primary));
+}
+.qf-ac__fbnote-actions {
+  display: inline-flex;
+  gap: 6px;
+}

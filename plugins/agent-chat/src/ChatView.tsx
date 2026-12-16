@@ -151,7 +151,8 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
     if (key !== readsKey.current.key) readsKey.current = { key, map }
     return readsKey.current.map
   }, [state?.transcript])
-  const showCtx = useMemo(() => ({ terminalId, reads }), [terminalId, reads])
+  const showSession = state?.sessionId ?? sessionId
+  const showCtx = useMemo(() => ({ terminalId, reads, agent: { providerId, sessionId: showSession ?? null } }), [terminalId, reads, providerId, showSession])
   const rewind = useRewind({ ctx, terminalId, providerId, transcript: state?.transcript, cwd })
   // Rows' actions: rewind, and "Run" on `! command` lines (Claude Code's shell prefix).
   // A `! command` started from Run: Claude Code writes it and its output to the transcript only

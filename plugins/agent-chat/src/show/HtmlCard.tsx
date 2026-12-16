@@ -26,7 +26,9 @@ import { Code } from '../rows/Code'
 import type { ToolItem } from '../rows/group'
 import { usePaths } from '../paths/context'
 import { parseShowOutput, renderCandidates, type ShownPage } from './detect.ts'
-import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, themeCss, type PageInit, type ThemeMode, type ThemeTokens } from './page.ts'
+import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, THEME_FILE, themeCss, type PageInit, type SavedTheme, type ThemeMode, type ThemeTokens } from './page.ts'
+import { feedbackOf, loadFeedback, saveFeedback, subscribeFeedback, type FeedbackTarget } from './feedbackStore.ts'
+import type { FeedbackRating } from './feedback.ts'
 import { answerState, tellAgentText } from './answer.ts'
 import { afterAnswer, agentWaits, type AfterAnswer } from './reads.ts'
 import { PAGE_ASSETS } from './kit/index.ts'
@@ -93,6 +95,23 @@ function readTheme(el: HTMLElement): { mode: ThemeMode; tokens: ThemeTokens } {
   }
 }
 
+/**
+ * The chat's theme for `quadflow show snapshot` (pluginData theme.json): written when a card reads
+ * a theme that differs from the saved one, so a snapshot looks like the chat.
+ */
+let savedTheme: SavedTheme | null = null
+let themeWrite = 0
+function rememberTheme(ctx: PluginContext | undefined, mode: ThemeMode, tokens: ThemeTokens) {
+  if (!ctx) return
+  const prev = savedTheme
+  if (prev && prev.mode === mode && JSON.stringify(prev.tokens[mode]) === JSON.stringify(tokens)) return
+  savedTheme = { mode, tokens: { ...(prev?.tokens ?? {}), [mode]: tokens }, updatedAt: new Date().toISOString() }
+  window.clearTimeout(themeWrite)
+  themeWrite = window.setTimeout(() => {
+    if (savedTheme) void ctx.fs.writeText(THEME_FILE, JSON.stringify(savedTheme, null, 2), 'pluginData').catch(() => undefined)
+  }, 1000)
+}
+
 export const HtmlCard = memo(function HtmlCard({ item }: { item: ToolItem; cwd: string }) {
   const state = !item.result ? 'running' : item.result.isError ? 'error' : 'done'
   const page = useMemo(() => (item.result && !item.result.isError ? parseShowOutput(item.result.text) : null), [item.result])
@@ -144,9 +163,10 @@ function PageFrame(p: {
   onSubmitState?: (s: SubmitState) => void
   onReveal?: (top: number, bottom: number) => void
   postRef?: { current: ((m: Record<string, unknown>) => void) | null }
+  onTheme?: (mode: ThemeMode, tokens: ThemeTokens) => void
 }) {
-  const extra = useRef({ onSubmitState: p.onSubmitState, onReveal: p.onReveal })
-  extra.current = { onSubmitState: p.onSubmitState, onReveal: p.onReveal }
+  const extra = useRef({ onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme })
+  extra.current = { onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme }
   const postRef = p.postRef
   const frame = useRef<HTMLIFrameElement>(null)
   const onHeight = useRef(p.onHeight)
@@ -162,7 +182,9 @@ function PageFrame(p: {
     const post = (m: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ __qfRender: 1, ...m }, '*')
     const theme = () => {
       const el = themeEl.current()
-      return el ? readTheme(el) : { mode: 'dark' as ThemeMode, tokens: DEFAULT_TOKENS.dark }
+      const t = el ? readTheme(el) : { mode: 'dark' as ThemeMode, tokens: DEFAULT_TOKENS.dark }
+      if (el) extra.current.onTheme?.(t.mode, t.tokens)
+      return t
     }
     const offFrame = answers.addFrame(id, post)
     const onMessage = (e: MessageEvent) => {
@@ -245,7 +267,7 @@ function useAnswer(id: string, attached: boolean): answers.AnswerSnapshot | null
 function ShownCard({ page }: { page: ShownPage }) {
   const paths = usePaths()
   const ctx = paths?.ctx
-  const { terminalId, reads } = useShowContext()
+  const { terminalId, reads, agent } = useShowContext()
   const agentReads = reads.get(page.id) ?? null
   const sandboxed = ctx?.plugin?.isolation === 'sandboxed'
   const card = useRef<HTMLDivElement>(null)
@@ -334,6 +356,22 @@ function ShownCard({ page }: { page: ShownPage }) {
     [page.id],
   )
   const themeEl = useCallback(() => card.current, [])
+  const onTheme = useCallback((mode: ThemeMode, tokens: ThemeTokens) => rememberTheme(ctx, mode, tokens), [ctx])
+
+  // Feedback (👍 / 👎 and a note): kept by QuadFlow for reviewing pages, never sent to the agent.
+  const fbTarget = useMemo<FeedbackTarget | null>(
+    () =>
+      loaded
+        ? { id: page.id, title: page.title, file: page.file, loaded: { scope: loaded.scope, rel: loaded.rel }, projectRoot, agent: { providerId: agent?.providerId ?? null, sessionId: agent?.sessionId ?? null } }
+        : null,
+    [loaded, page.id, page.title, page.file, projectRoot, agent?.providerId, agent?.sessionId],
+  )
+  const fbSub = useCallback((l: () => void) => subscribeFeedback(page.id, l), [page.id])
+  const fb = useSyncExternalStore(fbSub, () => feedbackOf(page.id))
+  const [noteOpen, setNoteOpen] = useState(false)
+  useEffect(() => {
+    if (ctx && fbTarget) void loadFeedback(ctx, fbTarget)
+  }, [ctx, fbTarget])
 
   // Is the page's own submit button in view (else the bar offers Submit)? Is the bar stuck to the
   // bottom of the chat (the chat's "Jump to latest" button moves up)?
@@ -397,6 +435,50 @@ function ShownCard({ page }: { page: ShownPage }) {
 
   const canFrame = !sandboxed && !error && !!ctx
   const state = answerState(answer?.file ?? null)
+  const rate = (r: FeedbackRating) => {
+    if (!ctx || !fbTarget) return
+    const next = fb?.rating === r ? null : r
+    setNoteOpen(next !== null)
+    saveFeedback(ctx, fbTarget, next, { answer: state }).catch((e: unknown) =>
+      ctx.notifications.toast({ kind: 'error', title: 'Could not save your feedback', body: e instanceof Error ? e.message : String(e) }),
+    )
+  }
+  const saveNote = (note: string) => {
+    setNoteOpen(false)
+    if (!ctx || !fbTarget || !fb) return
+    saveFeedback(ctx, fbTarget, fb.rating, { note, answer: state }).catch((e: unknown) =>
+      ctx.notifications.toast({ kind: 'error', title: 'Could not save your note', body: e instanceof Error ? e.message : String(e) }),
+    )
+  }
+  const feedbackButtons = canFrameFeedback(ctx, fbTarget) && (
+    <span className={`qf-ac__fb${fb ? ' qf-ac__fb--rated' : ''}`} data-testid="show-feedback" data-rating={fb?.rating}>
+      <button
+        className={`qf-ac__fbbtn${fb?.rating === 'up' ? ' qf-ac__fbbtn--on' : ''}`}
+        onClick={() => rate('up')}
+        title={fb?.rating === 'up' ? 'You liked this page (click to remove)' : 'Good page (kept by QuadFlow for improving pages; the agent is not told)'}
+        aria-label="Good page"
+        aria-pressed={fb?.rating === 'up'}
+        data-testid="show-feedback-up"
+      >
+        <Thumb />
+      </button>
+      <button
+        className={`qf-ac__fbbtn${fb?.rating === 'down' ? ' qf-ac__fbbtn--on' : ''}`}
+        onClick={() => rate('down')}
+        title={fb?.rating === 'down' ? 'You disliked this page (click to remove)' : 'Bad page (kept by QuadFlow for improving pages; the agent is not told)'}
+        aria-label="Bad page"
+        aria-pressed={fb?.rating === 'down'}
+        data-testid="show-feedback-down"
+      >
+        <Thumb down />
+      </button>
+      {fb && !noteOpen && (
+        <button className="qf-ac__fbbtn qf-ac__fbbtn--note" onClick={() => setNoteOpen(true)} title={fb.note ? `Your note: ${fb.note}` : 'Add a note'} aria-label={fb.note ? 'Edit your note' : 'Add a note'} data-testid="show-feedback-note-open">
+          {fb.note ? '✎ Note' : '+ Note'}
+        </button>
+      )}
+    </span>
+  )
   // An agent waits: the marker is live, and when this chat ran waits for the page one still runs.
   const agentWaiting = agentWaits(!!answer?.waiting, agentReads)
   const waiting = agentWaiting && (state === 'none' || state === 'draft' || state === 'editing')
@@ -427,6 +509,7 @@ function ShownCard({ page }: { page: ShownPage }) {
         {page.title}
       </span>
       {badge}
+      {!inOverlay && feedbackButtons}
       {canFrame && loaded && (
         <button className="qf-ac__htmlbtn" onClick={() => setFull(!inOverlay)} title={inOverlay ? 'Close (Esc)' : 'Fullscreen'}>
           {inOverlay ? '✕' : '⤢'}
@@ -521,6 +604,7 @@ function ShownCard({ page }: { page: ShownPage }) {
   return (
     <div ref={card} className={`qf-ac__card qf-ac__htmlcard${flash ? ' qf-ac__htmlcard--flash' : ''}${stuck ? ' qf-ac__htmlcard--stuck' : ''}`} data-kind="tool" data-tool="show" data-render={page.id} data-answer={state} data-waiting={waiting ? '1' : undefined}>
       {head(false)}
+      {noteOpen && fb && <FeedbackNote rating={fb.rating} note={fb.note} onSave={saveNote} onClose={() => setNoteOpen(false)} />}
       {sandboxed ? (
         <p className="qf-ac__htmlnote">Pages can’t be shown inline while Agent Chat runs sandboxed. Use Show file and open it in a browser.</p>
       ) : error ? (
@@ -541,6 +625,7 @@ function ShownCard({ page }: { page: ShownPage }) {
               onSubmitState={setSubmit}
               onReveal={onReveal}
               postRef={postRef}
+              onTheme={onTheme}
             />
           )}
           {!measured && <div className="qf-ac__htmlloading">Loading page…</div>}
@@ -563,6 +648,58 @@ function ShownCard({ page }: { page: ShownPage }) {
           </div>,
           document.body,
         )}
+    </div>
+  )
+}
+
+/** Feedback needs the plugin context and a loaded page. */
+const canFrameFeedback = (ctx: PluginContext | undefined, t: FeedbackTarget | null): boolean => !!ctx && !!t
+
+function Thumb({ down }: { down?: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden style={down ? { transform: 'scale(1,-1)' } : undefined}>
+      <path
+        d="M5 7.2 7.6 2.4c.2-.4.7-.6 1.1-.4.6.3.9 1 .7 1.6L8.8 6.2h3.6c.9 0 1.6.8 1.4 1.7l-.9 4.6c-.1.7-.7 1.2-1.4 1.2H5M5 7.2v6.5M5 7.2H2.8c-.4 0-.8.4-.8.8v4.9c0 .4.4.8.8.8H5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+/** The optional note after a rating (saved with it; never sent to the agent). */
+function FeedbackNote({ rating, note, onSave, onClose }: { rating: FeedbackRating; note: string; onSave: (note: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(note)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => ref.current?.focus({ preventScroll: true }), [])
+  return (
+    <div className="qf-ac__fbnote" data-testid="show-feedback-note">
+      <label className="qf-ac__fbnote-l">
+        {rating === 'up' ? 'What made this page good?' : 'What was wrong with this page?'} <span>Optional. Kept by QuadFlow for improving pages; the agent does not see it.</span>
+        <textarea
+          ref={ref}
+          value={text}
+          rows={2}
+          maxLength={2000}
+          placeholder={rating === 'up' ? 'e.g. clear choices, the preview helped' : 'e.g. options looked the same, too wide, hard to read'}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(text)
+            else if (e.key === 'Escape') onClose()
+          }}
+        />
+      </label>
+      <span className="qf-ac__fbnote-actions">
+        <button className="qf-ac__htmlbtn" onClick={onClose}>
+          Close
+        </button>
+        <button className="qf-ac__htmlbtn qf-ac__htmlbtn--solid" onClick={() => onSave(text)} data-testid="show-feedback-save">
+          Save note
+        </button>
+      </span>
     </div>
   )
 }

@@ -364,7 +364,10 @@ export function ChatScroll(p: ChatScrollProps) {
 export function SessionTranscript(p: { ctx: PluginContext; providerId: string; sessionId: string; cwd: string; home: string | null }) {
   const { state, follower } = useFollower(p.ctx, p.providerId, p.sessionId, p.cwd)
   // No composer here (terminalId null): pages offer no "Tell the agent", but still know their reads.
-  const show = useMemo(() => ({ terminalId: null, reads: agentReads(state?.transcript.items ?? []) }), [state?.transcript])
+  const show = useMemo(
+    () => ({ terminalId: null, reads: agentReads(state?.transcript.items ?? []), agent: { providerId: p.providerId, sessionId: p.sessionId } }),
+    [state?.transcript, p.providerId, p.sessionId],
+  )
   return (
     <ShowContext.Provider value={show}>
       <ChatScroll ctx={p.ctx} providerId={p.providerId} sessionId={p.sessionId} cwd={p.cwd} state={state} follower={follower} home={p.home} emptyText="This session has no messages." />
