@@ -13,6 +13,27 @@
       "bundled": false,
       "versions": [
         {
+          "version": "0.4.0",
+          "apiVersion": "^1.7.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "agents:launch",
+            "fs:read:home",
+            "fs:read:project",
+            "terminal:io",
+            "sidecar:runtime:node"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-agent-chat-v0.4.0/agent-chat-0.4.0.zip",
+          "sha256": "5559b220aa7c66f4eb9ad80c9e1fffe21ffe687f5964179f5c6ca489b3f3ea8e",
+          "size": 248887,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
+        {
           "version": "0.3.3",
           "apiVersion": "^1.7.0",
           "platforms": [
@@ -136,6 +157,26 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/claude-code",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.3.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project",
+            "terminal:spawn",
+            "terminal:io"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-claude-code-v1.3.0/claude-code-1.3.0.zip",
+          "sha256": "88ea7b1e19d49fe82b3b9ad2d9fedf11b21d43917d3802d73fe578cfd57e2909",
+          "size": 17837,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
         {
           "version": "1.2.0",
           "apiVersion": "^1.6.0",
@@ -415,6 +456,26 @@
       "bundled": true,
       "versions": [
         {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:discovery:write",
+            "data:ideas:write",
+            "data:plans:read",
+            "agents:read",
+            "agents:launch"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-discovery-v1.1.0/discovery-1.1.0.zip",
+          "sha256": "e4b7d6e9ef3a1fd0cd3ddac7630a8585ae3c702887f75bac98c3c3c40163ba60",
+          "size": 17993,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
+        {
           "version": "1.0.0",
           "apiVersion": "^1.0.0",
           "platforms": [
@@ -538,6 +599,26 @@
       "bundled": true,
       "versions": [
         {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:ideas:write",
+            "data:issues:write",
+            "data:discovery:read",
+            "agents:read",
+            "agents:launch"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-ideas-v1.1.0/ideas-1.1.0.zip",
+          "sha256": "7af1febc06417d7e4e8ddfb3096d2e6163f703ba939625540e08c633b54247ba",
+          "size": 36562,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
+        {
           "version": "1.0.0",
           "apiVersion": "^1.1.0",
           "platforms": [
@@ -568,6 +649,26 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/issues",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:issues:write",
+            "project:config:write",
+            "agents:read",
+            "agents:launch",
+            "clipboard:write"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-issues-v1.1.0/issues-1.1.0.zip",
+          "sha256": "0b31ab4e29c18a0f80fbbd7192d8c52ac21952d1016a497a588a5f5c60541d97",
+          "size": 50008,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
         {
           "version": "1.0.0",
           "apiVersion": "^1.2.0",
@@ -628,6 +729,27 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/missions",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:missions:write",
+            "data:issues:write",
+            "agents:read",
+            "agents:launch",
+            "terminal:io",
+            "shell:exec:git"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-missions-v1.1.0/missions-1.1.0.zip",
+          "sha256": "01a3838bea39323466df29ba67b38a552dab3d4585ba0af098ed0808e0f8bd81",
+          "size": 117678,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
         {
           "version": "1.0.0",
           "apiVersion": "^1.4.0",
@@ -690,6 +812,27 @@
       "bundled": true,
       "versions": [
         {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:plans:write",
+            "data:issues:write",
+            "data:ideas:read",
+            "data:discovery:read",
+            "agents:read",
+            "agents:launch"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-plans-v1.1.0/plans-1.1.0.zip",
+          "sha256": "aee10e8419f9c559bb9f11dca7f45e1a593aafff935b3c6d806b9416aa276313",
+          "size": 55534,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
+        {
           "version": "1.0.0",
           "apiVersion": "^1.1.0",
           "platforms": [
@@ -721,6 +864,26 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/scripts",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:scripts:write",
+            "terminal:spawn",
+            "fs:read:project",
+            "agents:read",
+            "agents:launch"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-scripts-v1.1.0/scripts-1.1.0.zip",
+          "sha256": "6bb09329a2914ce3f3a4bc17329705b04fb63168ea9ee32947cbae63cd7da611",
+          "size": 35416,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
         {
           "version": "1.0.0",
           "apiVersion": "^1.2.0",
@@ -787,6 +950,27 @@
       "bundled": true,
       "versions": [
         {
+          "version": "1.1.0",
+          "apiVersion": "^1.8.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "data:ship:write",
+            "terminal:spawn",
+            "agents:read",
+            "agents:launch",
+            "clipboard:write",
+            "shell:open-external"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-ship-v1.1.0/ship-1.1.0.zip",
+          "sha256": "61a7e22bb2c015997a95babbbe2bf90c2d4efef48b2bc2b94fd53b339048d447",
+          "size": 34145,
+          "releasedAt": "2026-12-16T08:24:24Z"
+        },
+        {
           "version": "1.0.0",
           "apiVersion": "^1.4.0",
           "platforms": [
@@ -806,6 +990,38 @@
           "sha256": "74bd10592e33b6e293097138683950abe7e4c85a0e5f28ecfb81c1cbe64a28a7",
           "size": 23000,
           "releasedAt": "2026-10-23T22:30:26Z"
+        }
+      ]
+    },
+    {
+      "id": "snitch",
+      "name": "Snitch",
+      "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group, launch buttons and a report viewer. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
+      "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/snitch/assets/icon.svg",
+      "category": "development",
+      "homepage": "https://snitchplugin.com",
+      "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/snitch",
+      "bundled": false,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "apiVersion": "^1.9.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "network:codeload.github.com",
+            "network:api.github.com",
+            "agents:launch",
+            "fs:read:project",
+            "shell:open-external"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-snitch-v1.0.0/snitch-1.0.0.zip",
+          "sha256": "b077551f353f5de3139eaa4d17000c5d584157b484c6b1b54c245cc03c14f567",
+          "size": 24723,
+          "releasedAt": "2026-12-16T08:24:24Z"
         }
       ]
     },
