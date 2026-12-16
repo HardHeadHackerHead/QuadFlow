@@ -1,9 +1,11 @@
 //! Managed region of the provider context files (agent-providers.md §7.2),
 //! e.g. `AGENTS.md` at the project root, driven by
-//! `ProjectConfig.agentContext`. Content outside the markers is preserved
-//! byte-for-byte; a start marker without an end marker is `corrupt`.
+//! `ProjectConfig.agentContext`. The region holds exactly the modules turned on for the project
+//! (each module stands alone); with none on there is no region, and a file that held nothing else
+//! is deleted. Content outside the markers is preserved byte-for-byte; a start marker without an
+//! end marker is `corrupt`.
 
-use super::registry::{ContextRegistry, BASE_MODULE};
+use super::registry::ContextRegistry;
 use crate::domains::project_config::{self, AgentContextConfig};
 use crate::error::{CoreError, Result};
 use crate::model::Actor;
@@ -47,42 +49,26 @@ pub struct ContextSyncReport {
     pub unknown_modules: Vec<String>,
 }
 
-/// The managed region (markers included, trailing newline).
-pub fn render_region(registry: &ContextRegistry, modules: &[String]) -> String {
-    let mut s = format!("{MARKER_START}\n## QuadFlow\n\n");
-    if let Some(base) = registry.get(BASE_MODULE) {
-        push_doc(&mut s, &base.markdown);
-    }
-    // Modules enabled for all projects live in the agents' user-wide files (`context::global`):
-    // rendered once there, named here.
-    let enabled: Vec<&str> = modules
+/// The managed region (markers included, trailing newline): the docs of the enabled modules, in
+/// the order they were turned on. Modules enabled for all projects are left out (they are in the
+/// agents' user-wide files, `context::global`); unknown ids are skipped. `None` when nothing is left.
+pub fn render_region(registry: &ContextRegistry, modules: &[String]) -> Option<String> {
+    let docs: Vec<&str> = modules
         .iter()
-        .map(String::as_str)
-        .filter(|m| *m != BASE_MODULE && registry.get(m).is_some() && !registry.is_global(m))
+        .filter(|m| !registry.is_global(m))
+        .filter_map(|m| registry.get(m))
+        .map(|m| m.markdown.as_str())
         .collect();
-    let global: Vec<_> = registry.list().iter().filter(|m| !m.info.implicit && registry.is_global(&m.info.id)).collect();
-    let others: Vec<_> = registry
-        .list()
-        .iter()
-        .filter(|m| !m.info.implicit && !enabled.contains(&m.info.id.as_str()) && !registry.is_global(&m.info.id))
-        .collect();
-    if !global.is_empty() {
-        let names: Vec<String> = global.iter().map(|m| format!("{} (`{}`)", m.info.title, m.info.id)).collect();
-        s.push_str(&format!("Enabled for all projects (in your user-wide agent instructions file): {}.\n\n", names.join(", ")));
+    if docs.is_empty() {
+        return None;
     }
-    if !others.is_empty() {
-        s.push_str("More reference modules (not included here):\n\n");
-        for m in others {
-            s.push_str(&format!("- {} — `quadflow docs {}`\n", m.info.title, m.info.id));
-        }
-        s.push('\n');
-    }
-    for id in enabled {
-        push_doc(&mut s, &registry.get(id).expect("filtered").markdown);
+    let mut s = format!("{MARKER_START}\n");
+    for md in docs {
+        push_doc(&mut s, md);
     }
     s.push_str(MARKER_END);
     s.push('\n');
-    s
+    Some(s)
 }
 
 fn push_doc(s: &mut String, md: &str) {
@@ -167,14 +153,44 @@ fn sync_files(root: &Path, ac: &AgentContextConfig, registry: &ContextRegistry, 
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(CoreError::io(&path, e)),
         };
-        let next = apply_region(existing.as_deref().unwrap_or(""), &region, &path, repair)?;
+        let next = match (&region, existing.as_deref()) {
+            (Some(region), cur) => Some(apply_region(cur.unwrap_or(""), region, &path, repair)?),
+            // Nothing to write: never create a file for it.
+            (None, None) => None,
+            (None, Some(cur)) => Some(without_region(cur, &path, repair)?),
+        };
+        let Some(next) = next else {
+            report.files.push(ContextFileResult { file: name.clone(), changed: false, created: false });
+            continue;
+        };
         let changed = existing.as_deref() != Some(next.as_str());
-        if changed {
+        if changed && region.is_none() && next.trim().is_empty() {
+            // The file held only QuadFlow's region.
+            std::fs::remove_file(&path).map_err(|e| CoreError::io(&path, e))?;
+        } else if changed {
             atomic_write(&path, next.as_bytes())?;
         }
         report.files.push(ContextFileResult { file: name.clone(), changed, created: existing.is_none() });
     }
     Ok(report)
+}
+
+/// `current` without the managed region (unchanged when it has none).
+fn without_region(current: &str, file: &Path, repair: bool) -> Result<String> {
+    if let Some(next) = remove_region_with(current, (MARKER_START, MARKER_END)) {
+        return Ok(next);
+    }
+    match current.find(MARKER_START) {
+        None => Ok(current.to_string()),
+        Some(_) if !repair => Err(CoreError::corrupt(
+            file,
+            "QuadFlow context start marker without end marker; fix the file or run `quadflow context sync --repair` (`--global` for user-wide files)",
+        )),
+        Some(s) => {
+            let before = current[..s].trim_end_matches(['\r', '\n']);
+            Ok(if before.is_empty() { String::new() } else { format!("{before}\n") })
+        }
+    }
 }
 
 /// Update `agentContext` (validated) and sync.
@@ -186,11 +202,6 @@ pub fn update_config(
 ) -> Result<(AgentContextConfig, ContextSyncReport)> {
     let mut ac = project_config::read(project)?.agent_context;
     f(&mut ac)?;
-    for m in &ac.modules {
-        if m == BASE_MODULE {
-            return Err(CoreError::invalid_input("the quadflow base module is always enabled"));
-        }
-    }
     let mut seen = std::collections::HashSet::new();
     ac.modules.retain(|m| seen.insert(m.clone()));
     let mut seen = std::collections::HashSet::new();
@@ -208,9 +219,6 @@ pub fn update_config(
 }
 
 pub fn enable_module(project: &ProjectStore, registry: &ContextRegistry, actor: &Actor, id: &str) -> Result<ContextSyncReport> {
-    if id == BASE_MODULE {
-        return Err(CoreError::invalid_input("the quadflow base module is always enabled"));
-    }
     if registry.get(id).is_none() {
         return Err(unknown_module(registry, id));
     }
@@ -236,7 +244,7 @@ pub fn disable_module(project: &ProjectStore, registry: &ContextRegistry, actor:
 }
 
 pub fn unknown_module(registry: &ContextRegistry, id: &str) -> CoreError {
-    CoreError::not_found(format!("unknown context module {id:?}; known: {}", registry.optional_ids().join(", ")))
+    CoreError::not_found(format!("unknown context module {id:?}; known: {}", registry.ids().join(", ")))
 }
 
 #[cfg(test)]
@@ -247,7 +255,7 @@ mod tests {
     /// Builtin registry + a test doc `gamma` (no domain doc is core-bundled anymore).
     fn reg() -> ContextRegistry {
         let mut r = ContextRegistry::builtin();
-        r.add("gamma", "Gamma", "test", false, "# Gamma\n\nGamma docs.\n");
+        r.add("gamma", "Gamma", "test", "# Gamma\n\nGamma docs.\n");
         r
     }
 
@@ -265,18 +273,31 @@ mod tests {
 
     #[test]
     fn region_layout() {
-        // Own test docs: which docs are core-bundled changes as tools move into plugins.
         let mut registry = reg();
-        registry.add("alpha", "Alpha", "test", false, "# Alpha\n\nAlpha docs.\n");
-        registry.add("beta", "Beta", "test", false, "# Beta\n\nBeta docs.\n");
-        let r = render_region(&registry, &["alpha".into(), "gone".into()]);
-        assert!(r.starts_with(MARKER_START) && r.ends_with(&format!("{MARKER_END}\n")));
-        assert!(r.contains("## QuadFlow"));
-        assert!(r.contains("`quadflow docs beta`"), "not-enabled module hint");
-        assert!(!r.contains("`quadflow docs alpha`"), "enabled module has no hint line");
-        assert!(r.contains("# Alpha"));
-        let base = r.find("quadflow docs --list").unwrap();
-        assert!(base < r.find("# Alpha").unwrap(), "base first");
+        registry.add("alpha", "Alpha", "test", "# Alpha\n\nAlpha docs.\n");
+        registry.add("beta", "Beta", "test", "# Beta\n\nBeta docs.\n");
+        let r = render_region(&registry, &["beta".into(), "gone".into(), "alpha".into()]).unwrap();
+        assert_eq!(r, format!("{MARKER_START}\n# Beta\n\nBeta docs.\n\n# Alpha\n\nAlpha docs.\n\n{MARKER_END}\n"));
+        assert!(!r.contains("Gamma") && !r.contains("quadflow docs"), "only the enabled modules, nothing else");
+        assert_eq!(render_region(&registry, &[]), None);
+        assert_eq!(render_region(&registry, &["gone".into()]), None);
+    }
+
+    #[test]
+    fn nothing_enabled_writes_nothing_and_removes_the_region() {
+        let p = TempProject::new();
+        let root = p.store.root().path.clone();
+        std::fs::write(root.join("MINE.md"), "# Mine\n\nKeep me.\n").unwrap();
+        files(&p, &["MINE.md", "AGENTS.md"]);
+        assert_eq!(read(&p, "MINE.md"), "# Mine\n\nKeep me.\n");
+        assert!(!root.join("AGENTS.md").exists(), "no file is created for an empty context");
+
+        enable_module(&p.store, &reg(), &Actor::human("tester"), "gamma").unwrap();
+        assert!(read(&p, "MINE.md").contains("# Gamma"));
+        assert!(read(&p, "AGENTS.md").starts_with(MARKER_START));
+        disable_module(&p.store, &reg(), &Actor::human("tester"), "gamma").unwrap();
+        assert_eq!(read(&p, "MINE.md"), "# Mine\n\nKeep me.\n");
+        assert!(!root.join("AGENTS.md").exists(), "a file that held only the region is deleted");
     }
 
     #[test]
@@ -285,13 +306,11 @@ mod tests {
         let root = p.store.root().path.clone();
         std::fs::write(root.join("ALPHA.md"), "# Mine\r\n\r\nKeep me.\r\n").unwrap();
         files(&p, &["ALPHA.md", "AGENTS.md"]);
-        let alpha = read(&p, "ALPHA.md");
-        assert!(alpha.starts_with("# Mine\r\n\r\nKeep me.\r\n\n"));
-        assert!(read(&p, "AGENTS.md").starts_with(MARKER_START), "created with only the region");
-
         enable_module(&p.store, &reg(), &Actor::human("tester"), "gamma").unwrap();
         let with = read(&p, "ALPHA.md");
+        assert!(with.starts_with("# Mine\r\n\r\nKeep me.\r\n\n"));
         assert!(with.contains("# Gamma"));
+        assert!(read(&p, "AGENTS.md").starts_with(MARKER_START), "created with only the region");
         std::fs::write(root.join("ALPHA.md"), format!("{with}trailer\n")).unwrap();
         let rep = disable_module(&p.store, &reg(), &Actor::human("tester"), "gamma").unwrap();
         assert!(rep.files.iter().all(|f| f.changed));
@@ -306,19 +325,27 @@ mod tests {
 
     #[test]
     fn dangling_marker_is_corrupt_until_repaired() {
-        let p = TempProject::new();
-        let root = p.store.root().path.clone();
-        std::fs::write(root.join("AGENTS.md"), format!("top\n{MARKER_START}\nhalf")).unwrap();
-        let err = update_config(&p.store, &reg(), &Actor::human("tester"), |ac| {
-            ac.files = vec!["AGENTS.md".into()];
-            Ok(())
-        })
-        .unwrap_err();
-        assert_eq!(err.code, crate::error::ErrorCode::Corrupt);
-        assert!(err.message.contains("AGENTS.md") || format!("{err:?}").contains("AGENTS.md"));
-        sync(&p.store, &reg(), &Actor::human("tester"), true).unwrap();
-        let s = read(&p, "AGENTS.md");
-        assert!(s.starts_with("top\n") && s.ends_with(&format!("{MARKER_END}\n")) && !s.contains("half"));
+        for modules in [vec!["gamma".to_string()], vec![]] {
+            let p = TempProject::new();
+            let root = p.store.root().path.clone();
+            std::fs::write(root.join("AGENTS.md"), format!("top\n{MARKER_START}\nhalf")).unwrap();
+            let err = update_config(&p.store, &reg(), &Actor::human("tester"), |ac| {
+                ac.files = vec!["AGENTS.md".into()];
+                ac.modules = modules.clone();
+                Ok(())
+            })
+            .unwrap_err();
+            assert_eq!(err.code, crate::error::ErrorCode::Corrupt);
+            assert!(err.message.contains("AGENTS.md") || format!("{err:?}").contains("AGENTS.md"));
+            sync(&p.store, &reg(), &Actor::human("tester"), true).unwrap();
+            let s = read(&p, "AGENTS.md");
+            assert!(!s.contains("half"));
+            if modules.is_empty() {
+                assert_eq!(s, "top\n");
+            } else {
+                assert!(s.starts_with("top\n") && s.ends_with(&format!("{MARKER_END}\n")));
+            }
+        }
     }
 
     #[test]
@@ -328,6 +355,5 @@ mod tests {
             assert!(validate_file_name(bad).is_err(), "{bad}");
         }
         assert!(enable_module(&p.store, &reg(), &Actor::human("tester"), "nope").is_err());
-        assert!(enable_module(&p.store, &reg(), &Actor::human("tester"), BASE_MODULE).is_err());
     }
 }

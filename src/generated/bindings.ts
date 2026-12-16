@@ -607,7 +607,7 @@ export type AgentContextDocContribution = {
 
 export type AgentContextModuleState = {
 	module: ContextModuleInfo,
-	/**  On for this project (or the implicit base module). In the all-projects state: on globally. */
+	/**  On for this project. In the all-projects state: on globally. */
 	enabled: boolean,
 	/**  On for all projects (written into the agents' user-wide instruction files). */
 	global: boolean,
@@ -1143,8 +1143,6 @@ export type ContextModuleInfo = {
 	title: string,
 	/**  `"core"` or the contributing plugin id. */
 	source: string,
-	/**  The base module: always included. */
-	implicit: boolean,
 };
 
 export type ContextSyncReport = {

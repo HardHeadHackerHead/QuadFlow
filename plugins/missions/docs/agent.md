@@ -45,3 +45,9 @@ queues the member's branch in the merge queue.
 
 - `quadflow missions templates` / `template <id>` / `template-upsert '<json>'` / `template-delete <id>`
 - `quadflow missions agents` / `agent-upsert --name … --role … [--provider] [--model]` / `agent-delete <id>`
+
+## Conventions
+
+- Change this data only with the `quadflow` CLI — never edit `.quadflow/` files by hand.
+- `--json` prints one document: `{"ok":true,"data":…}` or `{"ok":false,"error":{"code":…,"message":…}}`.
+- Exit codes: 0 ok, 1 error, 2 invalid argument, 3 not found, 4 conflict, 5 not in a QuadFlow project.

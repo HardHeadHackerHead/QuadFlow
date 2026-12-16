@@ -362,7 +362,7 @@ fn sidecar_handler_runs_in_cli_mode() {
 }
 
 #[test]
-fn plugin_doc_replaces_core_bundled_doc_but_not_the_base() {
+fn plugin_docs_are_ordinary_modules() {
     let env = Env::new();
     let dir = env.bundled(
         "ideas",
@@ -372,10 +372,10 @@ fn plugin_doc_replaces_core_bundled_doc_but_not_the_base() {
     std::fs::write(dir.join("docs/ideas.md"), "# Ideas from the plugin\n").unwrap();
     let dir = env.bundled(
         "quadflow",
-        json!({"contributes": {"agentContextDocs": [{"id": "quadflow", "title": "Hijack", "file": "docs/q.md"}]}}),
+        json!({"contributes": {"agentContextDocs": [{"id": "quadflow", "title": "QuadFlow (plugin)", "file": "docs/q.md"}]}}),
     );
     std::fs::create_dir_all(dir.join("docs")).unwrap();
-    std::fs::write(dir.join("docs/q.md"), "# Not the base\n").unwrap();
+    std::fs::write(dir.join("docs/q.md"), "# A plugin doc\n").unwrap();
 
     let (code, out, _) = env.cli(&["docs", "ideas", "--json"]);
     assert_eq!(code, 0, "{out}");
@@ -384,7 +384,8 @@ fn plugin_doc_replaces_core_bundled_doc_but_not_the_base() {
     let mods = json_of(&out)["data"].as_array().unwrap().clone();
     assert_eq!(mods.iter().filter(|m| m["id"] == "ideas").count(), 1);
     assert_eq!(mods.iter().find(|m| m["id"] == "ideas").unwrap()["source"], "ideas");
-    assert_eq!(mods[0]["id"], "quadflow");
-    assert_eq!(mods[0]["source"], "core");
-    assert!(!out.contains("Hijack"));
+    // No reserved base module: a plugin's `quadflow` doc is a module like any other.
+    let q: Vec<_> = mods.iter().filter(|m| m["id"] == "quadflow").collect();
+    assert_eq!(q.len(), 1);
+    assert_eq!(q[0]["source"], "quadflow");
 }

@@ -5,7 +5,7 @@ use super::Ctx;
 use crate::agents::ProviderSet;
 use crate::context::global::{self, GlobalContextSyncReport, GlobalContextTarget};
 use crate::context::writer::{self, ContextSyncReport};
-use crate::context::{ContextModuleInfo, ContextRegistry, BASE_MODULE};
+use crate::context::{ContextModuleInfo, ContextRegistry};
 use crate::domains::project_config;
 use crate::error::CoreError;
 use crate::plugins::cli::{self as plugin_cli, PluginCliCommandInfo};
@@ -70,7 +70,7 @@ pub enum FilesAction {
 struct ModuleRow {
     #[serde(flatten)]
     info: ContextModuleInfo,
-    /// On for this project or for all projects (or the base module).
+    /// On for this project or for all projects.
     enabled: bool,
     /// On in this project's config (`false` outside a project).
     project: bool,
@@ -196,7 +196,6 @@ fn handle_global(ctx: &Ctx, out: &mut Out, l: Loaded, action: ContextAction) -> 
                     .reg
                     .list()
                     .iter()
-                    .filter(|m| !m.info.implicit)
                     .map(|m| {
                         let g = l.reg.is_global(&m.info.id);
                         ModuleRow { enabled: g, project: false, global: g, scope: g.then_some("global"), info: m.info.clone() }
@@ -272,14 +271,13 @@ pub fn handle(ctx: &Ctx, out: &mut Out, action: ContextAction) -> i32 {
                     .map(|m| {
                         let project = ac.modules.contains(&m.info.id);
                         let global = reg.is_global(&m.info.id);
-                        let scope = match (m.info.implicit, project, global) {
-                            (true, _, _) => Some("base"),
-                            (_, true, true) => Some("both"),
-                            (_, true, false) => Some("project"),
-                            (_, false, true) => Some("global"),
+                        let scope = match (project, global) {
+                            (true, true) => Some("both"),
+                            (true, false) => Some("project"),
+                            (false, true) => Some("global"),
                             _ => None,
                         };
-                        ModuleRow { enabled: m.info.implicit || project || global, project, global, scope, info: m.info.clone() }
+                        ModuleRow { enabled: project || global, project, global, scope, info: m.info.clone() }
                     })
                     .collect(),
                 files: ac.files.clone(),
@@ -287,7 +285,7 @@ pub fn handle(ctx: &Ctx, out: &mut Out, action: ContextAction) -> i32 {
             };
             out.ok(&data, &[], |w| {
                 for m in &data.modules {
-                    let mark = if m.info.id == BASE_MODULE { "[*]" } else if m.enabled { "[x]" } else { "[ ]" };
+                    let mark = if m.enabled { "[x]" } else { "[ ]" };
                     let scope = match m.scope {
                         Some("global") => "  (all projects)",
                         Some("both") => "  (project + all projects)",

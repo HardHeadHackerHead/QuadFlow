@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "ideas",
   "name": "Ideas",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Capture, tag and triage ideas: list and kanban views, suggestions, notes, merge, promote to issues, link to discovery projects.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

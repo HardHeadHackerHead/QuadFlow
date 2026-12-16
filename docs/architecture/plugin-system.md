@@ -1081,10 +1081,11 @@ subcommand `quadflow <name> <args…>`:
 
 ### 9.3 Agent context docs
 
-The context-module registry (`quadflow-core/src/context/registry.rs`) is built from:
-- the core doc `quadflow` (bundled `src-tauri/resources/agent-context/quadflow.md`: what the CLI
-  is, `quadflow docs`, project discovery, `--json` envelope, exit codes), always enabled;
-- every **active** plugin's `agentContextDocs`: module id = `<pluginId>` if the doc id equals the
+The context-module registry (`quadflow-core/src/context/registry.rs`) is built from every
+**active** plugin's `agentContextDocs` (there is no always-on core doc: each module stands alone
+and carries the conventions it needs — `--json` envelope, exit codes, "never edit `.quadflow/` by
+hand"):
+- `agentContextDocs`: module id = `<pluginId>` if the doc id equals the
   plugin id, else `<pluginId>.<docId>`; content read from the plugin dir.
 
 `quadflow docs <module>` prints any registered module; `quadflow context enable|disable <module>`
@@ -1488,7 +1489,7 @@ devDependency `@quadflow/plugin-build`, dependencies `@quadflow/plugin-api`, `@q
   `src-tauri/resources/plugins/<id>/`, and the sandbox runtime into
   `src-tauri/resources/plugin-runtime/`.
 - `tauri.conf.json` `bundle.resources`: `resources/plugins/**/*`, `resources/plugin-runtime/**/*`,
-  `resources/agent-context/**/*`, `resources/claude-template/**/*` (template content is owned by the
+  `resources/claude-template/**/*` (template content is owned by the
   claude-code plugin later; see agent-providers.md §9). `beforeBuildCommand`:
   `npm run build:plugins && npm run build:web`; `beforeDevCommand`: `npm run build:plugins && npm run dev`.
 - Optional heavy plugins (`semantic-search`, `local-titles`) are **not** bundled; they are
@@ -1527,7 +1528,7 @@ See `docs/architecture/README.md` for the dependency graph and acceptance criter
 | PL-5 | `@quadflow/ui`: tokens, light theme, tailwind preset, components (§14), host adopts preset + `data-theme` | `packages/ui/*`, `tailwind.config.js`, `src/index.css` token section, `appSettingsStore` theme application | none (can start immediately) |
 | PL-6 | Sandboxed runtime: `packages/plugin-runtime`, `/_frame` + `/_runtime` routes, `rpcBridge.ts`, `SandboxedTile.tsx`, RPC client in plugin-api, background frames | listed files | PL-3 |
 | PL-7 | Sidecar supervisor + protocol + `plugin_sidecar_*` + `packages/sidecar-sdk-rust` + Node helper + example sidecar in `plugins/hello` | `quadflow-core/src/plugins/sidecar/*`, `packages/sidecar-sdk-rust/*` | PL-3 |
-| PL-8 | CLI contributions (`allow_external_subcommands`, exec + sidecar handlers, CLI-mode host) + agent context doc registry | `quadflow-core/src/plugins/cli.rs`, `quadflow-core/src/context/registry.rs`, `src-tauri/resources/agent-context/quadflow.md` | PL-7, AP-1 (context writer) |
+| PL-8 | CLI contributions (`allow_external_subcommands`, exec + sidecar handlers, CLI-mode host) + agent context doc registry | `quadflow-core/src/plugins/cli.rs`, `quadflow-core/src/context/registry.rs` | PL-7, AP-1 (context writer) |
 | PL-9 | Sources, install/update/uninstall/rollback, integrity, consent UI, Settings → Plugins page, update checks, `quadflow plugins install/update/uninstall/sources` | `quadflow-core/src/plugins/sources/*`, `src/components/settings/plugins/*`, rest of `commands/plugins.rs` | PL-1, PL-5 |
 | PL-10 | Authoring: `@quadflow/plugin-build`, `create-quadflow-plugin`, dev mode hot reload, authoring docs, TypeDoc | `packages/plugin-build/*`, `packages/create-quadflow-plugin/*`, `docs/plugins/*` | PL-2, PL-7 |
 | PL-11 | Monorepo wiring: root npm workspaces, root Cargo workspace, `scripts/bundle-plugins.mjs`, `scripts/gen-plugin-index.mjs`, tauri.conf resources/before*Command, gitignores | `package.json` (workspaces), `Cargo.toml` (root), `src-tauri/Cargo.toml` (`[workspace]` removed), `scripts/*`, `src-tauri/tauri.conf.json` (bundle/build keys) | PL-2 |
@@ -1889,8 +1890,7 @@ the wrapper into the built-in `core` plugin (§5.5).
     output only.
   - **Context registry**: `ContextRegistry::with_plugins(&PluginRegistry)` /
     `ContextRegistry::load(paths, db, opts)` (falls back to the core modules with the error). A plugin
-    doc whose module id equals a core-bundled doc id replaces it; the base module `quadflow` cannot be
-    replaced; unreadable doc files are skipped with a log warning. The GUI `agents_context_*`
+    doc whose module id equals a core-bundled doc id replaces it; unreadable doc files are skipped with a log warning. The GUI `agents_context_*`
     commands use the same registry. The "suggest default docs on enable" toast is shown from
     Settings → Plugins (`src/plugins/contextDocs.ts`) for the active project.
   - **`plugins/hello`** contributes `hello` (sidecar handler) and `hello-exec` (exec handler, the

@@ -39,3 +39,9 @@ createdBy, updatedAt}` — empty lists and absent optionals are omitted.
 
 Discovery is the phase before plans. If you already know what to build, a
 Plan is the right abstraction.
+
+## Conventions
+
+- Change this data only with the `quadflow` CLI — never edit `.quadflow/` files by hand.
+- `--json` prints one document: `{"ok":true,"data":…}` or `{"ok":false,"error":{"code":…,"message":…}}`.
+- Exit codes: 0 ok, 1 error, 2 invalid argument, 3 not found, 4 conflict, 5 not in a QuadFlow project.

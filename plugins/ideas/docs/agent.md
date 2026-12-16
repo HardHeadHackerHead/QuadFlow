@@ -1,6 +1,7 @@
 # Ideas
 
 Capture, tag, and triage lightweight thoughts before they become issues or plans.
+Change this data only with the `quadflow` CLI — never edit `.quadflow/` files by hand.
 
 ## Commands
 

@@ -53,8 +53,7 @@
     ],
     "resources": [
       "resources/plugins/**/*",
-      "resources/plugin-runtime/**/*",
-      "resources/agent-context/**/*"
+      "resources/plugin-runtime/**/*"
     ],
     "windows": {
       "nsis": {

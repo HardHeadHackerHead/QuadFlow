@@ -131,3 +131,9 @@ Names and paths come from detection or `--param`; signing is opt-in
 `patch_tauri_conf` writes `<file>.ship-bak` before changing the file. Backups
 are restored by `restore_tauri_conf`, at the end of every run (success or
 failure), and at the start of the next `ship run` (or `ship restore-backups`).
+
+## Conventions
+
+- Change this data only with the `quadflow` CLI — never edit `.quadflow/` files by hand.
+- `--json` prints one document: `{"ok":true,"data":…}` or `{"ok":false,"error":{"code":…,"message":…}}`.
+- Exit codes: 0 ok, 1 error, 2 invalid argument, 3 not found, 4 conflict, 5 not in a QuadFlow project.

@@ -243,7 +243,7 @@ pub async fn agents_scaffold(
 #[serde(rename_all = "camelCase")]
 pub struct AgentContextModuleState {
     pub module: ContextModuleInfo,
-    /// On for this project (or the implicit base module). In the all-projects state: on globally.
+    /// On for this project. In the all-projects state: on globally.
     pub enabled: bool,
     /// On for all projects (written into the agents' user-wide instruction files).
     pub global: bool,
@@ -315,7 +315,6 @@ fn global_state(app: &AppHandle, c: &quadflow_core::Core, reg: &ContextRegistry)
         modules: reg
             .list()
             .iter()
-            .filter(|m| !m.info.implicit)
             .map(|m| {
                 let g = reg.is_global(&m.info.id);
                 AgentContextModuleState { enabled: g, global: g, module: m.info.clone() }
@@ -365,7 +364,7 @@ fn context_state(store: &quadflow_core::store::ProjectStore, reg: &ContextRegist
             .list()
             .iter()
             .map(|m| AgentContextModuleState {
-                enabled: m.info.implicit || ac.modules.contains(&m.info.id),
+                enabled: ac.modules.contains(&m.info.id),
                 global: reg.is_global(&m.info.id),
                 module: m.info.clone(),
             })

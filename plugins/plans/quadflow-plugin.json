@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "plans",
   "name": "Plans",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Implementation plans: spec drafting and review, decomposition into steps, promotion of steps to issues, and a coordination view of the agents working them.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

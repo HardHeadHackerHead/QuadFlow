@@ -18,7 +18,7 @@
 //! - Synced when the global set changes, when plugins change (their docs and provider specs) and
 //!   at app start.
 
-use super::registry::{ContextRegistry, BASE_MODULE};
+use super::registry::ContextRegistry;
 use super::writer::{apply_region_with, remove_region_with, unknown_module};
 use crate::agents::detect::ProcessEnv;
 use crate::agents::providers::ProviderSet;
@@ -148,16 +148,11 @@ pub fn global_modules(db: &AppDb) -> Result<Vec<String>> {
 
 /// The managed region of the user-wide files; `None` when no known module is on.
 pub fn render_global_region(registry: &ContextRegistry, modules: &[String]) -> Option<String> {
-    let known: Vec<_> = modules.iter().filter(|m| m.as_str() != BASE_MODULE).filter_map(|m| registry.get(m)).collect();
+    let known: Vec<_> = modules.iter().filter_map(|m| registry.get(m)).collect();
     if known.is_empty() {
         return None;
     }
-    let mut s = format!("{GLOBAL_MARKER_START}\n## QuadFlow (all projects)\n\n");
-    s.push_str(
-        "QuadFlow context modules enabled for all projects. In a QuadFlow project (a `.quadflow/` \
-         folder), its own agent instructions file has the project's QuadFlow section; \
-         `quadflow docs --list` lists every module.\n\n",
-    );
+    let mut s = format!("{GLOBAL_MARKER_START}\n");
     for m in known {
         s.push_str(m.markdown.trim_end());
         s.push_str("\n\n");
@@ -279,9 +274,6 @@ pub fn set_global_module(
     id: &str,
     enabled: bool,
 ) -> Result<GlobalContextSyncReport> {
-    if id == BASE_MODULE {
-        return Err(CoreError::invalid_input("the quadflow base module is part of every project's context; it cannot be enabled globally"));
-    }
     let mut modules = global_modules(db)?;
     if enabled {
         if registry.get(id).is_none() {
@@ -301,12 +293,12 @@ pub fn set_global_module(
     sync_global(db, registry, targets, false)
 }
 
-/// Replace the global module list (deduplicated, base module dropped) without syncing.
+/// Replace the global module list (deduplicated) without syncing.
 pub fn set_global_modules(db: &AppDb, modules: &[String]) -> Result<()> {
     let mut seen = std::collections::HashSet::new();
     let list: Vec<serde_json::Value> = modules
         .iter()
-        .filter(|m| m.as_str() != BASE_MODULE && seen.insert(m.as_str()))
+        .filter(|m| seen.insert(m.as_str()))
         .map(|m| serde_json::Value::String(m.clone()))
         .collect();
     settings::set(db, SETTINGS_NS, KEY_GLOBAL_MODULES, serde_json::Value::Array(list))
@@ -321,8 +313,8 @@ mod tests {
 
     fn reg() -> ContextRegistry {
         let mut r = ContextRegistry::builtin();
-        r.add("gamma", "Gamma", "test", false, "# Gamma\n\nGamma docs.\n");
-        r.add("delta", "Delta", "test", false, "# Delta\n\nDelta docs.\n");
+        r.add("gamma", "Gamma", "test", "# Gamma\n\nGamma docs.\n");
+        r.add("delta", "Delta", "test", "# Delta\n\nDelta docs.\n");
         r
     }
 
@@ -417,7 +409,6 @@ mod tests {
     fn validation_and_dangling_marker() {
         let app = TempApp::new();
         let (h, t) = home();
-        assert!(set_global_module(&app.db, &reg(), &t, BASE_MODULE, true).is_err());
         assert_eq!(set_global_module(&app.db, &reg(), &t, "nope", true).unwrap_err().code, crate::error::ErrorCode::NotFound);
         let alpha = h.path().join(".alpha").join("ALPHA.md");
         std::fs::write(&alpha, format!("top\n{GLOBAL_MARKER_START}\nhalf")).unwrap();
@@ -428,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn project_region_names_global_modules_instead_of_rendering_them() {
+    fn project_region_leaves_global_modules_out() {
         let p = TempProject::new();
         let actor = Actor::human("tester");
         let r = reg().with_global(vec!["gamma".into()]);
@@ -440,8 +431,6 @@ mod tests {
         .unwrap();
         let s = std::fs::read_to_string(p.store.root().path.join("AGENTS.md")).unwrap();
         assert!(s.contains("# Delta"), "project module rendered");
-        assert!(!s.contains("# Gamma"), "global module rendered once, in the user-wide files");
-        assert!(s.contains("Enabled for all projects") && s.contains("Gamma (`gamma`)"));
-        assert!(!s.contains("`quadflow docs gamma`"), "not listed as an extra module");
+        assert!(!s.contains("Gamma"), "global module rendered once, in the user-wide files, not named here");
     }
 }

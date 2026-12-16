@@ -517,8 +517,8 @@ de-duplicated (catalog wins over custom for labels). The default model is settin
 ### 7.1 Configuration
 
 `ProjectConfig.agentContext` (data-layer.md §6.1):
-- `modules: string[]` — enabled module ids (plugin-system.md §9.3). `quadflow` base module is
-  implicit and always first.
+- `modules: string[]` — enabled module ids (plugin-system.md §9.3). There is no base module:
+  every module stands alone, and the context holds only the modules turned on.
 - `files: string[]` — managed context files at the project root. Initialised by `quadflow init`
   / first project open to the `contextFile` of every **enabled** provider whose CLI is detected
   (e.g. `["CLAUDE.md", "AGENTS.md"]`). Editable in Settings → Agents → Project context, and via
@@ -530,16 +530,19 @@ git).
 ### 7.2 Writer — `quadflow-core/src/context/writer.rs`
 
 ```rust
-pub fn render_region(registry: &ContextRegistry, modules: &[String]) -> String;
+pub fn render_region(registry: &ContextRegistry, modules: &[String]) -> Option<String>;
 pub fn sync(project: &ProjectStore, registry: &ContextRegistry) -> Result<SyncReport, CoreError>;
 ```
 
 For each file in `files`:
 - Region markers: `<!-- quadflow:context:start — managed by QuadFlow, do not edit -->` and
   `<!-- quadflow:context:end -->`. Content outside the markers is preserved byte-for-byte.
-- Region body: `## QuadFlow` + one line per module (`quadflow docs <id>` hint) for modules not
-  enabled, then the full markdown of each enabled module in `modules` order.
-- Missing file → created containing only the region. Start marker without end marker →
+- Region body: the full markdown of each enabled module in `modules` order, and nothing else —
+  no general QuadFlow section, no list of the modules that are off (an agent would take either as
+  a hint to use those tools). Modules on for all projects (§7.4) and unknown ids are left out.
+- Nothing left to render → no region: it is removed from files that have one, a file that held
+  nothing but the region is deleted, and no file is created.
+- Missing file (with a region to write) → created containing only the region. Start marker without end marker →
   `CoreError::Corrupt` naming the file (no silent truncation; `quadflow context sync --repair`
   truncates from the start marker).
 - Written with `atomic_write` under the project lock; unchanged content → no write.
@@ -582,9 +585,8 @@ expanded paths must be absolute without `..`. `QUADFLOW_HOME_DIR` overrides `{ho
 isolated runs; the CLI reads it from its env, the app from the process env).
 
 - Markers `<!-- quadflow:global-context:start — managed by QuadFlow, do not edit -->` /
-  `<!-- quadflow:global-context:end -->` (distinct from the project markers). Body:
-  `## QuadFlow (all projects)`, one intro line, then the full markdown of each known global module
-  (no base module: a QuadFlow project's own file carries it). Same rules as §7.2: content outside
+  `<!-- quadflow:global-context:end -->` (distinct from the project markers). Body: the full
+  markdown of each known global module, nothing else. Same rules as §7.2: content outside
   the markers kept, atomic writes, no write when unchanged, dangling start marker → `corrupt`
   (`quadflow context sync --global --repair`).
 - A file is created only when its directory exists (the agent is set up on this machine), else it

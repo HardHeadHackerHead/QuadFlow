@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "scripts",
   "name": "Scripts",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Run package.json, Python and saved build scripts with live output, script groups (parallel or sequential), terminal environments and agent auto-fix of failed builds.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

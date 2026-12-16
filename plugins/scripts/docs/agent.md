@@ -7,6 +7,7 @@ Script groups (`.quadflow/script-groups/`) run several scripts together.
 Terminal environments (shells, Visual Studio developer prompts, custom
 setups) are per machine: a script names its environment by **name**, and each
 machine resolves that name against its own environments.
+Change this data only with the `quadflow` CLI — never edit `.quadflow/` files by hand.
 
 ## Commands
 

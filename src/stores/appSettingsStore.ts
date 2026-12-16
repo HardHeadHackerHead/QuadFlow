@@ -863,9 +863,7 @@ export const useAppSettingsStore = create<AppSettingsStore>((set, get) => ({
       const glob = await getGlobalAgentContext()
       const modules = projectDir ? (await getAgentContext(projectDir)).modules : glob.modules.map((m) => ({ ...m, enabled: false }))
       set({
-        contextModules: modules
-          .filter((m) => !m.module.implicit)
-          .map((m) => ({ name: m.module.id, title: m.module.title, enabled: m.enabled, global: m.global })),
+        contextModules: modules.map((m) => ({ name: m.module.id, title: m.module.title, enabled: m.enabled, global: m.global })),
         globalContextFiles: glob.files,
       })
     } catch (error) {

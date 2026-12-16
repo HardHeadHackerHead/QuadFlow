@@ -3,6 +3,7 @@
 Tracked work items with status, priority, labels, acceptance criteria, dependencies,
 epics and agent claims. Issues are referenced as `CODE-n` (the project code from
 `.quadflow/config.json`), `#n`, `n`, or by id.
+Change this data only with the `quadflow` CLI — never edit `.quadflow/` files by hand.
 
 ## Commands
 

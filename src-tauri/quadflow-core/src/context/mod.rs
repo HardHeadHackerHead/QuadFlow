@@ -7,5 +7,5 @@ pub mod global;
 pub mod registry;
 pub mod writer;
 
-pub use registry::{ContextModule, ContextModuleInfo, ContextRegistry, BASE_MODULE};
+pub use registry::{ContextModule, ContextModuleInfo, ContextRegistry};
 pub use writer::{render_region, sync, ContextFileResult, ContextSyncReport};

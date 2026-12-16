@@ -54,8 +54,8 @@ fn context_files_modules_and_sync() {
     let (code, out, _) = cli(&root, &["context", "list", "--json"]);
     assert_eq!(code, 0);
     let v = json(&out);
-    assert_eq!(v["data"]["modules"][0]["id"], "quadflow");
-    assert_eq!(v["data"]["modules"][0]["enabled"], true);
+    assert_eq!(v["data"]["modules"][0]["id"], "docsy", "no base module: only the docs that exist");
+    assert_eq!(v["data"]["modules"][0]["enabled"], false);
     assert!(v["data"]["files"].as_array().unwrap().is_empty());
 
     let (code, out, _) = cli(&root, &["context", "files", "add", "AGENTS.md", "--json"]);
@@ -135,11 +135,10 @@ fn global_modules_go_to_user_files_once() {
     let user = std::fs::read_to_string(&user_file).unwrap();
     assert!(user.starts_with("# Mine\n") && user.contains("# Docsy") && user.contains("quadflow:global-context:start"));
 
-    // Also on in the project: rendered once (user file), named in the project file.
+    // Also on in the project: rendered once (user file); the project file gets nothing.
     let (code, _, _) = run(&["context", "enable", "docsy"]);
     assert_eq!(code, 0);
-    let agents = std::fs::read_to_string(root.join("AGENTS.md")).unwrap();
-    assert!(!agents.contains("# Docsy") && agents.contains("Enabled for all projects"));
+    assert!(!root.join("AGENTS.md").exists(), "no project file just for a module that is on everywhere");
 
     let (code, out, _) = run(&["context", "list", "--json"]);
     assert_eq!(code, 0);
@@ -165,7 +164,7 @@ fn global_modules_go_to_user_files_once() {
     assert!(std::fs::read_to_string(root.join("AGENTS.md")).unwrap().contains("# Docsy"), "project re-synced");
 
     let (code, out, _) = run(&["context", "enable", "quadflow", "--global", "--json"]);
-    assert_eq!(code, 2, "{out}");
+    assert_eq!(code, 3, "no base module any more: {out}");
     let (code, _, _) = run(&["context", "reset", "--global"]);
     assert_eq!(code, 2, "--global is not a flag of reset");
 }
@@ -196,8 +195,8 @@ fn docs_list_and_module() {
     let (code, out, _) = cli(&root, &["docs", "--list", "--json"]);
     assert_eq!(code, 0);
     let ids: Vec<String> = json(&out)["data"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect();
-    assert!(ids.contains(&"quadflow".to_string()) && ids.contains(&"docsy".to_string()));
-    let (code, out, _) = cli(&root, &["docs", "quadflow"]);
+    assert_eq!(ids, ["docsy"], "no base module");
+    let (code, out, _) = cli(&root, &["docs", "docsy"]);
     assert_eq!(code, 0);
-    assert!(out.contains("quadflow docs"));
+    assert!(out.contains("quadflow docsy"));
 }
