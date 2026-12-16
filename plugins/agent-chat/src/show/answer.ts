@@ -271,7 +271,9 @@ export async function waitForAnswer(o: {
   pollMs?: number
   now?: () => number
   sleep?: (ms: number) => Promise<void>
-}): Promise<{ file: AnswerFile | null; timedOut: boolean }> {
+  /** false once whoever started the wait is gone (its shell was killed): stop waiting. */
+  alive?: () => boolean
+}): Promise<{ file: AnswerFile | null; timedOut: boolean; abandoned?: boolean }> {
   const now = o.now ?? Date.now
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const poll = o.pollMs ?? WAIT_POLL_MS
@@ -280,6 +282,7 @@ export async function waitForAnswer(o: {
     const f = await o.read()
     // A draft (also one editing a submitted answer) is not an answer yet: keep waiting.
     if (f && f.status !== 'draft') return { file: f, timedOut: false }
+    if (o.alive && !o.alive()) return { file: f, timedOut: false, abandoned: true }
     const left = end - now()
     if (left <= 0) return { file: f, timedOut: true }
     await sleep(Math.min(poll, left))

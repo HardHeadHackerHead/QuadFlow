@@ -163,6 +163,12 @@ test('waitForAnswer: returns on submit or skip, keeps waiting through drafts, ti
   const skipped = ok(nextAnswer(null, 'declined', null, T0)).file
   r = await waitForAnswer({ read: seq([skipped]), timeoutMs: 1000, now, sleep })
   assert.deepEqual([r.timedOut, clock], [false, 0])
+
+  // The shell that started the wait was killed: stop at the next poll, without an answer.
+  clock = 0
+  let calls = 0
+  r = await waitForAnswer({ read: seq([null]), timeoutMs: 10_000, now, sleep, alive: () => ++calls < 3 })
+  assert.deepEqual([r.timedOut, r.abandoned, clock], [false, true, 1000])
 })
 
 test('waiting marker: live until expiry or its process is gone', () => {

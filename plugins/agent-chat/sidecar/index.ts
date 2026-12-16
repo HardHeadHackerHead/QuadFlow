@@ -6,6 +6,7 @@
 // (src/show/answer.ts). Bundled to bin/sidecar.mjs by `npm run build`.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
+import { execFile } from 'node:child_process'
 import { createServer } from '@quadflow/sidecar-sdk-node'
 import {
   fileStem,
@@ -176,7 +177,11 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
     }
     try {
       await c.host.call('fs.writeText', { path: waitingRelPath(id), scope: 'projectPluginLocal', content: JSON.stringify(marker) })
-      const r = await waitForAnswer({ read, timeoutMs: wait * 1000 })
+      const alive = await callerAlive()
+      const r = await waitForAnswer({ read, timeoutMs: wait * 1000, alive })
+      // The shell that ran the command was killed (the user stopped the agent's tool call): nobody
+      // reads this output, so stop without reading the answer for it.
+      if (r.abandoned) return { exitCode: 130 }
       file = r.file
       timedOut = r.timedOut
     } finally {
@@ -192,4 +197,32 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
   if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: report }))
   else c.write('stdout', formatAnswerReport(report))
   return { exitCode: answerExitCode(report) }
+}
+
+/**
+ * A check that the shell which ran `quadflow show answer --wait` still exists. The sidecar runs
+ * under the `quadflow` process, which runs under that shell; on Windows a killed Git Bash leaves
+ * `quadflow` running, so the wait would outlive the agent's stopped tool call. Looks the shell's
+ * pid up once (the parent of our parent); when that fails, the wait just runs to its timeout.
+ */
+async function callerAlive(): Promise<(() => boolean) | undefined> {
+  const parent = process.ppid
+  const run = (cmd: string, args: string[]) =>
+    new Promise<string>((res) => execFile(cmd, args, { timeout: 5000, windowsHide: true }, (err, out) => res(err ? '' : String(out))))
+  const out =
+    process.platform === 'win32'
+      ? await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${parent}').ParentProcessId`])
+      : await run('ps', ['-o', 'ppid=', '-p', String(parent)])
+  const shell = Number.parseInt(out.trim(), 10)
+  if (!Number.isInteger(shell) || shell <= 1) return undefined
+  const isAlive = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'EPERM'
+    }
+  }
+  if (!isAlive(shell)) return undefined
+  return () => isAlive(shell) && isAlive(parent)
 }
