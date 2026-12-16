@@ -2,6 +2,21 @@
 
 All notable changes to QuadFlow.
 
+## v2.5.0 — 2026-12-16
+
+- Agent Chat 0.4.0 (e3460eb)
+- Snitch plugin: Snitch's Agent Skills in four switchable groups, launch buttons, report viewer (e39a825)
+- Agent skills from a pinned outside source; plugins flip their own context modules (API 1.9) (a38e1a7)
+- Agent skills: test whole skill folders (references/, scripts/); document multi-module plugins (c8dc7b9)
+- Plugin index: claude-code description (f3854cb)
+- Plugins: skills move into the plugins of their features (207a5a3)
+- Agent context: one switch per feature puts its doc and its skills in place (0c187ce)
+- Agent context: no base module; the managed block holds only the modules turned on (d433684)
+- Agent Chat: the live reader recovers from a read that never answers or fails; catches up when the window is shown (4cf6a72)
+- Agent Chat: clear text left in the CLI's input box before sending; "No" ends a model switch (b35f7e7)
+- Agent Chat: the model pill follows /model at once (86f1b57)
+- Agent Chat: show Claude Code's confirmation dialogs (Switch model?) as a card (fdfba1b)
+
 ## v2.4.1 — 2026-12-16
 
 - Restored agent terminals stay waiting for Resume across a project switch (40d9ef5)
