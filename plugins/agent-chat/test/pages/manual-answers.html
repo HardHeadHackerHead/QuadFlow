@@ -1,0 +1,19 @@
+<title>Sort the backlog</title>
+<meta name="qf-answers" content="manual">
+<style>.item{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--qf-border);border-radius:8px;margin-bottom:6px}</style>
+<div id="list"></div>
+<button id="send" class="qf-primary">Send order</button>
+<script>
+  const items = ['Fix login', 'Dark mode', 'Faster startup', 'Export CSV']
+  const list = document.getElementById('list')
+  function draw() {
+    list.textContent = ''
+    items.forEach((t, i) => {
+      const row = document.createElement('div'); row.className = 'item'; row.textContent = (i + 1) + '. ' + t
+      const up = document.createElement('button'); up.textContent = '↑'; up.onclick = () => { if (i) { items.splice(i - 1, 0, items.splice(i, 1)[0]); draw(); qf.save({ order: items }) } }
+      row.append(up); list.append(row)
+    })
+  }
+  draw()
+  document.getElementById('send').onclick = () => qf.submit({ order: items })
+</script>

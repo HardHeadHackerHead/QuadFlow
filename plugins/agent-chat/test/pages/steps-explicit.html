@@ -1,0 +1,7 @@
+<title>Plan the migration</title>
+<form>
+  <section data-qf-step><h3>Scope</h3><p>Which tables move first?</p>
+    <label><input type="checkbox" name="tables" value="users"> users</label><label><input type="checkbox" name="tables" value="orders"> orders</label><label><input type="checkbox" name="tables" value="events"> events (4 TB)</label></section>
+  <section data-qf-step><h3>Window</h3><label>Start <input type="datetime-local" name="start" required></label><label>Max downtime (minutes) <input type="number" name="downtime" min="0" value="15"></label></section>
+  <button>Schedule</button>
+</form>

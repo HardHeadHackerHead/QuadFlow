@@ -1,0 +1,15 @@
+<title>Show docs in CLAUDE.md</title>
+<p>The <code>show</code> section in CLAUDE.md is now ~160 lines and goes into every agent session where <code>show</code> is on.</p>
+<form>
+  <fieldset><legend>What should CLAUDE.md hold?</legend>
+    <label><input type="radio" name="split" value="split" required> Split it <small>~50 lines in CLAUDE.md (when to use it, the ask/answer flow, component names); the full component reference via <code>quadflow docs show-kit</code> when the agent builds a page</small></label>
+    <label><input type="radio" name="split" value="keep"> Keep everything <small>Agents always have the full component table; costs ~9 KB of context per session</small></label>
+    <label><input type="radio" name="split" value="minimal"> Minimal <small>~15 lines: what show is and "run quadflow docs show first"; everything else on demand</small></label>
+  </fieldset>
+  <fieldset><legend>Also</legend>
+    <label><input type="checkbox" name="also" value="gallery-cmd"> Add <code>quadflow show --gallery</code> so agents (and you) can see every component live</label>
+    <label><input type="checkbox" name="also" value="examples"> Ship ready-to-copy example pages (form, dashboard, options) agents can start from</label>
+  </fieldset>
+  <label>Notes <textarea name="notes" rows="2"></textarea></label>
+  <button>Submit</button>
+</form>

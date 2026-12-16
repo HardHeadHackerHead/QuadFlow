@@ -1,0 +1,13 @@
+<title>Odd component data</title>
+<p>Components fed the shapes agents actually write: strings for numbers, missing ids, empty series, unknown statuses.</p>
+<qf-bar-chart title="Strings as numbers" unit="ms"><script type="application/json">{"cold start": "1,284", "warm": "312.5", "cached": " 48 ", "broken": "n/a"}</script></qf-bar-chart>
+<qf-line-chart title="Uneven series"><script type="application/json">{"labels": ["Mon","Tue","Wed"], "series": [{"name": "a", "values": [1, 2, 3, 4, 5]}, {"values": [3]}]}</script></qf-line-chart>
+<qf-donut title="One slice"><script type="application/json">{"everything": 1}</script></qf-donut>
+<qf-table><script type="application/json">{"columns": ["Name", "Size"], "rows": [["a", 1], ["b"], ["c", 3, "extra"]]}</script></qf-table>
+<qf-timeline><script type="application/json">[{"date": "Q1", "title": "Plan", "status": "done"}, {"title": "No date", "status": "someday"}, {"date": "Q3", "title": "A very long milestone title that goes on and on to see how the timeline wraps it in a narrow column", "status": "risk"}]</script></qf-timeline>
+<qf-stats><qf-stat label="Users" value="12,904" delta="+8%" good="up"></qf-stat><qf-stat label="Errors" value="0"></qf-stat><qf-stat label="No value"></qf-stat></qf-stats>
+<form>
+  <qf-options name="pick"><script type="application/json">[{"title": "No id"}, {"title": "No id"}, "plain string"]</script></qf-options>
+  <qf-rank name="order"><script type="application/json">["one", "two", "two", "three"]</script></qf-rank>
+  <button>Submit</button>
+</form>

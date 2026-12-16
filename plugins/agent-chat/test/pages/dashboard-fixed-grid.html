@@ -1,0 +1,10 @@
+<title>Build health</title>
+<style>
+.grid { display: grid; grid-template-columns: repeat(4, 260px); gap: 12px }
+.tile { background: var(--qf-surface); border: 1px solid var(--qf-border); border-radius: 10px; padding: 12px }
+.tile b { display: block; font-size: 22px }
+</style>
+<div class="grid">
+  <div class="tile">Builds<b>412</b></div><div class="tile">Failures<b>9</b></div><div class="tile">Median<b>4m 12s</b></div><div class="tile">Flaky tests<b>3</b></div>
+</div>
+<qf-bar-chart title="Failures by day"><script type="application/json">{"Mon": 2, "Tue": 1, "Wed": 4, "Thu": 0, "Fri": 2}</script></qf-bar-chart>

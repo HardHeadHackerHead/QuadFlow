@@ -1,0 +1,18 @@
+<title>Feature flags</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif }
+body { padding: 24px; background: #0b0f1a; color: #e6e6e6 }
+button { all: unset; cursor: pointer; padding: 6px 12px; background: #4f46e5; color: white; border-radius: 4px }
+input { border: none; background: #1f2937; color: #fff; padding: 6px }
+label { display: block; margin: 8px 0 }
+.card { background: #111827; border: 1px solid #374151; border-radius: 8px; padding: 16px; margin-bottom: 12px }
+h2 { color: #93c5fd; font-size: 18px; margin-bottom: 8px }
+</style>
+<div class="card"><h2>Flags</h2>
+<form>
+  <label><input type="checkbox" name="flags" value="new-chat"> New chat renderer</label>
+  <label><input type="checkbox" name="flags" value="steps"> Step-by-step forms</label>
+  <label><input type="checkbox" name="flags" value="snap"> Page snapshots</label>
+  <label>Rollout % <input name="pct" type="number" value="10"></label>
+  <button type="submit">Apply</button>
+</form></div>

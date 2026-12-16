@@ -1,0 +1,33 @@
+<title>Why the sidecar is slow</title>
+<p>The last 30 host calls (one line each, no wrapping):</p>
+<pre>2026-12-16T10:00:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100000-abcd-page.html elapsed_ms=0
+2026-12-16T10:01:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100001-abcd-page.html elapsed_ms=3
+2026-12-16T10:02:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100002-abcd-page.html elapsed_ms=6
+2026-12-16T10:03:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100003-abcd-page.html elapsed_ms=9
+2026-12-16T10:04:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100004-abcd-page.html elapsed_ms=12
+2026-12-16T10:05:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100005-abcd-page.html elapsed_ms=15
+2026-12-16T10:06:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100006-abcd-page.html elapsed_ms=18
+2026-12-16T10:07:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100007-abcd-page.html elapsed_ms=21
+2026-12-16T10:08:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100008-abcd-page.html elapsed_ms=24
+2026-12-16T10:09:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100009-abcd-page.html elapsed_ms=27
+2026-12-16T10:10:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100010-abcd-page.html elapsed_ms=30
+2026-12-16T10:11:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100011-abcd-page.html elapsed_ms=33
+2026-12-16T10:12:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100012-abcd-page.html elapsed_ms=36
+2026-12-16T10:13:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100013-abcd-page.html elapsed_ms=39
+2026-12-16T10:14:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100014-abcd-page.html elapsed_ms=42
+2026-12-16T10:15:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100015-abcd-page.html elapsed_ms=45
+2026-12-16T10:16:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100016-abcd-page.html elapsed_ms=48
+2026-12-16T10:17:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100017-abcd-page.html elapsed_ms=51
+2026-12-16T10:18:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100018-abcd-page.html elapsed_ms=54
+2026-12-16T10:19:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100019-abcd-page.html elapsed_ms=57
+2026-12-16T10:20:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100020-abcd-page.html elapsed_ms=60
+2026-12-16T10:21:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100021-abcd-page.html elapsed_ms=63
+2026-12-16T10:22:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100022-abcd-page.html elapsed_ms=66
+2026-12-16T10:23:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100023-abcd-page.html elapsed_ms=69
+2026-12-16T10:24:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100024-abcd-page.html elapsed_ms=72
+2026-12-16T10:25:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100025-abcd-page.html elapsed_ms=75
+2026-12-16T10:26:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100026-abcd-page.html elapsed_ms=78
+2026-12-16T10:27:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100027-abcd-page.html elapsed_ms=81
+2026-12-16T10:28:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100028-abcd-page.html elapsed_ms=84
+2026-12-16T10:29:00.123Z INFO quadflow_core::plugins::host dispatch method=fs.readText plugin=agent-chat scope=projectPluginLocal path=renders/20261216-100029-abcd-page.html elapsed_ms=87</pre>
+<table><tr><th>col_0_name</th><th>col_1_name</th><th>col_2_name</th><th>col_3_name</th><th>col_4_name</th><th>col_5_name</th><th>col_6_name</th><th>col_7_name</th><th>col_8_name</th><th>col_9_name</th><th>col_10_name</th><th>col_11_name</th><th>col_12_name</th><th>col_13_name</th><th>col_14_name</th><th>col_15_name</th><th>col_16_name</th><th>col_17_name</th><th>col_18_name</th><th>col_19_name</th></tr><tr><td>0</td><td>1000</td><td>2000</td><td>3000</td><td>4000</td><td>5000</td><td>6000</td><td>7000</td><td>8000</td><td>9000</td><td>10000</td><td>11000</td><td>12000</td><td>13000</td><td>14000</td><td>15000</td><td>16000</td><td>17000</td><td>18000</td><td>19000</td></tr></table>

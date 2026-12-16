@@ -1,0 +1,11 @@
+<title>Schedule the job</title>
+<form>
+  <label>Runner <select name="runner" required><option value="">Choose…</option><option value="win">windows-2022 (16 cores, 64 GB, D: has 300 GB free; the image ships VS 2022 Build Tools)</option><option value="mac">macos-14 arm64</option><option value="linux">ubuntu-24.04</option></select></label>
+  <label>Targets <select name="targets" multiple><option>x86_64-pc-windows-msvc</option><option>aarch64-apple-darwin</option><option>x86_64-unknown-linux-gnu</option><option>aarch64-unknown-linux-gnu</option></select></label>
+  <label>Date <input type="date" name="date"></label>
+  <label>Time <input type="time" name="time" value="03:00"></label>
+  <label>Retries <input type="number" name="retries" min="0" max="5" value="2"></label>
+  <label>Parallelism <input type="range" name="par" min="1" max="16" value="4"></label>
+  <label>Tag color <input type="color" name="color" value="#7c6cf2"></label>
+  <button>Schedule</button>
+</form>

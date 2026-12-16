@@ -1,0 +1,16 @@
+<title>Pick a cache strategy</title>
+<p>The build cache misses on every CI run. Three ways to fix it; each changes <code>vite.config.ts</code>.</p>
+<form>
+  <fieldset><legend>Strategy</legend>
+    <label><input type="radio" name="strategy" value="content-hash" required> Key the cache on <code>sha256(package-lock.json) + sha256(vite.config.ts)</code> and restore it with <code>actions/cache@v4</code>-style fallbacks <small>Stable keys; a lockfile change invalidates everything, including the 1.8 GB <code>node_modules/.vite</code> folder.</small></label>
+    <label><input type="radio" name="strategy" value="per-package"> One cache per workspace package: <code>packages/*/dist</code> keyed on <code>git ls-tree HEAD packages/&lt;name&gt;</code> <small>Fine-grained; needs a script that walks <code>npm query .workspace</code> and 14 restore steps.</small></label>
+    <label><input type="radio" name="strategy" value="remote"> Remote cache (<code>turbo --remote-cache-url=https://cache.internal.example/v8/artifacts?teamId=team_9f2c1&amp;slug=quadflow</code>) <small>Fastest on a hit; adds a service to run and a token to rotate every 90 days.</small></label>
+  </fieldset>
+  <fieldset><legend>Also clear</legend>
+    <label><input type="checkbox" name="clear" value="vite"> <code>node_modules/.vite</code></label>
+    <label><input type="checkbox" name="clear" value="tsbuildinfo"> every <code>*.tsbuildinfo</code> under <code>packages/</code></label>
+    <label><input type="checkbox" name="clear" value="target"> <code>target/debug/incremental</code> (Rust)</label>
+  </fieldset>
+  <label>Anything else <textarea name="notes" rows="2" placeholder="e.g. keep the old cache for a week"></textarea></label>
+  <button>Submit</button>
+</form>

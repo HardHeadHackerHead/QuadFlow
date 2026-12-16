@@ -1,0 +1,21 @@
+<title>Shape the onboarding</title>
+<meta name="description" content="Every kind of question in one form.">
+<form>
+  <qf-question name="first" title="What should a new user see first?" required>
+    <script type="application/json">{"options": [
+      {"value": "tour", "title": "A guided tour", "desc": "Five steps over the real UI", "icon": "🧭", "preview": "<ol style='margin:0;padding-left:18px'><li>Open a terminal</li><li>Launch an agent</li><li>Open the chat</li></ol>"},
+      {"value": "empty", "title": "An empty workspace", "desc": "Nothing in the way", "icon": "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><rect x='3' y='3' width='18' height='18' rx='3'/></svg>", "preview": "<div style='height:90px;border:1px dashed var(--qf-border);border-radius:8px;display:grid;place-items:center;color:var(--qf-muted)'>No terminals or tools open</div>"},
+      {"value": "sample", "title": "A sample project", "desc": "Pre-filled ideas and issues", "icon": "📦", "recommended": true, "preview": "<ul style='margin:0;padding-left:18px'><li>3 ideas</li><li>5 issues on a board</li></ul>"}]}</script>
+  </qf-question>
+  <qf-question name="tools" type="multi" title="Which tools are on the toolbar by default?" preview="inline" columns="2">
+    <qf-option value="ideas" title="Ideas" desc="Capture and sort"><div style="height:28px;border-radius:6px;background:var(--qf-series-1)"></div></qf-option>
+    <qf-option value="issues" title="Issues" desc="Kanban board"><div style="height:28px;border-radius:6px;background:var(--qf-series-2)"></div></qf-option>
+    <qf-option value="chat" title="Agent Chat" desc="The session as a chat"><div style="height:28px;border-radius:6px;background:var(--qf-series-3)"></div></qf-option>
+  </qf-question>
+  <qf-question name="effort" type="scale" min="0" max="10" labels="No effort|A lot" title="How much should the user configure?"></qf-question>
+  <qf-question name="tone" type="choice" title="Tone of the welcome text">
+    <option value="plain">Plain</option><option value="friendly">Friendly</option><option value="playful">Playful</option>
+  </qf-question>
+  <qf-question name="why" type="text" title="One sentence: why QuadFlow?" placeholder="It lets me…" maxlength="200"></qf-question>
+  <button>Submit</button>
+</form>

@@ -1,0 +1,32 @@
+<title>Plugin API changes</title>
+<qf-tabs>
+  <div data-tab="Added"><ul><li><code>ctx.notifications.projectAttention</code> (1.11)</li><li><code>fs</code> projectRoot option (1.11)</li></ul></div>
+  <div data-tab="Changed"><p>Nothing breaking.</p></div>
+  <div data-tab="Removed"><p>—</p></div>
+</qf-tabs>
+<details><summary>Full diff of the generated types (long)</summary><pre>+  projectAttention0(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention1(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention2(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention3(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention4(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention5(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention6(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention7(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention8(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention9(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention10(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention11(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention12(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention13(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention14(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention15(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention16(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention17(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention18(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention19(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention20(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention21(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention22(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention23(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;
++  projectAttention24(id: string, item: AttentionItem | null, o?: { projectRoot?: string }): Promise&lt;void&gt;</pre></details>
+<qf-callout type="warn" heading="Rebuild plugins">Plugins built against 1.10 keep working; rebuild to use the new calls.</qf-callout>
