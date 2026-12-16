@@ -65,8 +65,8 @@ Permissions: see [permissions.md](permissions.md). "—" means no permission nee
 | `ctx.storage` | `get/set/delete/keys`, scope `global` or `project` (1 MiB per value, 50 MiB per plugin) | — |
 | `ctx.settings` | `get` (sync), `getAll`, `set`, `onDidChange` — values of `contributes.settings`, validated against its schema | — |
 | `ctx.secrets` | `get/set/delete` in the OS keychain, namespaced to the plugin | `secrets` |
-| `ctx.notifications` | `toast`, `system` (OS notification), `attention(instanceId, on)` | `notifications` for `system` |
-| `ctx.fs` | `readText/readBytes/writeText/writeBytes/list/stat/remove/mkdir/watch`, `readRange`/`tail` (1.5: incremental reads of append-only files) in a scope: `project`, `pluginData`, `projectPluginData`, `projectPluginLocal`, `home`, `absolute` | `fs:read|write:project|home|any`; plugin scopes need none |
+| `ctx.notifications` | `toast`, `system` (OS notification), `attention(instanceId, on)`; 1.11: `projectAttention(id, item \| null, { projectRoot })` / `projectAttentionList()` — a per-project "waiting for you" item: sidebar badge, and a toast with **Go there** when that project is not open (also from a CLI-mode sidecar) | `notifications` for `system` |
+| `ctx.fs` | `readText/readBytes/writeText/writeBytes/list/stat/remove/mkdir/watch`, `readRange`/`tail` (1.5: incremental reads of append-only files) in a scope: `project`, `pluginData`, `projectPluginData`, `projectPluginLocal`, `home`, `absolute`; 1.11: a trailing `{ projectRoot }` picks the project of the project scopes (default the active one) | `fs:read|write:project|home|any`; plugin scopes need none |
 | `ctx.shell` | `exec`, `spawn` (program by name, argv, no shell), `openExternal`, `revealInFileManager` | `shell:exec:<program>`, `shell:open-external` |
 | `ctx.http` | `fetch(url, init)` (runs in Rust; redirects returned, not followed) | `network:<host>` / `network:*` |
 | `ctx.clipboard` | `readText`, `writeText`, `writeImage` | `clipboard:read` / `clipboard:write` |
@@ -149,6 +149,32 @@ await ctx.agents.launch({
   approvalMode: term.agent.approvalMode,
 })
 ```
+
+## A project waits for the user (API 1.11)
+
+When something in a project needs the user — say a CLI command of yours waits for their answer —
+set an attention item for that project. The shell shows a badge on the project in the sidebar
+while it is live and, if the user is in another project, a toast with **Go there** (switch to the
+project, then run `action.command` with `action.args`). `{project}` in the title becomes the
+project's name. The item ends when you clear it, when it expires (`expiresInMs`, default 15 min,
+at most 24 h) or when the process `pid` exits — so a killed command leaves no badge behind. No
+permission; a plugin sees and changes only its own items.
+
+```ts
+// From a CLI-mode sidecar (the CLI's project is the default):
+await host.call('notifications.projectAttention', {
+  id: 'job-42',
+  item: { title: 'Build in {project} needs your OK', action: { command: 'my-plugin/show-job', args: { id: 42 } }, expiresInMs: 300_000, pid: process.pid },
+})
+// …and when done:
+await host.call('notifications.projectAttention', { id: 'job-42', item: null })
+// From the UI: ctx.notifications.projectAttention(id, item | null, { projectRoot }), projectAttentionList()
+```
+
+The fs methods take a trailing `{ projectRoot }` (1.11) for the project scopes, so a tile that
+belongs to one project can still read and write its own `projectPluginLocal` folder there while the
+user switched to another (`watch(path, scope, { projectRoot }, cb)`). Earlier hosts ignore it and
+use the active project.
 
 ## Files dropped from the OS (API 1.5)
 

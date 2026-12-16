@@ -369,6 +369,8 @@ export const commands = {
 	missionsUnreadCount: (projectRoot: string, missionId: Id, reader: string) => typedError<number, CoreError_Serialize>(__TAURI_INVOKE("missions_unread_count", { projectRoot, missionId, reader })),
 	missionsUpdate: (projectRoot: string, missionId: Id, patch: MissionPatch_Deserialize) => typedError<Mission_Serialize, CoreError_Serialize>(__TAURI_INVOKE("missions_update", { projectRoot, missionId, patch })),
 	globalWorkspacesDelete: (id: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("global_workspaces_delete", { id })),
+	/**  Live attention items of every project (sidebar badges, the "waiting" toast). */
+	attentionList: () => typedError<ProjectAttention_Serialize[], CoreError_Serialize>(__TAURI_INVOKE("attention_list")),
 	globalWorkspacesList: () => typedError<GlobalWorkspacesState, CoreError_Serialize>(__TAURI_INVOKE("global_workspaces_list")),
 	/**  Replace all global-workspace tiles in one transaction. */
 	globalWorkspacesSave: (tiles: GlobalTile[]) => typedError<SaveResult, CoreError_Serialize>(__TAURI_INVOKE("global_workspaces_save", { tiles })),
@@ -1719,7 +1721,9 @@ export type DoctorReport_Serialize = {
 	checks: DoctorCheck_Serialize[],
 };
 
-export type Domain = "project_config" | "ideas" | "issues" | "epics" | "labels" | "plans" | "discovery" | "scripts" | "script_groups" | "ship" | "ship_runs" | "mission_templates" | "missions" | "mission_messages" | "mission_activity" | "projects" | "workspaces" | "tool_configs" | "settings" | "stored_prompts" | "agent_definitions" | "environments" | "chat" | "plugins" | "plugin_data";
+export type Domain = "project_config" | "ideas" | "issues" | "epics" | "labels" | "plans" | "discovery" | "scripts" | "script_groups" | "ship" | "ship_runs" | "mission_templates" | "missions" | "mission_messages" | "mission_activity" | "projects" | "workspaces" | "tool_configs" | "settings" | "stored_prompts" | "agent_definitions" | "environments" | "chat" | "plugins" | "plugin_data" | 
+/**  Project attention items (`domains::app::attention`, plugin API 1.11). */
+"attention";
 
 /**  Create (`id` absent) or replace a user-defined environment. */
 export type EnvironmentInput = EnvironmentInput_Serialize | EnvironmentInput_Deserialize;
@@ -3846,6 +3850,76 @@ export type Project = {
 	lastOpenedAt: number | null,
 	createdAt: number,
 	updatedAt: number,
+};
+
+/**  One live item, as the shell and `projectAttentionList` see it. */
+export type ProjectAttention = ProjectAttention_Serialize | ProjectAttention_Deserialize;
+
+/**  What the shell does after switching to the project ("Go there"): run a plugin command. */
+export type ProjectAttentionAction = ProjectAttentionAction_Serialize | ProjectAttentionAction_Deserialize;
+
+/**  What the shell does after switching to the project ("Go there"): run a plugin command. */
+export type ProjectAttentionAction_Deserialize = {
+	/**  `<pluginId>/<commandId>`. */
+	command: string,
+	args?: JsonValue | null,
+};
+
+/**  What the shell does after switching to the project ("Go there"): run a plugin command. */
+export type ProjectAttentionAction_Serialize = {
+	/**  `<pluginId>/<commandId>`. */
+	command: string,
+	args?: JsonValue | null,
+};
+
+/**  One live item, as the shell and `projectAttentionList` see it. */
+export type ProjectAttention_Deserialize = {
+	pluginId: string,
+	/**  The plugin's own id of the item (unique per plugin and project). */
+	id: string,
+	/**  The folder the item was set for, as given (canonical when it exists). */
+	projectRoot: string,
+	projectRootKey: string,
+	/**
+	 *  The registered project it belongs to: the one with that root, else the nearest registered
+	 *  project containing it (a worktree inside a project). `null` when there is none.
+	 */
+	projectId: string | null,
+	/**  That project's name, else the folder name. */
+	projectName: string,
+	/**  One line for the badge tooltip and the toast. `{project}` is replaced by the project's name. */
+	title: string,
+	body: string | null,
+	action: ProjectAttentionAction_Deserialize | null,
+	createdAt: number,
+	expiresAt: number,
+	/**  The process that set it; the item ends with that process. */
+	pid: number | null,
+};
+
+/**  One live item, as the shell and `projectAttentionList` see it. */
+export type ProjectAttention_Serialize = {
+	pluginId: string,
+	/**  The plugin's own id of the item (unique per plugin and project). */
+	id: string,
+	/**  The folder the item was set for, as given (canonical when it exists). */
+	projectRoot: string,
+	projectRootKey: string,
+	/**
+	 *  The registered project it belongs to: the one with that root, else the nearest registered
+	 *  project containing it (a worktree inside a project). `null` when there is none.
+	 */
+	projectId: string | null,
+	/**  That project's name, else the folder name. */
+	projectName: string,
+	/**  One line for the badge tooltip and the toast. `{project}` is replaced by the project's name. */
+	title: string,
+	body: string | null,
+	action: ProjectAttentionAction_Serialize | null,
+	createdAt: number,
+	expiresAt: number,
+	/**  The process that set it; the item ends with that process. */
+	pid: number | null,
 };
 
 export type ProjectConfig = ProjectConfig_Serialize | ProjectConfig_Deserialize;

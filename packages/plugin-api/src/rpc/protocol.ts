@@ -82,6 +82,7 @@ export const RPC_METHODS: Readonly<Record<string, RpcKind>> = Object.freeze(
     ['settings.set', 'call'],
     ...call(['secrets.get', 'secrets.set', 'secrets.delete']),
     ['notifications.toast', 'fire'], ['notifications.attention', 'fire'], ['notifications.system', 'call'],
+    ...call(['notifications.projectAttention', 'notifications.projectAttentionList']),
     ...call(['fs.readText', 'fs.readBytes', 'fs.readRange', 'fs.tail', 'fs.writeText', 'fs.writeBytes', 'fs.list', 'fs.stat', 'fs.remove', 'fs.mkdir']),
     ['fs.watch', 'sub'],
     ...call(['shell.exec', 'shell.openExternal', 'shell.revealInFileManager']),

@@ -17,6 +17,7 @@ import type {
   ChildWebview,
   DataApi,
   Disposable,
+  FsProjectOptions,
   FsScope,
   JsonValue,
   Logger,
@@ -184,7 +185,8 @@ function streamCall<T, E>(t: HostTransport, topic: string, params: Record<string
 
 const commandHandlers = new Map<string, (args?: JsonValue) => unknown>()
 
-async function executeCommand(id: string, args?: JsonValue): Promise<unknown> {
+/** Run `<plugin>/<command>` (also used by the shell, e.g. the project attention toast). */
+export async function executeCommand(id: string, args?: JsonValue): Promise<unknown> {
   const slash = id.indexOf('/')
   if (slash <= 0) throw new HostError('invalid_input', `command id ${JSON.stringify(id)} must be "<plugin>/<command>"`)
   const pluginId = id.slice(0, slash)
@@ -659,19 +661,26 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
       },
       system: (n) => voidInv('notifications.system', { title: n.title, body: n.body }),
       attention: (instanceId, on) => getTile(instanceId)?.setAttention(on),
+      projectAttention: (itemId, item, o) => inv('notifications.projectAttention', { id: itemId, item, projectRoot: o?.projectRoot }),
+      projectAttentionList: () => inv('notifications.projectAttentionList'),
     },
     fs: {
-      readText: (path, scope) => fsInv('fs.readText', path, scope) as Promise<string>,
-      readBytes: async (path, scope) => fromBase64((await fsInv('fs.readBytes', path, scope)) as string),
-      readRange: (path, scope, o) => fsInv('fs.readRange', path, scope, { offset: o?.offset, maxBytes: o?.maxBytes, lines: o?.lines }) as never,
-      tail: (path, scope, o) => fsInv('fs.tail', path, scope, { maxBytes: o?.maxBytes, lines: o?.lines }) as never,
-      writeText: async (path, content, scope) => void (await fsInv('fs.writeText', path, scope, { content })),
-      writeBytes: async (path, content, scope) => void (await fsInv('fs.writeBytes', path, scope, { contentBase64: toBase64(content) })),
-      list: (path, scope) => fsInv('fs.list', path, scope) as never,
-      stat: (path, scope) => fsInv('fs.stat', path, scope) as never,
-      remove: async (path, scope, o) => void (await fsInv('fs.remove', path, scope, { recursive: o?.recursive })),
-      mkdir: async (path, scope) => void (await fsInv('fs.mkdir', path, scope)),
-      watch: (path, scope, cb) => stream(t, 'fs.watch', { path, scope }, (e) => cb(e as { paths: string[] }), log),
+      // API 1.11: a trailing `{ projectRoot }` picks the project of the project scopes.
+      readText: (path, scope, o) => fsInv('fs.readText', path, scope, pr(o)) as Promise<string>,
+      readBytes: async (path, scope, o) => fromBase64((await fsInv('fs.readBytes', path, scope, pr(o))) as string),
+      readRange: (path, scope, o) => fsInv('fs.readRange', path, scope, { offset: o?.offset, maxBytes: o?.maxBytes, lines: o?.lines, ...pr(o) }) as never,
+      tail: (path, scope, o) => fsInv('fs.tail', path, scope, { maxBytes: o?.maxBytes, lines: o?.lines, ...pr(o) }) as never,
+      writeText: async (path, content, scope, o) => void (await fsInv('fs.writeText', path, scope, { content, ...pr(o) })),
+      writeBytes: async (path, content, scope, o) => void (await fsInv('fs.writeBytes', path, scope, { contentBase64: toBase64(content), ...pr(o) })),
+      list: (path, scope, o) => fsInv('fs.list', path, scope, pr(o)) as never,
+      stat: (path, scope, o) => fsInv('fs.stat', path, scope, pr(o)) as never,
+      remove: async (path, scope, o) => void (await fsInv('fs.remove', path, scope, { recursive: o?.recursive, ...pr(o) })),
+      mkdir: async (path, scope, o) => void (await fsInv('fs.mkdir', path, scope, pr(o))),
+      watch: (path: string, scope: FsScope, a: FsProjectOptions | ((e: { paths: string[] }) => void), b?: (e: { paths: string[] }) => void) => {
+        const cb = (typeof a === 'function' ? a : b) as (e: { paths: string[] }) => void
+        const o = typeof a === 'function' ? undefined : a
+        return stream(t, 'fs.watch', { path, scope, ...pr(o) }, (e) => cb(e as { paths: string[] }), log)
+      },
     },
     shell: {
       exec: (options) => inv('shell.exec', { options }),

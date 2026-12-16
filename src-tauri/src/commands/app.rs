@@ -5,6 +5,7 @@
 //! `secrets_*` commands (DL-8) are at the end of this file.
 
 use crate::core_state::{blocking, CoreState};
+use quadflow_core::domains::app::attention::{self, ProjectAttention};
 use quadflow_core::domains::app::projects::{self, Project, ProjectPatch};
 use quadflow_core::domains::app::prompts::{self, StoredPrompt, StoredPromptInput};
 use quadflow_core::domains::app::settings::{self, SettingValue};
@@ -226,6 +227,15 @@ pub async fn tool_configs_reset_builtins(core: State<'_, CoreState>) -> Result<V
         tool_configs::list(&db)
     })
     .await
+}
+
+// ---- project attention (plugin API 1.11) ----
+
+/// Live attention items of every project (sidebar badges, the "waiting" toast).
+#[tauri::command]
+#[specta::specta]
+pub async fn attention_list(core: State<'_, CoreState>) -> Result<Vec<ProjectAttention>, CoreError> {
+    db_call!(core, |db| attention::list(db, None))
 }
 
 // ---- settings ----

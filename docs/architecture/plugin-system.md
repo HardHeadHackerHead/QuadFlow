@@ -793,8 +793,19 @@ export interface NotificationsApi {
   toast(t: { title: string; body?: string; kind?: 'info' | 'success' | 'warning' | 'error'; action?: { label: string; command: string } }): void
   system(n: { title: string; body?: string }): Promise<void>          // notifications
   attention(instanceId: string, on: boolean): void                    // tile glow / taskbar flash
+  // 1.11: per-project attention items (no permission; own items only). A badge on the project in
+  // the sidebar while live; a toast with "Go there" (switch, then run action.command) when the
+  // project is not open. Ends when cleared (item null), expired (expiresInMs, default 15 min,
+  // ≤ 24 h) or its pid exited. Core method: CLI-mode sidecars call it too (a command that waits).
+  projectAttention(id: string, item: { title: string; body?: string; action?: { command: string; args?: JsonValue };
+    expiresInMs?: number; pid?: number } | null, o?: { projectRoot?: string }): Promise<ProjectAttention | null>
+  projectAttentionList(): Promise<ProjectAttention[]>                 // own live items, every project
 }
 export type FsScope = 'project' | 'pluginData' | 'projectPluginData' | 'projectPluginLocal' | 'home' | 'absolute'
+// 1.11: every fs method takes a trailing `{ projectRoot }` (readRange / tail / remove: in their
+// options; watch: `watch(path, scope, { projectRoot }, cb)`): the project of the `project`,
+// `projectPluginData` and `projectPluginLocal` scopes (a QuadFlow project: has its data folder),
+// default the active one. Same permissions; older hosts ignore it.
 export interface FsApi {      // paths are relative to the scope root; 'absolute' requires fs:*:any
   readText(path: string, scope?: FsScope): Promise<string>
   readBytes(path: string, scope?: FsScope): Promise<Uint8Array>
@@ -907,7 +918,9 @@ pub fn dispatch(env: &HostEnv, call: HostCall) -> Result<serde_json::Value, Core
 `Active`, run handler with `Actor::plugin(id)`, log `(plugin, method, ok/err, ms)` at debug.
 
 Core registers: `data.*` (all of §6.3), `storage.*`, `settings.*`, `secrets.*`, `fs.*`,
-`shell.exec`, `shell.openExternal`, `http.fetch`, `log.*`, `project.list`. The Tauri app adds a
+`shell.exec`, `shell.openExternal`, `http.fetch`, `log.*`, `project.list`,
+`notifications.projectAttention[List]` (1.11; items in the app DB's `settings` table, namespace
+`attention`, change domain `attention`, so the GUI follows items a CLI process sets). The Tauri app adds a
 `HostExtension` (`src-tauri/src/plugin_host/`) for `terminals.*`, `agents.*`, `notifications.system`,
 `clipboard.*`, `native.*`, `ui.pickFile` (dialogs), because those need the app handle.
 

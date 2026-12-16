@@ -475,3 +475,42 @@ fn api_1_4_methods_are_listed() {
         assert!(names.iter().any(|n| n == m), "{m}");
     }
 }
+
+#[test]
+fn project_attention_own_items_and_project_root_writes() {
+    let e = env();
+    let p = plugin(&[]);
+    let item = call(
+        &e,
+        &p,
+        "notifications.projectAttention",
+        json!({ "id": "r1", "item": { "title": "Waiting in {project}", "pid": std::process::id(),
+                 "action": { "command": "acme.test/reveal", "args": { "id": "r1" } } } }),
+    )
+    .unwrap();
+    assert_eq!(item["pluginId"], "acme.test");
+    assert_eq!(item["title"], "Waiting in {project}");
+    let mut other = plugin(&[]);
+    other.id = "acme.other".into();
+    call(&e, &other, "notifications.projectAttention", json!({ "id": "r2", "item": { "title": "x" } })).unwrap();
+    // Each plugin lists only its own.
+    let list = call(&e, &p, "notifications.projectAttentionList", json!({})).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["action"]["args"]["id"], "r1");
+    assert_eq!(call(&e, &p, "notifications.projectAttention", json!({ "id": "r1", "item": null })).unwrap(), Value::Null);
+    assert!(call(&e, &p, "notifications.projectAttentionList", json!({})).unwrap().as_array().unwrap().is_empty());
+    assert!(call(&e, &p, "notifications.projectAttention", json!({ "id": "", "item": { "title": "x" } })).is_err());
+
+    // API 1.11: the plugin-private project scopes take an explicit `projectRoot` (another QuadFlow
+    // project, e.g. a worktree with its own data folder) — no permission, still its own folder.
+    let wt = tempfile::Builder::new().prefix("qf-host-wt-").tempdir().unwrap();
+    init_with(wt.path(), e.env.core.profile(), InitOptions::default(), e.env.core.bus.clone()).unwrap();
+    let root = wt.path().display().to_string();
+    call(&e, &p, "fs.writeText", json!({ "path": "renders/a.json", "content": "{}", "scope": "projectPluginLocal", "projectRoot": root })).unwrap();
+    let dir = crate::paths::ProjectRoot::open_with(wt.path(), e.env.core.profile()).unwrap().data_dir();
+    assert!(dir.join("local").join("plugins").join("acme.test").join("renders").join("a.json").is_file());
+    assert_eq!(call(&e, &p, "fs.readText", json!({ "path": "renders/a.json", "scope": "projectPluginLocal", "projectRoot": root })).unwrap(), "{}");
+    // Not a QuadFlow project: refused.
+    let plain = tempfile::tempdir().unwrap();
+    assert!(call(&e, &p, "fs.writeText", json!({ "path": "x", "content": "1", "scope": "projectPluginLocal", "projectRoot": plain.path().display().to_string() })).is_err());
+}

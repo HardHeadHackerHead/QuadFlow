@@ -192,6 +192,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::missions::missions_unread_count,
             commands::missions::missions_update,
             commands::app::global_workspaces_delete,
+            commands::app::attention_list,
             commands::app::global_workspaces_list,
             commands::app::global_workspaces_save,
             commands::app::global_workspaces_upsert,

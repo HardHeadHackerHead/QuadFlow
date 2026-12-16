@@ -795,6 +795,32 @@ export interface NotificationsApi {
   system(n: { title: string; body?: string }): Promise<void>
   /** Tile glow / taskbar flash. */
   attention(instanceId: string, on: boolean): void
+  /**
+   * API 1.11 — set (or with `null` clear) the plugin's attention item `id` for a project (default:
+   * the active one; `projectRoot` for another, e.g. the project a CLI command runs in). The shell
+   * shows a badge on that project in the sidebar until the item ends — cleared, expired
+   * (`expiresInMs`, default 15 min, at most 24 h) or its `pid` exited — and, when the project is
+   * not open, a toast with **Go there** (switches to it, then runs `action.command` with
+   * `action.args`). `{project}` in `title` is replaced by the project's name. No permission; works
+   * from a CLI-mode sidecar too (`host.call('notifications.projectAttention', { id, item })`).
+   * Feature-detect with `ctx.api.has('notifications.projectAttention')`.
+   */
+  projectAttention(id: string, item: ProjectAttentionInput | null, o?: { projectRoot?: string }): Promise<G.ProjectAttention | null>
+  /** API 1.11 — the plugin's own live attention items, in every project. */
+  projectAttentionList(): Promise<G.ProjectAttention[]>
+}
+
+/** API 1.11 — an attention item to set ({@link NotificationsApi.projectAttention}). */
+export interface ProjectAttentionInput {
+  /** One line (badge tooltip, toast); `{project}` becomes the project's name. At most 300 characters. */
+  title: string
+  body?: string
+  /** Run after **Go there** switched to the project: a command `<plugin>/<command>` and its args. */
+  action?: { command: string; args?: JsonValue }
+  /** Lifetime in ms (1 s … 24 h, default 15 min). */
+  expiresInMs?: number
+  /** The item ends when this process exits (a waiting CLI command passes its own `process.pid`). */
+  pid?: number
 }
 
 export type FsScope = 'project' | 'pluginData' | 'projectPluginData' | 'projectPluginLocal' | 'home' | 'absolute'
@@ -841,23 +867,34 @@ export interface FsRange {
  * folder is not reachable through `'project'` (use `data.*`).
  */
 export interface FsApi {
-  readText(path: string, scope?: FsScope): Promise<string>
-  readBytes(path: string, scope?: FsScope): Promise<Uint8Array>
+  readText(path: string, scope?: FsScope, o?: FsProjectOptions): Promise<string>
+  readBytes(path: string, scope?: FsScope, o?: FsProjectOptions): Promise<Uint8Array>
   /**
    * API 1.5 — read from byte `offset` (default 0) on, for incremental reads of append-only files:
    * keep `nextOffset` and call again when `watch` reports a change. Same permission as `readText`.
    */
-  readRange(path: string, scope?: FsScope, o?: FsRangeOptions & { offset?: number }): Promise<FsRange>
+  readRange(path: string, scope?: FsScope, o?: FsRangeOptions & FsProjectOptions & { offset?: number }): Promise<FsRange>
   /** API 1.5 — the last `maxBytes` of the file (with `lines`: starting at a line start). Then `readRange` from `nextOffset`. */
-  tail(path: string, scope?: FsScope, o?: FsRangeOptions): Promise<FsRange>
+  tail(path: string, scope?: FsScope, o?: FsRangeOptions & FsProjectOptions): Promise<FsRange>
   /** Atomic (data-layer.md §4.1); creates parent folders. */
-  writeText(path: string, content: string, scope?: FsScope): Promise<void>
-  writeBytes(path: string, content: Uint8Array, scope?: FsScope): Promise<void>
-  list(path: string, scope?: FsScope): Promise<FsEntry[]>
-  stat(path: string, scope?: FsScope): Promise<FsStat | null>
-  remove(path: string, scope?: FsScope, o?: { recursive?: boolean }): Promise<void>
-  mkdir(path: string, scope?: FsScope): Promise<void>
+  writeText(path: string, content: string, scope?: FsScope, o?: FsProjectOptions): Promise<void>
+  writeBytes(path: string, content: Uint8Array, scope?: FsScope, o?: FsProjectOptions): Promise<void>
+  list(path: string, scope?: FsScope, o?: FsProjectOptions): Promise<FsEntry[]>
+  stat(path: string, scope?: FsScope, o?: FsProjectOptions): Promise<FsStat | null>
+  remove(path: string, scope?: FsScope, o?: { recursive?: boolean } & FsProjectOptions): Promise<void>
+  mkdir(path: string, scope?: FsScope, o?: FsProjectOptions): Promise<void>
   watch(path: string, scope: FsScope, cb: (e: { paths: string[] }) => void): Disposable
+  /** API 1.11 — with an explicit project (see {@link FsProjectOptions}). */
+  watch(path: string, scope: FsScope, o: FsProjectOptions, cb: (e: { paths: string[] }) => void): Disposable
+}
+/**
+ * API 1.11 — the project of the `project`, `projectPluginData` and `projectPluginLocal` scopes:
+ * default the active project; `projectRoot` names another QuadFlow project (a folder with its own
+ * data folder, e.g. a worktree, or the project a tile belongs to while another one is open). The
+ * same permissions apply; earlier hosts ignore it and use the active project.
+ */
+export interface FsProjectOptions {
+  projectRoot?: string
 }
 
 export interface ExecOptions {

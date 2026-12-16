@@ -10,10 +10,12 @@
 //! handler with `Actor::plugin(id)`.
 //!
 //! Core registers `data.*`, `storage.*`, `settings.*`, `secrets.*`, `fs.*`,
-//! `shell.exec`/`shell.spawn`, `http.fetch`, `log.*` and `project.list`; the
+//! `shell.exec`/`shell.spawn`, `http.fetch`, `log.*`, `project.list` and
+//! `notifications.projectAttention[List]`; the
 //! Tauri app adds terminals, agents, notifications, clipboard, native, dialogs
 //! and URL opening (`src-tauri/src/plugin_host/`).
 
+mod attention;
 mod data;
 mod fs;
 mod http;
@@ -345,6 +347,7 @@ pub(crate) fn json<T: serde::Serialize>(v: T) -> Result<Value> {
 fn core_methods() -> Vec<MethodSpec> {
     let mut v = Vec::new();
     v.extend(misc::methods());
+    v.extend(attention::methods());
     v.extend(data::methods());
     v.extend(kv::methods());
     v.extend(fs::methods());

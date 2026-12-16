@@ -61,6 +61,8 @@ pub enum Domain {
     Chat,
     Plugins,
     PluginData,
+    /// Project attention items (`domains::app::attention`, plugin API 1.11).
+    Attention,
 }
 
 impl Domain {
@@ -91,6 +93,7 @@ impl Domain {
             Domain::Chat => "chat",
             Domain::Plugins => "plugins",
             Domain::PluginData => "plugin_data",
+            Domain::Attention => "attention",
         }
     }
 
@@ -104,7 +107,7 @@ impl Domain {
         Domain::ShipRuns, Domain::MissionTemplates, Domain::Missions, Domain::MissionMessages,
         Domain::MissionActivity, Domain::Projects, Domain::Workspaces, Domain::ToolConfigs,
         Domain::Settings, Domain::StoredPrompts, Domain::AgentDefinitions, Domain::Environments,
-        Domain::Chat, Domain::Plugins, Domain::PluginData,
+        Domain::Chat, Domain::Plugins, Domain::PluginData, Domain::Attention,
     ];
 
     /// Domains stored in the project store (`.quadflow/`).

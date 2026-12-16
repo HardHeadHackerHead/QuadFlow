@@ -8,6 +8,7 @@
 //! plain settings rows in the `shell` namespace.
 
 pub mod agent_definitions;
+pub mod attention;
 pub mod projects;
 pub mod prompts;
 pub mod screenshot;
