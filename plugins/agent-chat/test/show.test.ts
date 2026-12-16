@@ -47,6 +47,10 @@ test('isShowCommand: the forms agents run', () => {
     "cat > t.test.ts <<'EOF'\nconst c = 'quadflow show chart.html'\nEOF\nnpm test",
     'git commit -m "docs: explain quadflow show"',
     "grep -n 'quadflow show' docs/show.md",
+    // Reading an answer is not showing a page.
+    'quadflow show answer 20261216-133524-hi9p-x --wait 300; echo "exit $?"',
+    'quadflow --json show answer 20261216-133524-hi9p-x',
+    'quadflow show result 20261216-133524-hi9p-x',
   ]) assert.equal(isShowCommand(c), false, c)
 })
 
@@ -116,6 +120,8 @@ test('parseShowOutput: human and --json output', () => {
   assert.equal(parseShowOutput('Shown in Agent Chat: X (not-an-id)'), null)
   assert.equal(parseShowOutput(JSON.stringify({ ok: false, error: { code: 'not_found', message: 'x' } })), null)
   assert.equal(parseShowOutput('error: x.html: no such file'), null)
+  // Output cut to the Id line (piped through tail).
+  assert.deepEqual(parseShowOutput(`Id: ${id}  (its answer: quadflow show answer ${id})`), { id, title: id, file: null })
 })
 
 test('renderCandidates: project copy, worktree copy under home, id fallback', () => {

@@ -152,7 +152,7 @@ function codeOnly(command: string): string {
   return c
 }
 
-const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)/i
+const SHOW_RE = /(?:^|[\s;&|("'`/\\])quadflow(?:-cli|-tauri)?(?:\.exe)?["']?(?:\s+(?:--json|--project(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))))*\s+show(?=\s|$)(?!\s+(?:answer|result)(?:\s|$))/i
 
 
 interface ToolLike {
@@ -205,6 +205,11 @@ export function parseShowOutput(text: string): ShownPage | null {
     if (!m || !isRenderId(m[2])) continue
     const fileLine = lines.slice(i + 1, i + 3).find((x) => x.trim().startsWith('File: '))
     return { id: m[2], title: m[1].trim() || m[2], file: fileLine ? fileLine.trim().slice('File: '.length).trim() : null }
+  }
+  // Output cut down to the `Id: <id>` line (e.g. piped through `tail`): the copy is still found by id.
+  for (const line of lines) {
+    const m = /^Id:\s+(\S+)/.exec(line.trim())
+    if (m && isRenderId(m[1])) return { id: m[1], title: m[1], file: null }
   }
   return null
 }
