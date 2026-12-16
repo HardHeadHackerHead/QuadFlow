@@ -14,8 +14,12 @@
  *   page → chat        `answer-save` { req, status, data }   save a draft / submit / skip
  *   chat → page        `answer-ack`  { req, ok, error?, answer? }
  *   chat → page        `answer` { answer, editing }   the saved answer changed (another view, Edit answer)
- *   chat → page        `edit`                the user clicked Edit answer
+ *   chat → page        `edit`                the user clicked Change answer
  *   page → chat        `scroll` { y }        the page's scroll position (restored after a remount)
+ *   page → chat        `submit-state` { can, top, bottom, label }   the page's submit button (frame
+ *                                            viewport coordinates; null when it has none)
+ *   chat → page        `request-submit`      Submit in the chat's bar (the page's own is out of view)
+ *   page → chat        `reveal` { top, bottom }   bring this part of the page into view (an error)
  */
 
 import { MAX_ANSWER_BYTES } from './answer.ts'
@@ -36,9 +40,11 @@ export interface ThemeTokens {
 }
 
 /** Categorical series colors, distinct and readable on the matching background. */
+/** Categorical series colors (blue, orange, aqua, yellow, magenta, green, violet, red), stepped
+ *  per mode and validated for color-vision deficiencies against the chat's surfaces. */
 export const SERIES: Record<ThemeMode, string[]> = {
-  dark: ['#6ea8fe', '#f5a524', '#3ecf8e', '#f472b6', '#a78bfa', '#22d3ee', '#fb7185', '#a3e635'],
-  light: ['#2563eb', '#d97706', '#059669', '#db2777', '#7c3aed', '#0891b2', '#e11d48', '#65a30d'],
+  dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
+  light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
 }
 const STATUS: Record<ThemeMode, { good: string; bad: string; warn: string }> = {
   dark: { good: '#3ecf8e', bad: '#f87171', warn: '#f5a524' },
@@ -143,7 +149,22 @@ export const scriptJson = (v: unknown): string =>
  * answer). A page that never calls `qf.save` gets its named form fields saved as a draft on every
  * change, a plain `<form>` submit sends them as the answer, and they are filled in again on load.
  */
-export function bridgeScript(mode: ThemeMode, maxHeight: number, init: PageInit = NO_INIT): string {
+/** Code and styles injected into every page (src/show/kit/; given by the chat, empty in tests). */
+export interface PageAssets {
+  /** forms.css: the default form look, required marks, errors. */
+  formsCss: string
+  /** forms.js: choice styles, validation, the submit row (runs inside the bridge). */
+  formsJs: string
+  /** kit.css / kit JS: the <qf-…> components (only for pages that use them). */
+  kitCss: string
+  kitJs: string
+}
+export const NO_ASSETS: PageAssets = { formsCss: '', formsJs: '', kitCss: '', kitJs: '' }
+
+/** Does the page use the component kit (a `<qf-…>` element, or `qf.ui`)? */
+export const usesKit = (html: string): boolean => /<qf-[a-z]|qf\.ui\b|createElement\(\s*['"`]qf-/i.test(html)
+
+export function bridgeScript(mode: ThemeMode, maxHeight: number, init: PageInit = NO_INIT, formsJs = ''): string {
   return `(function(){
 var d=document,de=d.documentElement,P=parent,last=-1,q=0,INIT=${scriptJson(init)},MAXB=${MAX_ANSWER_BYTES};
 de.setAttribute('data-theme',${JSON.stringify(mode)});
@@ -152,14 +173,18 @@ function measure(){q=0;var b=d.body,h=Math.ceil(Math.max(de.getBoundingClientRec
 if(h>${maxHeight})h=${maxHeight};if(h!==last){last=h;send({type:'height',h:h})}}
 function soon(){if(!q){q=1;requestAnimationFrame(measure)}}
 ${FORM_HELPERS_JS}
+${formsJs}
 var manual=false,uses=false,locked=false,editing=!!INIT.editing,req=0,waits={},apiTick=0,banner=null;
 function used(){if(!uses){uses=true;send({type:'uses-answers'})}}
 function fields(){return d.querySelectorAll('input[name],select[name],textarea[name]')}
 function showError(msg){if(!d.body)return;if(!banner){banner=d.createElement('div');banner.setAttribute('role','alert');banner.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;padding:8px 12px;border-radius:8px;font:13px var(--qf-font,system-ui);background:var(--qf-surface,#222);color:var(--qf-bad,#f87171);border:1px solid var(--qf-bad,#f87171);box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';banner.title='Dismiss';banner.onclick=function(){banner.remove();banner=null};}
 banner.textContent=msg;if(!banner.parentNode)d.body.appendChild(banner)}
 function clearError(){if(banner){banner.remove();banner=null}}
-function lockFields(on){locked=on;var f=d.querySelectorAll('input,select,textarea,button'),i,el;for(i=0;i<f.length;i++){el=f[i];
-if(on){if(!el.disabled){el.disabled=true;el.setAttribute('data-qf-locked','')}}else if(el.hasAttribute('data-qf-locked')){el.disabled=false;el.removeAttribute('data-qf-locked')}}}
+function lockFields(on){locked=on;var f=d.querySelectorAll('input,select,textarea,button'),i,el;for(i=0;i<f.length;i++){el=f[i];if(el.closest&&el.closest('[data-qf-kit]'))continue;
+if(on){if(!el.disabled){el.disabled=true;el.setAttribute('data-qf-locked','')}}else if(el.hasAttribute('data-qf-locked')){el.disabled=false;el.removeAttribute('data-qf-locked')}}
+de.toggleAttribute('data-qf-locked',!!on);try{window.dispatchEvent(new Event('qf:lock'))}catch(e){}if(typeof qfReportSoon==='function')qfReportSoon()}
+function valid(o){return (o&&o.validate===false)||typeof qfValidate!=='function'||qfValidate(d)}
+function invalid(){var e=new Error('Some answers are missing or not valid.');return Promise.reject(e)}
 function post(status,data){used();if(INIT.readOnly){showError(INIT.readOnly);return Promise.reject(new Error(INIT.readOnly))}
 var json;try{json=JSON.stringify(data===undefined?null:data)}catch(e){showError('The answer can\\u2019t be saved: it is not JSON ('+e.message+').');return Promise.reject(e)}
 if(json.length>MAXB){var err='The answer is too large to save (over '+Math.round(MAXB/1048576)+' MB).';showError(err);return Promise.reject(new Error(err))}
@@ -170,13 +195,15 @@ if(!manual){if(a&&a.data&&typeof a.data==='object')qfRestore(fields(),a.data);lo
 try{window.dispatchEvent(new CustomEvent('qf:answer',{detail:a}))}catch(e){}soon()}
 window.qf={answer:INIT.answer,
 save:function(data){manual=true;return post('draft',data)},
-submit:function(data){apiTick=1;setTimeout(function(){apiTick=0},0);return post('submitted',data)},
+submit:function(data,o){apiTick=1;setTimeout(function(){apiTick=0},0);if(!valid(o))return invalid();return post('submitted',data)},
+validate:function(el){return typeof qfValidate!=='function'||qfValidate(el||d)},
 skip:function(){apiTick=1;setTimeout(function(){apiTick=0},0);return post('declined',null)},
 get editing(){return editing},get locked(){return locked}};
 addEventListener('message',function(e){var m=e.data;if(e.source!==P||!m||m.__qfRender!==1)return;
 if(m.type==='theme'){var s=d.getElementById('qf-theme');if(s)s.textContent=m.css;de.setAttribute('data-theme',m.mode==='light'?'light':'dark');soon()}
 else if(m.type==='answer-ack'){var w=waits[m.req];if(!w)return;delete waits[m.req];if(m.ok){clearError();if(m.answer){if(m.answer.status!=='draft')setAnswer(m.answer,false);else window.qf.answer=m.answer}w.res(m.answer||null)}else{showError(m.error||'The answer could not be saved.');w.rej(new Error(m.error||'not saved'))}}
 else if(m.type==='answer'){setAnswer(m.answer||null,m.editing)}
+else if(m.type==='request-submit'){if(typeof qfRequestSubmit==='function')qfRequestSubmit()}
 else if(m.type==='edit'){editing=true;if(!manual)lockFields(false);try{window.dispatchEvent(new CustomEvent('qf:edit',{detail:window.qf.answer}))}catch(e){}}});
 addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
 var h=a.getAttribute('href')||'';if(h.charAt(0)==='#')return;e.preventDefault();send({type:'link',href:a.href})},true);
@@ -189,7 +216,7 @@ function start(){if(window.ResizeObserver){var r=new ResizeObserver(soon);r.obse
 if(window.MutationObserver)new MutationObserver(soon).observe(de,{subtree:true,childList:true,attributes:true,characterData:true});
 addEventListener('load',function(){soon();if(INIT.scrollY>0)requestAnimationFrame(function(){window.scrollTo(0,INIT.scrollY)})});
 addEventListener('resize',soon);if(d.fonts&&d.fonts.ready)d.fonts.ready.then(soon);
-if(d.querySelector('meta[name="qf-answers"][content="manual"]'))manual=true;if(fields().length||d.querySelector('form'))used();if(INIT.answer)used();
+if(d.querySelector('meta[name="qf-answers"][content="manual"]'))manual=true;if(typeof qfFormsStart==='function')qfFormsStart();if(fields().length||d.querySelector('form'))used();if(INIT.answer)used();
 setAnswer(INIT.answer,INIT.editing);soon()}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',start);else start();
 })();`
@@ -200,11 +227,17 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',start);else st
  * `<head>` after `<html>`); a fragment is wrapped in a document. A missing doctype is added
  * (no quirks mode).
  */
-export function buildPageHtml(html: string, mode: ThemeMode, tokens: ThemeTokens, maxHeight = 1600, init: PageInit = NO_INIT): string {
+export function buildPageHtml(html: string, mode: ThemeMode, tokens: ThemeTokens, maxHeight = 1600, init: PageInit = NO_INIT, assets: PageAssets = NO_ASSETS): string {
+  const kit = usesKit(html) && !!assets.kitJs
+  // The page's own `</style>` / `</script>` cannot appear in the assets (they are our files).
   const inject =
     `<meta charset="utf-8"><meta name="color-scheme" content="${mode}">` +
     `<style id="qf-theme">${themeCss(mode, tokens)}</style><style id="qf-base">${BASE_CSS}</style>` +
-    `<script>${bridgeScript(mode, maxHeight, init)}</script>`
+    (assets.formsCss ? `<style id="qf-forms">${assets.formsCss}</style>` : '') +
+    (kit ? `<style id="qf-kit">${assets.kitCss}</style>` : '') +
+    `<script>${bridgeScript(mode, maxHeight, init, assets.formsJs)}</script>` +
+    (kit ? `<script>(function(){${assets.kitJs}
+})();</script>` : '')
   const body = html.replace(/^﻿/, '')
   const doctype = /^\s*<!doctype/i.test(body) ? '' : '<!doctype html>\n'
   const head = /<head(?:\s[^>]*)?>/i.exec(body)
@@ -221,6 +254,8 @@ export type PageMessage =
   | { type: 'uses-answers' }
   | { type: 'answer-save'; req: number; status: 'draft' | 'submitted' | 'declined'; data: unknown }
   | { type: 'scroll'; y: number }
+  | { type: 'submit-state'; can: boolean; top: number | null; bottom: number | null; label: string }
+  | { type: 'reveal'; top: number; bottom: number }
 
 /** A message from the page / frame, or null when it is not one of ours. */
 export function readMessage(data: unknown): PageMessage | null {
@@ -232,6 +267,12 @@ export function readMessage(data: unknown): PageMessage | null {
   if (m.type === 'link' && typeof m.href === 'string') return { type: 'link', href: m.href }
   if (m.type === 'uses-answers') return { type: 'uses-answers' }
   if (m.type === 'scroll' && typeof m.y === 'number' && Number.isFinite(m.y)) return { type: 'scroll', y: Math.max(0, m.y) }
+  if (m.type === 'submit-state' && typeof m.can === 'boolean') {
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+    return { type: 'submit-state', can: m.can, top: n(m.top), bottom: n(m.bottom), label: typeof m.label === 'string' ? m.label.slice(0, 40) : 'Submit' }
+  }
+  if (m.type === 'reveal' && typeof m.top === 'number' && typeof m.bottom === 'number' && Number.isFinite(m.top) && Number.isFinite(m.bottom))
+    return { type: 'reveal', top: m.top, bottom: m.bottom }
   if (m.type === 'answer-save' && typeof m.req === 'number' && (m.status === 'draft' || m.status === 'submitted' || m.status === 'declined'))
     return { type: 'answer-save', req: m.req, status: m.status, data: m.data ?? null }
   return null

@@ -1,0 +1,112 @@
+<!doctype html>
+<html>
+<head>
+<title>Page kit gallery</title>
+<!-- Every component of the Agent Chat page kit (src/show/kit). Show it with
+     `quadflow show plugins/agent-chat/docs/examples/kit-gallery.html`. -->
+<style>
+  h2 { font-size: 15px; margin: 26px 0 10px; color: var(--qf-muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700 }
+  h2:first-of-type { margin-top: 4px }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px }
+  .demo-img { display: grid; place-items: center; height: 180px; font-size: 22px; font-weight: 700; color: #fff }
+</style>
+</head>
+<body>
+<h2>Stats</h2>
+<qf-stats>
+  <qf-stat label="Weekly active users" value="12.9K" delta="+8.2%" vs="last week" trend="8,9,9.5,10,10.4,11,11.8,12.9"></qf-stat>
+  <qf-stat label="p95 latency" value="182 ms" delta="-14%" good="down" vs="last week" trend="240,232,220,214,200,190,186,182"></qf-stat>
+  <qf-stat label="Error rate" value="0.42%" delta="+0.09%" good="down" vs="yesterday" trend="0.3,0.31,0.33,0.32,0.36,0.4,0.42"></qf-stat>
+  <qf-stat label="Open issues" value="37" delta="0" note="unchanged"></qf-stat>
+</qf-stats>
+
+<h2>Bars</h2>
+<div class="two">
+  <qf-bar-chart title="Bundle size by package" subtitle="KB, minified" unit="KB">
+    <script type="application/json">{"core": 412, "ui": 188, "plugin-api": 64, "agent-chat": 236, "editor": 301}</script>
+  </qf-bar-chart>
+  <qf-bar-chart title="Requests by region" stacked>
+    <script type="application/json">{"labels": ["Mon", "Tue", "Wed", "Thu", "Fri"], "series": [{"name": "Americas", "values": [120, 180, 90, 210, 160]}, {"name": "Europe", "values": [80, 95, 70, 120, 110]}, {"name": "Asia", "values": [40, 55, 60, 52, 70]}]}</script>
+  </qf-bar-chart>
+</div>
+<qf-bar-chart title="Test time by suite" horizontal unit="s">
+  <script type="application/json">{"labels": ["core unit", "plugin builds", "bindings drift", "GUI e2e", "clippy"], "series": [{"name": "Before", "values": [42, 96, 18, 410, 75]}, {"name": "After", "values": [38, 61, 17, 288, 74]}]}</script>
+</qf-bar-chart>
+
+<h2>Lines and donut</h2>
+<qf-line-chart title="Daily sign-ups" subtitle="Last 14 days" area>
+  <script type="application/json">{"labels": ["Dec 2","Dec 3","Dec 4","Dec 5","Dec 6","Dec 7","Dec 8","Dec 9","Dec 10","Dec 11","Dec 12","Dec 13","Dec 14","Dec 15"],
+  "series": [{"name": "Organic", "values": [120,132,128,150,170,160,182,190,205,198,220,236,240,262]}, {"name": "Referral", "values": [60,58,66,70,64,72,80,78,85,92,90,98,104,110]}]}</script>
+</qf-line-chart>
+<qf-donut title="Where the time goes" unit="h" center-label="hours">
+  <script type="application/json">{"Building": 14, "Reviewing": 6, "Meetings": 4.5, "Waiting on CI": 2, "Docs": 3}</script>
+</qf-donut>
+<p>Inline trend: CPU <qf-sparkline values="12,18,15,22,30,26,35,32,41"></qf-sparkline> memory <qf-sparkline area values="40,41,43,42,45,44,46,47,47"></qf-sparkline></p>
+
+<h2>Table</h2>
+<qf-table name="packages" selectable filter="Filter packages…" max-height="260">
+  <script type="application/json">{"columns": [{"key": "name", "label": "Package"}, {"key": "kb", "label": "Size (KB)"}, {"key": "deps", "label": "Deps"}, {"key": "owner", "label": "Owner"}],
+  "rows": [{"id": "core", "name": "core", "kb": 412, "deps": 18, "owner": "shell"}, {"id": "ui", "name": "ui", "kb": 188, "deps": 9, "owner": "design"}, {"id": "api", "name": "plugin-api", "kb": 64, "deps": 2, "owner": "platform"},
+  {"id": "chat", "name": "agent-chat", "kb": 236, "deps": 12, "owner": "agents"}, {"id": "ed", "name": "editor", "kb": 301, "deps": 21, "owner": "tools"}, {"id": "gh", "name": "github", "kb": 97, "deps": 6, "owner": "tools"},
+  {"id": "ship", "name": "ship", "kb": 143, "deps": 11, "owner": "release"}, {"id": "ideas", "name": "ideas", "kb": 58, "deps": 3, "owner": "tools"}]}</script>
+</qf-table>
+
+<h2>Choose</h2>
+<qf-options name="plan">
+  <script type="application/json">{"options": [
+    {"id": "patch", "title": "Patch in place", "summary": "Fix the parser where it breaks.", "pros": ["Smallest diff", "Ships today"], "cons": ["Leaves the duplicate logic"], "facts": {"Effort": "2 h", "Risk": "Low"}},
+    {"id": "extract", "title": "Extract a module", "summary": "One parser for the chat and the CLI.", "recommended": true, "pros": ["One place to fix", "Unit-testable"], "cons": ["Touches 6 files"], "facts": {"Effort": "1 day", "Risk": "Medium"}},
+    {"id": "rewrite", "title": "Rewrite", "summary": "A streaming parser from scratch.", "pros": ["Fastest at runtime"], "cons": ["Big change", "New bugs likely"], "facts": {"Effort": "1 week", "Risk": "High"}}]}</script>
+</qf-options>
+
+<h2>Rank and sort</h2>
+  <qf-rank name="priorities">
+    <script type="application/json">[{"id": "perf", "label": "Startup time", "desc": "Cold start under 1 s"}, {"id": "a11y", "label": "Keyboard access"}, {"id": "docs", "label": "Plugin docs", "desc": "Authoring guide and examples"}, {"id": "i18n", "label": "Translations"}]</script>
+  </qf-rank>
+  <qf-kanban name="board">
+    <script type="application/json">{"columns": [{"id": "now", "title": "Now", "cards": [{"id": "c1", "title": "Sticky submit", "desc": "Long forms keep Submit in view", "tag": "forms"}, {"id": "c2", "title": "Required fields"}]},
+      {"id": "next", "title": "Next", "cards": [{"id": "c3", "title": "Kanban answers", "tag": "kit"}]}, {"id": "later", "title": "Later", "cards": []}]}</script>
+  </qf-kanban>
+
+<h2>Small answers</h2>
+<div class="two">
+  <div>
+    <qf-slider name="budget" label="Weekly time budget" min="0" max="40" step="1" value="12" unit="h"></qf-slider>
+    <qf-rating name="ux" label="How does it feel?" labels="Clunky|Meh|Fine|Good|Delightful"></qf-rating>
+  </div>
+  <div>
+    <label style="display:block;font-weight:500;font-size:13px;margin-bottom:6px">Labels for this release</label>
+    <qf-tags name="labels" value="forms,kit" suggestions="charts,a11y,docs,perf"></qf-tags>
+  </div>
+</div>
+
+<h2>Compare and plan</h2>
+<qf-compare before-label="Before" after-label="After">
+  <div data-before class="demo-img" style="background:linear-gradient(135deg,#55606e,#2f3640)">Plain inputs</div>
+  <div data-after class="demo-img" style="background:linear-gradient(135deg,var(--qf-series-1),var(--qf-series-7))">Styled form</div>
+</qf-compare>
+<qf-timeline>
+  <script type="application/json">[{"date": "Dec 12", "title": "Answers to pages", "desc": "qf.save / qf.submit and plain forms", "status": "done"}, {"date": "Dec 16", "title": "Form look and the kit", "desc": "Choices styled by content; charts, tables, rank, kanban", "status": "now"},
+  {"date": "Dec 20", "title": "Release 2.7", "status": "risk", "desc": "Waiting on signing"}, {"date": "Jan", "title": "Plugin gallery", "status": "next"}]</script>
+</qf-timeline>
+
+<h2>Notes, tabs, code</h2>
+<qf-callout type="tip" heading="Pick one convention">Data goes in a JSON <code>&lt;script&gt;</code> child; options are attributes.</qf-callout>
+<qf-callout type="warn" heading="Breaking change">The <code>qf.answer</code> shape changes in 0.6.</qf-callout>
+<qf-tabs>
+  <div data-tab="Overview"><p>Tabs keep long pages short. Arrow keys move between them.</p></div>
+  <div data-tab="Details"><details open><summary>What is styled automatically</summary><p>Inputs, selects, buttons, fieldsets, choice groups and these collapsible sections.</p></details><details><summary>What is not</summary><p>Anything inside <code>class="qf-plain"</code>.</p></details></div>
+  <div data-tab="Code">
+    <qf-code lang="html" lines>
+&lt;qf-bar-chart title="Bundle size" unit="KB"&gt;
+  &lt;script type="application/json"&gt;{"core": 412, "ui": 188}&lt;/script&gt;
+&lt;/qf-bar-chart&gt;
+</qf-code>
+  </div>
+</qf-tabs>
+<qf-diff filename="src/show/answers.ts">
+  <script type="application/json">{"before": "const final = p.status !== 'draft'\nset(e, {\n  offerTell: p.status === 'submitted' ? !e.snap.waiting : false,\n})", "after": "const final = p.status !== 'draft'\nset(e, {\n  tellDismissed: final ? false : e.snap.tellDismissed,\n})"}</script>
+</qf-diff>
+<form><button>Submit</button></form>
+</body>
+</html>

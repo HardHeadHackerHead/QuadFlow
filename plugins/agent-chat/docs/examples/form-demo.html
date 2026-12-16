@@ -1,0 +1,54 @@
+<!doctype html>
+<html>
+<head>
+<title>Plan the release</title>
+<!-- A plain form with no styling of its own: Agent Chat styles it (choices by content, required
+     marks, inline errors, a submit row that stays in view). -->
+</head>
+<body>
+<form>
+  <h2>Plan the release</h2>
+  <p>A few questions before I cut 2.7.</p>
+  <label>Release name <input name="name" placeholder="e.g. Winter update" required></label>
+
+  <fieldset>
+    <legend>Channel</legend>
+    <label><input type="radio" name="channel" value="stable" required> Stable</label>
+    <label><input type="radio" name="channel" value="beta"> Beta</label>
+    <label><input type="radio" name="channel" value="nightly"> Nightly</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Platforms</legend>
+    <label><input type="checkbox" name="platforms" value="win" checked> Windows</label>
+    <label><input type="checkbox" name="platforms" value="mac"> macOS</label>
+    <label><input type="checkbox" name="platforms" value="linux"> Linux</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>How should the update roll out?</legend>
+    <label><input type="radio" name="rollout" value="all" required> Everyone at once <small>Fastest; a bad build reaches everyone.</small></label>
+    <label><input type="radio" name="rollout" value="staged"> Staged <small>10% → 50% → 100% over three days.</small></label>
+    <label><input type="radio" name="rollout" value="opt-in"> Opt-in first <small>Only users on the beta channel for a week.</small></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Notes in the changelog</legend>
+    <label><input type="checkbox" name="notes" value="forms"> Styled forms</label>
+    <label><input type="checkbox" name="notes" value="kit"> Page kit components</label>
+    <label><input type="checkbox" name="notes" value="tell"> "Tell the agent" after submitting</label>
+    <label><input type="checkbox" name="notes" value="palette"> New chart palette</label>
+    <label><input type="checkbox" name="notes" value="perf"> Faster startup</label>
+    <label><input type="checkbox" name="notes" value="fixes"> Bug fixes</label>
+    <label><input type="checkbox" name="notes" value="docs"> Docs</label>
+  </fieldset>
+
+  <label>Target date <input type="date" name="date" required></label>
+  <label>Risk level
+    <select name="risk"><option value="">Choose…</option><option>Low</option><option>Medium</option><option>High</option></select>
+  </label>
+  <label>Anything else? <textarea name="extra" placeholder="Optional"></textarea></label>
+  <div><button type="button" class="qf-ghost">Reset</button> <button>Submit plan</button></div>
+</form>
+</body>
+</html>

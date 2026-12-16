@@ -1,0 +1,204 @@
+/* Agent Chat page forms: theme-matched defaults for every page (forms.js adds class qf-f to <html>).
+   Every rule has zero specificity (:where), so the page's own CSS always wins. Opt out with
+   <meta name="qf-style" content="none">, or class="qf-plain" on a part of the page. */
+:root {
+  --qf-r: 8px;
+  --qf-ring: 0 0 0 3px color-mix(in srgb, var(--qf-accent) 28%, transparent);
+  --qf-field: color-mix(in srgb, var(--qf-surface) 70%, var(--qf-bg));
+  --qf-line: color-mix(in srgb, var(--qf-border) 70%, var(--qf-text) 12%);
+  --qf-hover: color-mix(in srgb, var(--qf-text) 5%, transparent);
+  --qf-on-accent: #fff;
+}
+@scope (.qf-f) to (.qf-plain) {
+  :where(form) { display: grid; gap: 14px; margin: 0 }
+  :where(form > br) { display: none }
+  :where(h1, h2, h3) { line-height: 1.25; margin: 0 0 6px }
+  :where(p) { margin: 0 0 8px }
+  :where(label) { color: var(--qf-text); font-weight: 500 }
+  :where(label:has(> input:not([type=radio], [type=checkbox], [type=hidden], [type=range]), > select, > textarea)) {
+    display: grid; gap: 6px; font-size: 13px
+  }
+  :where(input:not([type=radio], [type=checkbox], [type=range], [type=color], [type=file], [type=submit], [type=button], [type=reset], [type=image]), select, textarea) {
+    box-sizing: border-box; width: 100%; min-height: 36px; padding: 7px 11px; border: 1px solid var(--qf-line);
+    border-radius: var(--qf-r); background: var(--qf-field); color: var(--qf-text); font: inherit; font-weight: 400;
+    font-size: 14px; line-height: 1.4; outline: none; transition: border-color .15s, box-shadow .15s, background .15s
+  }
+  :where(textarea) { min-height: 84px; resize: vertical }
+  :where(select) {
+    appearance: none; padding-right: 32px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--qf-muted) 50%), linear-gradient(135deg, var(--qf-muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat
+  }
+  :where(select[multiple]) { background-image: none; padding-right: 11px; min-height: 96px }
+  :where(input, select, textarea)::placeholder { color: var(--qf-muted); opacity: .8 }
+  :where(input:not([type=radio], [type=checkbox], [type=range]), select, textarea):hover { border-color: color-mix(in srgb, var(--qf-text) 30%, var(--qf-border)) }
+  :where(input:not([type=radio], [type=checkbox], [type=range]), select, textarea):focus { border-color: var(--qf-accent); box-shadow: var(--qf-ring); background: var(--qf-bg) }
+  :where(input, select, textarea):disabled { opacity: .6; cursor: not-allowed }
+  :where([aria-invalid=true]:not([type=radio], [type=checkbox])) { border-color: var(--qf-bad) }
+  :where([aria-invalid=true]:not([type=radio], [type=checkbox])):focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--qf-bad) 25%, transparent) }
+
+  /* Radio / checkbox (drawn; stays a real input). */
+  :where(input[type=radio], input[type=checkbox]) {
+    appearance: none; flex: none; width: 17px; height: 17px; margin: 0 8px 0 0; vertical-align: -3px; border: 1.5px solid var(--qf-line);
+    background: var(--qf-field) center / 11px no-repeat; cursor: pointer; transition: background-color .12s, border-color .12s, box-shadow .12s
+  }
+  :where(input[type=checkbox]) { border-radius: 5px }
+  :where(input[type=radio]) { border-radius: 50% }
+  :where(input[type=checkbox]:checked) {
+    background-color: var(--qf-accent); border-color: var(--qf-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  }
+  :where(input[type=radio]:checked) { border-color: var(--qf-accent); background: var(--qf-accent); box-shadow: inset 0 0 0 3.5px var(--qf-field) }
+  :where(input[type=radio], input[type=checkbox]):focus-visible { outline: none; box-shadow: var(--qf-ring) }
+  :where(input[type=radio]:checked, input[type=checkbox]:checked):focus-visible { box-shadow: inset 0 0 0 3.5px var(--qf-field), var(--qf-ring) }
+  :where(label:has(> input[type=radio], > input[type=checkbox])) { display: flex; align-items: center; gap: 0; cursor: pointer; font-weight: 400; padding: 3px 0 }
+
+  /* Range */
+  :where(input[type=range]) { appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; margin: 0 }
+  :where(input[type=range])::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--qf-text) 14%, transparent) }
+  :where(input[type=range])::-webkit-slider-thumb {
+    appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--qf-accent);
+    border: 3px solid var(--qf-bg); box-shadow: 0 0 0 1px var(--qf-accent), 0 1px 4px rgba(0, 0, 0, .25)
+  }
+  :where(input[type=range]):focus-visible { outline: none }
+  :where(input[type=range]):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--qf-accent), var(--qf-ring) }
+
+  /* Fieldsets */
+  :where(fieldset) { margin: 0; padding: 12px 16px 16px; border: 1px solid var(--qf-border); border-radius: 12px; display: grid; gap: 10px; min-width: 0 }
+  :where(legend) { padding: 0 6px; margin-left: -6px; font-weight: 600; font-size: 13.5px }
+
+  /* Buttons: the submit button is primary, others secondary, .qf-ghost / .qf-danger variants. */
+  :where(button, input[type=submit], input[type=button], input[type=reset]) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 16px;
+    border-radius: var(--qf-r); border: 1px solid var(--qf-line); background: var(--qf-surface); color: var(--qf-text);
+    font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s, transform .05s, filter .15s
+  }
+  :where(button, input[type=submit], input[type=button], input[type=reset]):hover { background: color-mix(in srgb, var(--qf-text) 7%, var(--qf-surface)) }
+  :where(button, input[type=submit], input[type=button], input[type=reset]):active { transform: translateY(1px) }
+  :where(button, input[type=submit], input[type=button], input[type=reset]):focus-visible { outline: none; box-shadow: var(--qf-ring) }
+  :where(button, input[type=submit], input[type=button], input[type=reset]):disabled { opacity: .55; cursor: not-allowed; transform: none }
+  :where(form button:not([type]), button[type=submit], input[type=submit], button.qf-primary) {
+    background: var(--qf-accent); border-color: var(--qf-accent); color: var(--qf-on-accent);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .14)
+  }
+  :where(form button:not([type]), button[type=submit], input[type=submit], button.qf-primary):hover { background: var(--qf-accent); filter: brightness(1.08) }
+  :where(button.qf-ghost) { background: transparent; border-color: transparent; color: var(--qf-muted) }
+  :where(button.qf-ghost):hover { background: var(--qf-hover); color: var(--qf-text) }
+  :where(button.qf-danger) { color: var(--qf-bad); border-color: color-mix(in srgb, var(--qf-bad) 40%, transparent) }
+
+  /* The submit row: sticks to the bottom while the page scrolls inside its frame. */
+  :where(.qf-actions) {
+    position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+    margin: 2px 0 0; padding: 10px 0; border-top: 1px solid transparent; transition: background .15s, border-color .15s, box-shadow .15s
+  }
+  :where(body > form > .qf-actions, body > form > fieldset ~ .qf-actions) { margin-inline: -16px; padding-inline: 16px }
+  :where(.qf-actions[data-qf-stuck]) {
+    background: color-mix(in srgb, var(--qf-bg) 88%, transparent); backdrop-filter: blur(8px); border-top-color: var(--qf-border);
+    box-shadow: 0 -6px 16px -10px rgba(0, 0, 0, .35)
+  }
+
+  /* Choice groups (forms.js sets data-qf-cs). */
+  :where(.qf-choices) { min-width: 0 }
+  :where(.qf-choices > br) { display: none }
+  :where(.qf-choices > :not(label)) { display: contents }
+  :where(.qf-choices .qf-desc) { display: block; color: var(--qf-muted); font-size: 12.5px; font-weight: 400; line-height: 1.45; margin: 0 }
+  :where([data-qf-cs=segmented], [data-qf-cs=pills], [data-qf-cs=cards]) :where(.qf-opt > input) {
+    /* Over the whole option, invisible: a click lands on the real input. */
+    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer
+  }
+  /* segmented */
+  :where([data-qf-cs=segmented]) {
+    display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--qf-text) 7%, transparent);
+    border: 1px solid var(--qf-border); max-width: 100%; box-sizing: border-box
+  }
+  :where([data-qf-cs=segmented] .qf-opt) {
+    position: relative; flex: 1 1 auto; justify-content: center; padding: 6px 14px; border-radius: 7px; font-size: 13.5px; font-weight: 500;
+    color: var(--qf-muted); white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; user-select: none
+  }
+  :where([data-qf-cs=segmented] .qf-opt:hover) { color: var(--qf-text) }
+  :where([data-qf-cs=segmented] .qf-opt:has(> input:checked)) {
+    background: var(--qf-bg); color: var(--qf-text); box-shadow: 0 1px 3px rgba(0, 0, 0, .2), 0 0 0 1px color-mix(in srgb, var(--qf-border) 80%, transparent)
+  }
+  /* pills */
+  :where([data-qf-cs=pills]) { display: flex; flex-wrap: wrap; gap: 8px }
+  :where([data-qf-cs=pills] .qf-opt) {
+    position: relative; padding: 5px 14px 5px 12px; border-radius: 999px; border: 1px solid var(--qf-line); background: var(--qf-field);
+    font-size: 13.5px; transition: background .15s, border-color .15s, color .15s; user-select: none
+  }
+  :where([data-qf-cs=pills] .qf-opt)::before {
+    content: '+'; display: inline-block; width: 12px; margin-right: 4px; color: var(--qf-muted); font-weight: 600; text-align: center
+  }
+  :where([data-qf-cs=pills] .qf-opt:hover) { border-color: color-mix(in srgb, var(--qf-text) 30%, var(--qf-border)) }
+  :where([data-qf-cs=pills] .qf-opt:has(> input:checked)) {
+    background: color-mix(in srgb, var(--qf-accent) 16%, var(--qf-field)); border-color: var(--qf-accent); color: var(--qf-text)
+  }
+  :where([data-qf-cs=pills] .qf-opt:has(> input:checked))::before { content: '✓'; color: var(--qf-accent) }
+  /* cards */
+  :where([data-qf-cs=cards]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px }
+  :where([data-qf-cs=cards] .qf-opt) {
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 40px 14px 14px; border-radius: 12px;
+    border: 1px solid var(--qf-line); background: var(--qf-field); transition: border-color .15s, background .15s, box-shadow .15s, transform .15s
+  }
+  :where([data-qf-cs=cards] .qf-opt-t) { font-weight: 600; font-size: 14px; line-height: 1.3 }
+  :where([data-qf-cs=cards] .qf-opt)::after {
+    content: ''; position: absolute; top: 13px; right: 13px; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
+    border: 1.5px solid var(--qf-line); transition: all .15s
+  }
+  :where([data-qf-cs=cards][role=radiogroup] .qf-opt), :where([data-qf-cs=cards] .qf-opt) { cursor: pointer }
+  :where([data-qf-cs=cards] .qf-opt:has(> input[type=checkbox]))::after { border-radius: 5px }
+  :where([data-qf-cs=cards] .qf-opt:hover) { border-color: color-mix(in srgb, var(--qf-text) 30%, var(--qf-border)); transform: translateY(-1px) }
+  :where([data-qf-cs=cards] .qf-opt:has(> input:checked)) {
+    border-color: var(--qf-accent); background: color-mix(in srgb, var(--qf-accent) 9%, var(--qf-field));
+    box-shadow: 0 0 0 1px var(--qf-accent), 0 6px 18px -10px color-mix(in srgb, var(--qf-accent) 70%, transparent)
+  }
+  :where([data-qf-cs=cards] .qf-opt:has(> input:checked))::after {
+    border-color: var(--qf-accent); background: var(--qf-accent) center / 11px no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  }
+  /* list */
+  :where([data-qf-cs=list]) { display: grid; border: 1px solid var(--qf-border); border-radius: 10px; overflow: hidden; background: var(--qf-field) }
+  :where([data-qf-cs=list] .qf-opt) { display: flex; align-items: flex-start; padding: 9px 12px; border-top: 1px solid var(--qf-border); transition: background .12s }
+  :where([data-qf-cs=list] .qf-opt:first-of-type), :where([data-qf-cs=list] > :first-child .qf-opt) { border-top: 0 }
+  :where([data-qf-cs=list] .qf-opt > input) { margin-top: 2px }
+  :where([data-qf-cs=list] .qf-opt:hover) { background: var(--qf-hover) }
+  :where([data-qf-cs=list] .qf-opt:has(> input:checked)) { background: color-mix(in srgb, var(--qf-accent) 9%, transparent) }
+  :where([data-qf-cs=list] .qf-opt .qf-desc) { margin-left: 0 }
+  :where([data-qf-cs=list] .qf-opt:has(.qf-desc)) { flex-wrap: wrap }
+  :where([data-qf-cs=list] .qf-opt .qf-desc) { flex-basis: 100%; padding-left: 25px }
+  /* keyboard focus on hidden inputs shows on their label */
+  :where([data-qf-cs] .qf-opt:has(> input:focus-visible)) { outline: 2px solid var(--qf-accent); outline-offset: 2px }
+  :where([data-qf-cs=list] .qf-opt:has(> input:focus-visible)) { outline-offset: -2px }
+  :where(.qf-choices[data-qf-invalid]) { box-shadow: 0 0 0 1px var(--qf-bad); border-radius: 10px }
+
+  /* Collapsible sections */
+  :where(details) { border: 1px solid var(--qf-border); border-radius: 10px; background: var(--qf-surface); margin: 0 0 10px }
+  :where(details > summary) {
+    list-style: none; cursor: pointer; padding: 10px 14px 10px 36px; position: relative; font-weight: 600; border-radius: 10px; user-select: none
+  }
+  :where(details > summary)::-webkit-details-marker { display: none }
+  :where(details > summary)::before {
+    content: ''; position: absolute; left: 15px; top: 50%; width: 6px; height: 6px; margin-top: -4px; border: solid var(--qf-muted);
+    border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .18s
+  }
+  :where(details[open] > summary)::before { transform: rotate(45deg); margin-top: -5px }
+  :where(details > summary):hover { background: var(--qf-hover) }
+  :where(details > summary):focus-visible { outline: none; box-shadow: var(--qf-ring) }
+  :where(details[open] > summary) { border-bottom: 1px solid var(--qf-border); border-radius: 10px 10px 0 0 }
+  :where(details > :not(summary)) { margin-left: 14px; margin-right: 14px }
+  :where(details > :not(summary):first-of-type) { margin-top: 10px }
+  :where(details > :last-child:not(summary)) { margin-bottom: 12px }
+  :where(hr) { border: 0; border-top: 1px solid var(--qf-border); margin: 14px 0 }
+  :where(kbd) { padding: 1px 6px; border: 1px solid var(--qf-border); border-bottom-width: 2px; border-radius: 5px; font-size: 12px; background: var(--qf-surface) }
+}
+/* Required marks and errors (also on unstyled pages). */
+:where([data-qf-req])::after { content: ' *'; color: var(--qf-bad); font-weight: 600 }
+:where(.qf-err) {
+  display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--qf-bad); font-size: 12.5px; font-weight: 500; line-height: 1.4;
+  animation: qf-err-in .18s ease-out
+}
+:where(.qf-err)::before {
+  content: '!'; display: inline-grid; place-items: center; flex: none; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--qf-bad); color: var(--qf-bg); font-size: 11px; font-weight: 800
+}
+@keyframes qf-err-in { from { opacity: 0; transform: translateY(-3px) } }
+@media (prefers-reduced-motion: reduce) { :where(.qf-f *) { transition: none !important; animation: none !important } }
