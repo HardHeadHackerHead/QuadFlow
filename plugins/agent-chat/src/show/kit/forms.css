@@ -51,7 +51,19 @@
   :where(input[type=radio]:checked) { border-color: var(--qf-accent); background: var(--qf-accent); box-shadow: inset 0 0 0 3.5px var(--qf-field) }
   :where(input[type=radio], input[type=checkbox]):focus-visible { outline: none; box-shadow: var(--qf-ring) }
   :where(input[type=radio]:checked, input[type=checkbox]:checked):focus-visible { box-shadow: inset 0 0 0 3.5px var(--qf-field), var(--qf-ring) }
-  :where(label:has(> input[type=radio], > input[type=checkbox])) { display: flex; align-items: center; gap: 0; cursor: pointer; font-weight: 400; padding: 3px 0 }
+  :where(label:has(> input[type=radio], > input[type=checkbox])) { display: flex; align-items: flex-start; gap: 0; cursor: pointer; font-weight: 400; padding: 3px 0; line-height: 1.45 }
+  :where(label:has(> input[type=radio], > input[type=checkbox]) > input) { margin-top: 1px }
+  :where(label > .qf-opt-t) { min-width: 0; overflow-wrap: anywhere }
+  :where(label:has(> input[type=radio], > input[type=checkbox])) :where(.qf-desc) { display: block; color: var(--qf-muted); font-size: 12.5px; line-height: 1.45 }
+
+  /* Inline code, also inside labels and descriptions. */
+  :where(code, kbd, samp) { font-family: var(--qf-mono); font-size: .88em }
+  :where(:not(pre) > code) {
+    padding: .08em .38em; border-radius: 5px; background: color-mix(in srgb, var(--qf-text) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--qf-border) 70%, transparent); overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone
+  }
+  :where(.qf-desc code) { font-size: .92em; color: color-mix(in srgb, var(--qf-text) 80%, var(--qf-muted)) }
+  :where(pre) { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--qf-border); border-radius: var(--qf-r); background: var(--qf-surface); overflow: auto; font-size: 12.5px }
 
   /* Range */
   :where(input[type=range]) { appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; margin: 0 }
@@ -104,8 +116,10 @@
   :where(.qf-choices .qf-desc) { display: block; color: var(--qf-muted); font-size: 12.5px; font-weight: 400; line-height: 1.45; margin: 0 }
   :where([data-qf-cs=segmented], [data-qf-cs=pills], [data-qf-cs=cards]) :where(.qf-opt > input) {
     /* Over the whole option, invisible: a click lands on the real input. */
-    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer
+    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; border-radius: 0
   }
+  /* Disabled (an answered page) keeps it invisible: :disabled outweighs the :where above. */
+  :where([data-qf-cs=segmented], [data-qf-cs=pills], [data-qf-cs=cards]) :where(.qf-opt > input):disabled { opacity: 0; cursor: default }
   /* segmented */
   :where([data-qf-cs=segmented]) {
     display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--qf-text) 7%, transparent);
@@ -113,7 +127,7 @@
   }
   :where([data-qf-cs=segmented] .qf-opt) {
     position: relative; flex: 1 1 auto; justify-content: center; padding: 6px 14px; border-radius: 7px; font-size: 13.5px; font-weight: 500;
-    color: var(--qf-muted); white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; user-select: none
+    color: var(--qf-muted); white-space: nowrap; align-items: center; transition: background .15s, color .15s, box-shadow .15s; user-select: none
   }
   :where([data-qf-cs=segmented] .qf-opt:hover) { color: var(--qf-text) }
   :where([data-qf-cs=segmented] .qf-opt:has(> input:checked)) {
@@ -121,6 +135,7 @@
   }
   /* pills */
   :where([data-qf-cs=pills]) { display: flex; flex-wrap: wrap; gap: 8px }
+  :where([data-qf-cs=pills] .qf-opt) { align-items: center }
   :where([data-qf-cs=pills] .qf-opt) {
     position: relative; padding: 5px 14px 5px 12px; border-radius: 999px; border: 1px solid var(--qf-line); background: var(--qf-field);
     font-size: 13.5px; transition: background .15s, border-color .15s, color .15s; user-select: none
@@ -135,11 +150,15 @@
   :where([data-qf-cs=pills] .qf-opt:has(> input:checked))::before { content: '✓'; color: var(--qf-accent) }
   /* cards */
   :where([data-qf-cs=cards]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px }
+  /* Long text, code or several lines: one card per row (forms.js sets data-qf-wide). */
+  :where([data-qf-cs=cards][data-qf-wide]) { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  :where([data-qf-cs=cards][data-qf-wide] .qf-opt) { padding: 12px 44px 12px 14px }
   :where([data-qf-cs=cards] .qf-opt) {
-    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 40px 14px 14px; border-radius: 12px;
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 40px 14px 14px; border-radius: 12px; min-width: 0;
     border: 1px solid var(--qf-line); background: var(--qf-field); transition: border-color .15s, background .15s, box-shadow .15s, transform .15s
   }
-  :where([data-qf-cs=cards] .qf-opt-t) { font-weight: 600; font-size: 14px; line-height: 1.3 }
+  :where([data-qf-cs=cards] .qf-opt-t) { font-weight: 600; font-size: 14px; line-height: 1.35 }
+  :where([data-qf-cs=cards] .qf-desc) { overflow-wrap: anywhere }
   :where([data-qf-cs=cards] .qf-opt)::after {
     content: ''; position: absolute; top: 13px; right: 13px; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
     border: 1.5px solid var(--qf-line); transition: all .15s
@@ -157,17 +176,33 @@
   }
   /* list */
   :where([data-qf-cs=list]) { display: grid; border: 1px solid var(--qf-border); border-radius: 10px; overflow: hidden; background: var(--qf-field) }
-  :where([data-qf-cs=list] .qf-opt) { display: flex; align-items: flex-start; padding: 9px 12px; border-top: 1px solid var(--qf-border); transition: background .12s }
+  :where([data-qf-cs=list] .qf-opt) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 2px; padding: 9px 12px; border-top: 1px solid var(--qf-border); transition: background .12s
+  }
   :where([data-qf-cs=list] .qf-opt:first-of-type), :where([data-qf-cs=list] > :first-child .qf-opt) { border-top: 0 }
   :where([data-qf-cs=list] .qf-opt > input) { margin-top: 2px }
+  :where([data-qf-cs=list] .qf-opt > :not(input)) { grid-column: 2 }
   :where([data-qf-cs=list] .qf-opt:hover) { background: var(--qf-hover) }
   :where([data-qf-cs=list] .qf-opt:has(> input:checked)) { background: color-mix(in srgb, var(--qf-accent) 9%, transparent) }
-  :where([data-qf-cs=list] .qf-opt .qf-desc) { margin-left: 0 }
-  :where([data-qf-cs=list] .qf-opt:has(.qf-desc)) { flex-wrap: wrap }
-  :where([data-qf-cs=list] .qf-opt .qf-desc) { flex-basis: 100%; padding-left: 25px }
+  :where([data-qf-cs=list] .qf-opt)::after { grid-column: 2 }
   /* keyboard focus on hidden inputs shows on their label */
   :where([data-qf-cs] .qf-opt:has(> input:focus-visible)) { outline: 2px solid var(--qf-accent); outline-offset: 2px }
   :where([data-qf-cs=list] .qf-opt:has(> input:focus-visible)) { outline-offset: -2px }
+  /* Answered (the page is locked): same look, no interaction; unpicked options recede. */
+  :where([data-qf-locked] [data-qf-cs] .qf-opt) { cursor: default; transform: none }
+  :where([data-qf-locked] [data-qf-cs] .qf-opt:not(:has(> input:checked))) { opacity: .5 }
+  :where([data-qf-locked] [data-qf-cs=cards] .qf-opt:hover), :where([data-qf-locked] [data-qf-cs=list] .qf-opt:hover) { transform: none; border-color: var(--qf-line) }
+  :where([data-qf-locked] [data-qf-cs=list] .qf-opt:hover) { background: transparent }
+  :where([data-qf-locked] [data-qf-cs=list] .qf-opt:has(> input:checked):hover) { background: color-mix(in srgb, var(--qf-accent) 9%, transparent) }
+  :where([data-qf-locked] [data-qf-cs=cards] .qf-opt:has(> input:checked):hover) { border-color: var(--qf-accent) }
+  :where([data-qf-locked] label:has(> input[type=radio], > input[type=checkbox])) { cursor: default }
+  :where([data-qf-locked] input[type=radio], [data-qf-locked] input[type=checkbox]):disabled { opacity: 1; cursor: default }
+  :where([data-qf-cs=segmented], [data-qf-cs=pills], [data-qf-cs=cards]) :where(.qf-opt > input):disabled { opacity: 0 }
+  :where([data-qf-locked] input:not([type=radio], [type=checkbox]), [data-qf-locked] select, [data-qf-locked] textarea):disabled { opacity: .75; cursor: default; resize: none }
+  /* The submit button of an answered page: quiet (the card's footer says it was answered). */
+  :where([data-qf-locked] .qf-actions) :where(button:not(.qf-ghost), input[type=submit], input[type=button], input[type=reset]):disabled {
+    background: transparent; border-color: var(--qf-border); color: var(--qf-muted); box-shadow: none; filter: none; opacity: .8; cursor: default
+  }
   :where(.qf-choices[data-qf-invalid]) { box-shadow: 0 0 0 1px var(--qf-bad); border-radius: 10px }
 
   /* Collapsible sections */

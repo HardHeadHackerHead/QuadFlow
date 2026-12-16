@@ -12,13 +12,24 @@
  *   button is, so its own bar can offer Submit while that button is out of view.
  */
 var QF_CHOICE_STYLES = { segmented: 1, pills: 1, cards: 1, list: 1 }
-/** The automatic style of a choice group: {type:'radio'|'checkbox', count, maxLen, hasDesc, forced}. */
+/**
+ * The automatic style of a choice group: {type:'radio'|'checkbox', count, maxLen (longest label
+ * text, descriptions left out), hasDesc, descLen (longest description), hasCode (code / kbd in a
+ * label), multiline (a <br> or a block inside a label), forced}. Segmented and pills only for
+ * short one-line labels; anything with a description, code, long or multi-line text is cards or a
+ * list.
+ */
 function qfChoiceStyle(g) {
   if (g.forced && QF_CHOICE_STYLES[g.forced]) return g.forced
   if (g.count < 2) return null
   if (g.hasDesc) return g.count > 6 ? 'list' : 'cards'
-  if (g.count <= 5 && g.maxLen <= 22) return g.type === 'radio' ? 'segmented' : 'pills'
+  if (g.hasCode || g.multiline || g.maxLen > 22) return 'list'
+  if (g.count <= 5) return g.type === 'radio' ? 'segmented' : 'pills'
   return 'list'
+}
+/** Cards with long text go one per row (full width) instead of side by side. */
+function qfChoiceWide(g) {
+  return !!(g.hasCode || g.multiline || (g.descLen || 0) > 70 || g.maxLen > 32)
 }
 var qfFormsSeq = 0
 function qfStyled() { return !d.querySelector('meta[name="qf-style"][content="none"]') }
@@ -70,9 +81,10 @@ function qfStyleGroup(inputs) {
     if (!l.contains(f)) l.insertBefore(f, l.firstChild)
     labels.push(l)
   }
+  if (qfStyled()) for (i = 0; i < labels.length; i++) qfWrapOpt(labels[i])
   var forcedEl = inputs[0].closest('[data-qf-choices]'), forced = forcedEl ? forcedEl.getAttribute('data-qf-choices') : inputs[0].getAttribute('data-qf-choices')
   if (forced === 'none' || forced === 'plain') return
-  var maxLen = 0, hasDesc = false
+  var maxLen = 0, hasDesc = false, descLen = 0, hasCode = false, multiline = false
   for (i = 0; i < labels.length; i++) {
     l = labels[i]
     f = inputs[i]
@@ -83,10 +95,13 @@ function qfStyleGroup(inputs) {
       l.appendChild(s)
     }
     var desc = l.querySelector(QF_DESC_SEL)
-    if (desc) { hasDesc = true; desc.classList.add('qf-desc') }
+    if (desc) { hasDesc = true; desc.classList.add('qf-desc'); descLen = Math.max(descLen, desc.textContent.replace(/\s+/g, ' ').trim().length) }
+    if (l.querySelector('code,kbd,pre,samp')) hasCode = true
+    if (l.querySelector('br,div,ul,ol,pre,table')) multiline = true
     maxLen = Math.max(maxLen, qfOptText(l).length)
   }
-  var style = qfChoiceStyle({ type: inputs[0].type, count: labels.length, maxLen: maxLen, hasDesc: hasDesc, forced: forced })
+  var g = { type: inputs[0].type, count: labels.length, maxLen: maxLen, hasDesc: hasDesc, descLen: descLen, hasCode: hasCode, multiline: multiline, forced: forced }
+  var style = qfChoiceStyle(g)
   if (!style) return
   // The container: the labels' run, or a run of single-label wrappers.
   var items = labels, p = labels[0].parentNode, same = true
@@ -113,26 +128,36 @@ function qfStyleGroup(inputs) {
     for (n = first; n && n !== stop; ) { var nx = n.nextSibling; box.appendChild(n); n = nx }
   }
   box.setAttribute('data-qf-cs', style)
+  if (style === 'cards' && qfChoiceWide(g)) box.setAttribute('data-qf-wide', '')
   box.classList.add('qf-choices')
   if (inputs[0].type === 'radio' && !box.getAttribute('role')) box.setAttribute('role', 'radiogroup')
   for (i = 0; i < labels.length; i++) {
     l = labels[i]
     l.classList.add('qf-opt')
-    if (style === 'cards' && !l.querySelector('.qf-opt-t')) {
-      var t = d.createElement('span')
-      t.className = 'qf-opt-t'
-      var kids = [].slice.call(l.childNodes)
-      for (var j = 0; j < kids.length; j++) {
-        n = kids[j]
-        if (n.nodeType === 1 && (n.tagName === 'INPUT' || n.classList.contains('qf-desc'))) continue
-        t.appendChild(n)
-      }
-      l.insertBefore(t, l.querySelector('.qf-desc'))
-    }
   }
   var req = false
   for (i = 0; i < inputs.length; i++) if (inputs[i].required) req = true
   if (req) qfMarkGroupRequired(box)
+}
+/**
+ * The label's text (everything but its input and description) in one inline span: a flex label
+ * would make each text run and inline element its own item and drop the spaces between them.
+ */
+function qfWrapOpt(l) {
+  if (l.querySelector(':scope > .qf-opt-t')) return
+  var kids = [].slice.call(l.childNodes), t = null, n, j
+  for (j = 0; j < kids.length; j++) {
+    n = kids[j]
+    if (n.nodeType === 1 && (n.tagName === 'INPUT' || n.matches(QF_DESC_SEL))) continue
+    if (n.nodeType !== 1 && n.nodeType !== 3) continue
+    if (!t) { t = d.createElement('span'); t.className = 'qf-opt-t'; l.insertBefore(t, n) }
+    t.appendChild(n)
+  }
+  if (!t) return
+  // Leading / trailing blanks are layout only (the input and the description sit apart already).
+  if (t.firstChild && t.firstChild.nodeType === 3) t.firstChild.textContent = t.firstChild.textContent.replace(/^\s+/, '')
+  if (t.lastChild && t.lastChild.nodeType === 3) t.lastChild.textContent = t.lastChild.textContent.replace(/\s+$/, '')
+  if (!/\S/.test(t.textContent) && !t.querySelector('img,svg')) t.remove()
 }
 function qfGroupHead(box) {
   var fs = box.closest('fieldset')
@@ -349,4 +374,4 @@ function qfFormsStart() {
       setTimeout(function () { qfEnq = 0; qfEnhance() }, 60)
     }).observe(d.body || de, { childList: true, subtree: true })
 }
-if (typeof QF_FORMS_EXPORT === 'function') QF_FORMS_EXPORT({ choiceStyle: qfChoiceStyle })
+if (typeof QF_FORMS_EXPORT === 'function') QF_FORMS_EXPORT({ choiceStyle: qfChoiceStyle, choiceWide: qfChoiceWide })

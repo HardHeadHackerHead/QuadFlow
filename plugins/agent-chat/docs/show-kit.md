@@ -20,8 +20,8 @@ A plain `<form>` needs no script: its named fields are the answer (checkbox grou
 multi-selects become arrays, one checkbox true/false), saved as a draft while the user types and
 sent by Submit; the chat adds Skip. **Forms are styled for you** (theme-matched, light and dark;
 your own CSS wins). Radio / checkbox groups get a look by their content: a few short labels → a
-segmented bar (radio) or pills (checkbox); options with a `<small>` description → cards; more than
-six → a list. Force one with `data-qf-choices="cards|pills|segmented|list"` on the group.
+segmented bar (radio) or pills (checkbox); options with a `<small>` description → cards (one per
+row when the text is long); long labels, inline `<code>` or more than six → a list. Force one with `data-qf-choices="cards|pills|segmented|list"` on the group.
 `required` fields are marked and checked before the answer is sent; the submit row stays in view.
 Opt out with `<meta name="qf-style" content="none">` (page) or `class="qf-plain"` (part).
 

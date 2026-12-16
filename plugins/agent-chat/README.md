@@ -201,7 +201,9 @@ chat never types it to the agent.
   specificity, so the page's own CSS wins; opt out with `<meta name="qf-style" content="none">` or
   `class="qf-plain"`): theme-matched fields, buttons and fieldsets; radio / checkbox groups styled
   by their content — up to five short labels: a segmented bar (radio) or pills (checkbox);
-  options with a description (`<small>`, `.desc`, `data-desc`): cards; more than six: a list;
+  options with a description (`<small>`, `.desc`, `data-desc`): cards (one per row when the text
+  is long or has code); labels with code, over 22 characters or several lines, or more than six: a
+  list;
   `data-qf-choices="cards|pills|segmented|list|none"` forces one. The inputs stay real (invisible
   over the option), so capture, restore and the keyboard keep working. `required` fields are
   marked and checked on submit (errors inline, the first invalid field focused and scrolled into

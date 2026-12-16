@@ -48,6 +48,43 @@ test('choice groups: style by content, forced style wins', () => {
   assert.equal(g({ forced: 'bogus' }), 'segmented')
 })
 
+test('choice groups: descriptions, code, long or multi-line labels are never segmented or pills', () => {
+  const f = forms()
+  const g = (o: Record<string, unknown>) => ({ type: 'radio', count: 3, maxLen: 8, hasDesc: false, descLen: 0, hasCode: false, multiline: false, forced: null, ...o })
+  for (const type of ['radio', 'checkbox']) {
+    // Long descriptions with code (the "Show docs in CLAUDE.md" page): cards, one per row.
+    const docs = g({ type, maxLen: 16, hasDesc: true, descLen: 150, hasCode: true })
+    assert.equal(f.choiceStyle(docs), 'cards')
+    assert.equal(f.choiceWide(docs), true, 'long descriptions stack')
+    // Short descriptions stay side by side.
+    const short = g({ type, maxLen: 14, hasDesc: true, descLen: 42 })
+    assert.equal(f.choiceStyle(short), 'cards')
+    assert.equal(f.choiceWide(short), false)
+    // Code in a short label: a list, not pills.
+    assert.equal(f.choiceStyle(g({ type, count: 2, maxLen: 12, hasCode: true })), 'list')
+    // Long label text (> 40 chars), and anything over 22: a list.
+    assert.equal(f.choiceStyle(g({ type, count: 2, maxLen: 72 })), 'list')
+    assert.equal(f.choiceStyle(g({ type, count: 2, maxLen: 41 })), 'list')
+    assert.equal(f.choiceStyle(g({ type, count: 2, maxLen: 23 })), 'list')
+    // Several lines in a label.
+    assert.equal(f.choiceStyle(g({ type, maxLen: 10, multiline: true })), 'list')
+    // Short one-line labels keep the compact styles.
+    assert.equal(f.choiceStyle(g({ type, maxLen: 22 })), type === 'radio' ? 'segmented' : 'pills')
+  }
+  assert.equal(f.choiceWide(g({ hasDesc: true, maxLen: 40 })), true, 'long titles stack')
+  assert.equal(f.choiceWide(g({ hasDesc: true, multiline: true })), true)
+})
+
+test('choice labels keep the spaces around inline code (text in one inline span)', () => {
+  const css = kitFile('forms.css')
+  const js = kitFile('forms.js')
+  assert.match(js, /function qfWrapOpt\(l\)/)
+  assert.match(js, /qfWrapOpt\(labels\[i\]\)/, 'every choice label is wrapped, whatever its style')
+  // The hidden inputs of cards / pills / segmented stay invisible when the answered page disables them.
+  assert.match(css, /\.qf-opt > input\):disabled \{ opacity: 0/)
+  assert.doesNotMatch(css, /qf-good/, 'no status colour on the form')
+})
+
 test('kit data: series in every accepted shape', () => {
   const K = kit()
   assert.deepEqual(K.series({ labels: ['a', 'b'], series: [{ name: 'X', values: [1, '2'] }] }), { labels: ['a', 'b'], series: [{ name: 'X', values: [1, 2] }] })
