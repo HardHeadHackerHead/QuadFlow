@@ -1,0 +1,217 @@
+/* Shipped as dist/index.css (manifest ui.style); themed with the host's --qf-* tokens. */
+.qf-snitch {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  color: rgb(var(--qf-text));
+  background: rgb(var(--qf-bg));
+  font-size: 12px;
+}
+.qf-snitch__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid rgb(var(--qf-border));
+  flex-shrink: 0;
+}
+.qf-snitch__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.qf-snitch__spacer {
+  flex: 1;
+}
+.qf-snitch__iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+  cursor: pointer;
+}
+.qf-snitch__iconbtn:hover {
+  background: rgb(var(--qf-surface));
+  color: rgb(var(--qf-text));
+}
+.qf-snitch__iconbtn svg {
+  width: 14px;
+  height: 14px;
+}
+.qf-snitch__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.qf-snitch__h {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-snitch__muted {
+  margin: 0 0 6px;
+  color: rgb(var(--qf-text-muted));
+  line-height: 1.45;
+}
+.qf-snitch__notice,
+.qf-snitch__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgb(var(--qf-primary) / 0.4);
+  background: rgb(var(--qf-primary) / 0.08);
+}
+.qf-snitch__error {
+  border-color: rgb(var(--qf-error) / 0.5);
+  background: rgb(var(--qf-error) / 0.08);
+  color: rgb(var(--qf-error));
+}
+.qf-snitch__groups,
+.qf-snitch__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qf-snitch__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 6px;
+  background: rgb(var(--qf-bg-elevated));
+}
+.qf-snitch__launches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qf-snitch__report {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qf-snitch__report:hover,
+.qf-snitch__report--on {
+  background: rgb(var(--qf-surface));
+}
+.qf-snitch__report svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: rgb(var(--qf-text-muted));
+}
+.qf-snitch__path {
+  font-family: var(--qf-font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qf-snitch__date {
+  margin-left: auto;
+  padding-left: 8px;
+  color: rgb(var(--qf-text-muted));
+  white-space: nowrap;
+}
+.qf-snitch__viewer {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 6px;
+  background: rgb(var(--qf-bg-elevated));
+}
+.qf-snitch__viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(var(--qf-border));
+}
+.qf-snitch__credit {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgb(var(--qf-border));
+  color: rgb(var(--qf-text-muted));
+  font-size: 11px;
+  line-height: 1.45;
+}
+.qf-snitch__link {
+  color: rgb(var(--qf-primary));
+  text-decoration: none;
+  cursor: pointer;
+}
+.qf-snitch__link:hover {
+  text-decoration: underline;
+}
+
+/* Toolbar mini widget */
+.qf-snitch-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.qf-snitch-mini__btn {
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid rgb(var(--qf-border));
+  line-height: 16px;
+  cursor: pointer;
+}
+.qf-snitch-mini__btn:hover {
+  background: rgb(var(--qf-primary) / 0.15);
+  border-color: rgb(var(--qf-primary) / 0.5);
+}
+
+/* Settings page */
+.qf-snitch-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+  color: rgb(var(--qf-text));
+  font-size: 13px;
+}
+.qf-snitch-settings__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.qf-snitch-settings__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qf-snitch-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

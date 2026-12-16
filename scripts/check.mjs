@@ -40,6 +40,10 @@ const steps = [
   // llama.cpp sidecar is `npm run build:release`; discord-bot: UI + bundled Node sidecar).
   ['local-titles / discord-bot typecheck', 'npm', ['run', 'typecheck', '--workspace', 'plugins/local-titles', '--workspace', 'plugins/discord-bot']],
   ['local-titles / discord-bot build', 'npm', ['run', 'build', '--workspace', 'plugins/local-titles', '--workspace', 'plugins/discord-bot']],
+  // snitch (bundle `none`): type-check, tests (manifest invariants, no Snitch files shipped), UI build.
+  ['snitch plugin typecheck', 'npm', ['run', 'typecheck', '--workspace', 'plugins/snitch']],
+  ['snitch plugin tests', 'npm', ['test', '--workspace', 'plugins/snitch']],
+  ['snitch plugin build', 'npm', ['run', 'build', '--workspace', 'plugins/snitch']],
   ['plugin index drift', 'npm', ['run', 'check:index']],
   ['release config', 'npm', ['run', 'check:release']],
   ['clippy', 'cargo', ['clippy', '-p', 'quadflow-core']],

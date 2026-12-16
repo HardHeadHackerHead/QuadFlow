@@ -1,0 +1,111 @@
+{
+  "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
+  "id": "snitch",
+  "name": "Snitch",
+  "version": "1.0.0",
+  "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group, launch buttons and a report viewer. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
+  "author": { "name": "QuadFlow" },
+  "license": "AGPL-3.0-only",
+  "homepage": "https://snitchplugin.com",
+  "icon": "assets/icon.svg",
+  "category": "development",
+  "apiVersion": "^1.9.0",
+  "platforms": ["windows", "macos", "linux"],
+  "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
+  "activation": ["onTile", "onCommand"],
+  "contributes": {
+    "tiles": [
+      {
+        "id": "snitch",
+        "title": "Snitch",
+        "description": "Snitch skill groups for this project, launch buttons and the reports Snitch wrote.",
+        "icon": "assets/icon.svg",
+        "category": "development",
+        "modes": ["pane", "flyout"],
+        "miniWidget": true,
+        "requiresProject": true,
+        "templateable": true,
+        "instanceMultiple": false,
+        "flyout": { "defaultSize": [620, 640] },
+        "defaultToolConfig": { "order": 40, "color": "#64748b" }
+      }
+    ],
+    "commands": [
+      { "id": "ask-router", "title": "Snitch: Ask the router", "category": "Snitch", "keywords": ["snitch", "audit", "which skill"], "when": "project" },
+      { "id": "security-scan", "title": "Snitch: Security scan", "category": "Snitch", "keywords": ["snitch", "security", "audit", "vulnerabilities"], "when": "project" }
+    ],
+    "settingsPages": [{ "id": "snitch", "title": "Snitch", "icon": "assets/icon.svg", "custom": true }],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "skillsRef": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40})?$",
+          "default": "",
+          "title": "Pinned Snitch commit",
+          "description": "The commit of the Snitch repository whose skills QuadFlow installs. Empty = the commit this plugin version pins. Moved by \"Update\" when a newer Snitch is available."
+        },
+        "checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "title": "Check for Snitch updates",
+          "description": "When the Snitch tile opens (at most once a day), ask GitHub whether the Snitch repository has a newer commit and offer to update."
+        }
+      },
+      "additionalProperties": false
+    },
+    "agentContextDocs": [
+      { "id": "audits", "title": "Snitch: Audits", "file": "docs/audits.md" },
+      { "id": "writing", "title": "Snitch: Writing & strategy", "file": "docs/writing.md" },
+      { "id": "film", "title": "Snitch: Film", "file": "docs/film.md" },
+      { "id": "cloud", "title": "Snitch: Cloud hardening", "file": "docs/cloud.md" }
+    ],
+    "agentSkills": [
+      { "id": "snitch-to-issues", "file": "skills/snitch-to-issues/SKILL.md", "requires": ["snitch.audits", "issues"] }
+    ],
+    "agentSkillSources": [
+      {
+        "id": "snitch",
+        "title": "Snitch skills",
+        "github": "naieum/snitchmarketplace",
+        "ref": "953e45f5aeec61c349f92dfc914fbebd571bb684",
+        "refSetting": "skillsRef",
+        "path": "skills",
+        "exclude": ["snitch-cloudflare/.mcp.json"],
+        "license": "MIT with Commons Clause",
+        "skills": [
+          { "id": "snitch-router", "requiresAny": ["snitch.audits", "snitch.writing", "snitch.film", "snitch.cloud"] },
+          { "id": "snitch-security", "path": "snitch", "requires": ["snitch.audits"] },
+          { "id": "snitch-ux", "requires": ["snitch.audits"] },
+          { "id": "snitch-ada", "requires": ["snitch.audits"] },
+          { "id": "snitch-marketing", "requires": ["snitch.audits"] },
+          { "id": "snitch-adsready", "requires": ["snitch.audits"] },
+          { "id": "snitch-storeready", "requires": ["snitch.audits"] },
+          { "id": "snitch-voice", "requires": ["snitch.audits"] },
+          { "id": "snitch-devready", "requires": ["snitch.audits"] },
+          { "id": "snitch-blueprint", "requires": ["snitch.writing"] },
+          { "id": "snitch-cmo", "requires": ["snitch.writing"] },
+          { "id": "snitch-docwriter", "requires": ["snitch.writing"] },
+          { "id": "snitch-focusedcopy", "requires": ["snitch.writing"] },
+          { "id": "snitch-research", "requires": ["snitch.writing"] },
+          { "id": "snitch-animation", "requires": ["snitch.film"] },
+          { "id": "snitch-screenwriter", "requires": ["snitch.film"] },
+          { "id": "snitch-director", "requires": ["snitch.film"] },
+          { "id": "snitch-cinematography", "requires": ["snitch.film"] },
+          { "id": "snitch-productiondesign", "requires": ["snitch.film"] },
+          { "id": "snitch-storyboard", "requires": ["snitch.film"] },
+          { "id": "snitch-editor", "requires": ["snitch.film"] },
+          { "id": "snitch-sound", "requires": ["snitch.film"] },
+          { "id": "snitch-aws", "requires": ["snitch.cloud"] },
+          { "id": "snitch-azure", "requires": ["snitch.cloud"] },
+          { "id": "snitch-cloudflare", "requires": ["snitch.cloud"] },
+          { "id": "snitch-digitalocean", "requires": ["snitch.cloud"] },
+          { "id": "snitch-flyio", "requires": ["snitch.cloud"] },
+          { "id": "snitch-railway", "requires": ["snitch.cloud"] },
+          { "id": "snitch-vercel", "requires": ["snitch.cloud"] }
+        ]
+      }
+    ]
+  },
+  "permissions": ["network:codeload.github.com", "network:api.github.com", "agents:launch", "fs:read:project", "shell:open-external"]
+}
