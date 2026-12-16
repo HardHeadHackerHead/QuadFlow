@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<title>Pick a look for the dashboard</title>
+<meta name="description" content="Four questions, one at a time. Point at an option to preview it.">
+<!-- <qf-question> asks one thing: options with an icon, a description and a preview. A form with
+     three or more questions becomes step by step on its own (progress, Back / Next, a review). -->
+<style>
+  .mock { border: 1px solid var(--qf-border); border-radius: 10px; overflow: hidden; font-size: 12px }
+  .mock .bar { display: flex; gap: 6px; align-items: center; padding: 8px 10px; font-weight: 600 }
+  .mock .body { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px }
+  .mock .tile { height: 44px; border-radius: 6px; background: var(--qf-surface); border: 1px solid var(--qf-border) }
+  .accent .bar { background: var(--qf-accent); color: #fff }
+  .accent .tile:first-child { background: color-mix(in srgb, var(--qf-accent) 25%, var(--qf-surface)) }
+  .neutral .bar { background: var(--qf-surface); color: var(--qf-text); border-bottom: 1px solid var(--qf-border) }
+  .contrast .bar { background: var(--qf-text); color: var(--qf-bg) }
+  .contrast .tile { border-width: 2px; border-color: var(--qf-text) }
+</style>
+</head>
+<body>
+<form>
+  <qf-question name="style" title="Which style should the header use?" desc="Point at an option to preview it." required>
+    <qf-option value="accent" title="Accent" desc="Brand color bar, the first card tinted" icon="🎨">
+      <div class="mock accent"><div class="bar">Sales overview</div><div class="body"><div class="tile"></div><div class="tile"></div><div class="tile"></div></div></div>
+    </qf-option>
+    <qf-option value="neutral" title="Neutral" desc="Quiet surface, a hairline border" icon="◻️" recommended>
+      <div class="mock neutral"><div class="bar">Sales overview</div><div class="body"><div class="tile"></div><div class="tile"></div><div class="tile"></div></div></div>
+    </qf-option>
+    <qf-option value="contrast" title="High contrast" desc="Inverted bar, strong outlines" icon="◐">
+      <div class="mock contrast"><div class="bar">Sales overview</div><div class="body"><div class="tile"></div><div class="tile"></div><div class="tile"></div></div></div>
+    </qf-option>
+  </qf-question>
+
+  <qf-question name="widgets" type="multi" title="Which widgets go on the first row?">
+    <qf-option value="revenue" title="Revenue" icon="💰"></qf-option>
+    <qf-option value="users" title="Active users" icon="👥"></qf-option>
+    <qf-option value="errors" title="Error rate" icon="🚨"></qf-option>
+    <qf-option value="latency" title="Latency" icon="⏱️"></qf-option>
+  </qf-question>
+
+  <qf-question name="density" type="scale" min="1" max="5" labels="Roomy|Compact" title="How dense should the tables be?" value="3"></qf-question>
+
+  <qf-question name="notes" type="text" multiline title="Anything else?" placeholder="Optional"></qf-question>
+  <button>Submit</button>
+</form>
+</body>
+</html>

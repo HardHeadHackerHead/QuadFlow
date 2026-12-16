@@ -11,10 +11,11 @@
 }
 @scope (.qf-f) to (.qf-plain) {
   :where(form) { display: grid; gap: 14px; margin: 0 }
+  :where(form:not(:last-child), table:not(:last-child), .qf-scroll:not(:last-child)) { margin-bottom: 16px }
   :where(form > br) { display: none }
   :where(h1, h2, h3) { line-height: 1.25; margin: 0 0 6px }
   :where(p) { margin: 0 0 8px }
-  :where(label) { color: var(--qf-text); font-weight: 500 }
+  :where(label) { font-weight: 500 }
   :where(label:has(> input:not([type=radio], [type=checkbox], [type=hidden], [type=range]), > select, > textarea)) {
     display: grid; gap: 6px; font-size: 13px
   }

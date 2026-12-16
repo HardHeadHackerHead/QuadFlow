@@ -108,7 +108,9 @@ export function themeCss(mode: ThemeMode, t: ThemeTokens): string {
 /** Defaults the page's own CSS overrides (`:where` keeps their specificity at zero). */
 export const BASE_CSS =
   ':where(html){background:var(--qf-bg);color:var(--qf-text);font-family:var(--qf-font);font-size:14px;line-height:1.5}' +
-  ':where(body){margin:0;padding:16px}' +
+  ':where(body){margin:0;padding:16px;overflow-wrap:break-word}' +
+  ':where(img,video,canvas){max-width:100%;height:auto}' +
+  ':where(svg){max-width:100%}' +
   ':where(code,pre,kbd,samp){font-family:var(--qf-mono)}' +
   ':where(a){color:var(--qf-accent)}' +
   ':where(table){border-collapse:collapse}' +
@@ -169,6 +171,10 @@ export function bridgeScript(mode: ThemeMode, maxHeight: number, init: PageInit 
 var d=document,de=d.documentElement,P=parent,last=-1,q=0,INIT=${scriptJson(init)},MAXB=${MAX_ANSWER_BYTES};
 de.setAttribute('data-theme',${JSON.stringify(mode)});
 function send(m){m.__qfRender=1;try{P.postMessage(m,'*')}catch(e){}}
+var errs=[];function noteErr(m){m=String(m).slice(0,300);if(/ResizeObserver loop/.test(m)||errs.indexOf(m)>=0||errs.length>=20)return;errs.push(m)}
+addEventListener('error',function(e){var t=e.target;if(t&&t!==window&&t.tagName)noteErr('Failed to load <'+t.tagName.toLowerCase()+'> '+(t.currentSrc||t.src||t.href||''));else noteErr(e.message||'Script error')},true);
+addEventListener('unhandledrejection',function(e){var r=e.reason;noteErr('Unhandled rejection: '+(r&&r.message?r.message:r))});
+addEventListener('securitypolicyviolation',function(e){noteErr('Blocked by the page policy ('+e.effectiveDirective+'): '+(e.blockedURI||'inline'))});
 function measure(){q=0;var b=d.body,h=Math.ceil(Math.max(de.getBoundingClientRect().height,b?b.scrollHeight:0));
 if(h>${maxHeight})h=${maxHeight};if(h!==last){last=h;send({type:'height',h:h})}}
 function soon(){if(!q){q=1;requestAnimationFrame(measure)}}
@@ -198,7 +204,7 @@ save:function(data){manual=true;return post('draft',data)},
 submit:function(data,o){apiTick=1;setTimeout(function(){apiTick=0},0);if(!valid(o))return invalid();return post('submitted',data)},
 validate:function(el){return typeof qfValidate!=='function'||qfValidate(el||d)},
 skip:function(){apiTick=1;setTimeout(function(){apiTick=0},0);return post('declined',null)},
-get editing(){return editing},get locked(){return locked}};
+get editing(){return editing},get locked(){return locked},get errors(){return errs.slice()}};
 addEventListener('message',function(e){var m=e.data;if(e.source!==P||!m||m.__qfRender!==1)return;
 if(m.type==='theme'){var s=d.getElementById('qf-theme');if(s)s.textContent=m.css;de.setAttribute('data-theme',m.mode==='light'?'light':'dark');soon()}
 else if(m.type==='answer-ack'){var w=waits[m.req];if(!w)return;delete waits[m.req];if(m.ok){clearError();if(m.answer){if(m.answer.status!=='draft')setAnswer(m.answer,false);else window.qf.answer=m.answer}w.res(m.answer||null)}else{showError(m.error||'The answer could not be saved.');w.rej(new Error(m.error||'not saved'))}}
@@ -245,6 +251,42 @@ export function buildPageHtml(html: string, mode: ThemeMode, tokens: ThemeTokens
   const root = /<html(?:\s[^>]*)?>/i.exec(body)
   if (root) return doctype + body.slice(0, root.index + root[0].length) + `<head>${inject}</head>` + body.slice(root.index + root[0].length)
   return `<!doctype html>\n<html data-theme="${mode}"><head>${inject}</head><body>\n${body}\n</body></html>`
+}
+
+/** The policy of the chat's frame (assets/render-frame.html; a test keeps the two the same). */
+export const FRAME_CSP =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+
+/**
+ * The document `quadflow show snapshot` renders: what the chat writes into its frame, with the
+ * frame's policy as the very first thing in `<head>` (the chat's frame has it before the page is
+ * written into it).
+ */
+export function snapshotDocument(html: string, mode: ThemeMode, tokens: ThemeTokens, init: PageInit = NO_INIT, assets: PageAssets = NO_ASSETS, maxHeight = 1600): string {
+  const doc = buildPageHtml(html, mode, tokens, maxHeight, init, assets)
+  const csp = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`
+  const head = /<head(?:\s[^>]*)?>/i.exec(doc)
+  return head ? doc.slice(0, head.index + head[0].length) + csp + doc.slice(head.index + head[0].length) : csp + doc
+}
+
+/** The chat's theme as the snapshot command reads it (pluginData `theme.json`, written by the chat). */
+export interface SavedTheme {
+  mode: ThemeMode
+  tokens: Partial<Record<ThemeMode, ThemeTokens>>
+  updatedAt: string
+}
+export const THEME_FILE = 'theme.json'
+
+export function parseSavedTheme(text: string | null | undefined): SavedTheme | null {
+  if (!text) return null
+  try {
+    const v = JSON.parse(text) as SavedTheme
+    if (!v || (v.mode !== 'dark' && v.mode !== 'light') || typeof v.tokens !== 'object' || !v.tokens) return null
+    const ok = (t: unknown): t is ThemeTokens => !!t && typeof t === 'object' && ['bg', 'surface', 'text', 'muted', 'border', 'accent', 'font', 'mono'].every((k) => typeof (t as Record<string, unknown>)[k] === 'string')
+    return { mode: v.mode, tokens: { ...(ok(v.tokens.dark) ? { dark: v.tokens.dark } : {}), ...(ok(v.tokens.light) ? { light: v.tokens.light } : {}) }, updatedAt: String(v.updatedAt ?? '') }
+  } catch {
+    return null
+  }
 }
 
 export type PageMessage =

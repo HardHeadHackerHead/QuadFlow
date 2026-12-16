@@ -217,6 +217,10 @@ define('qf-rank', {
     draw()
     if (this.__in && this.qfGet() === null) this.__in.value = JSON.stringify(items.map(function (x) { return x.id }))
   },
+  qfSummary: function () {
+    var items = K.order(K.items(this.data && (this.data.items || this.data)), this.value)
+    return items.map(function (x, i) { return (i + 1) + '. ' + x.label }).join(String.fromCharCode(10))
+  },
 }, ['label'])
 
 // Cards in columns: drag cards between columns, or focus a card and use Alt+←/→ (column) and
@@ -374,6 +378,11 @@ define('qf-options', {
       grid.appendChild(card)
     })
     this.appendChild(grid)
+  },
+  qfSummary: function () {
+    var raw = this.data, opts = K.items(raw && raw.options ? raw.options : raw), v = this.value
+    var ids = Array.isArray(v) ? v : v == null ? [] : [v]
+    return ids.map(function (id) { var o = opts.filter(function (x) { return x.id === id })[0]; return o ? o.label : id }).join(', ')
   },
 }, ['multiple'])
 

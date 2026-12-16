@@ -341,6 +341,82 @@
 :where(.qf-k-diff-t) { white-space: pre; padding-right: 14px }
 :where(.qf-k-diff-gap) { padding: 3px 12px; color: var(--qf-muted); background: color-mix(in srgb, var(--qf-text) 4%, transparent); font-family: var(--qf-font); font-size: 12px }
 
+
+/* ---- qf-question ----------------------------------------------------------------------------- */
+:where(qf-question) { container-type: inline-size }
+:where(.qf-q) { display: grid; gap: 12px }
+:where(.qf-q-head) { display: grid; gap: 3px }
+:where(.qf-q-title) { font-weight: 650; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere }
+:where(.qf-q-desc) { color: var(--qf-muted); font-size: 13px; line-height: 1.5 }
+:where(.qf-q-body) { display: grid; gap: 12px; min-width: 0 }
+@container (min-width: 620px) {
+  :where(.qf-q-body--preview) { grid-template-columns: minmax(200px, 5fr) minmax(0, 7fr); align-items: start }
+  :where(.qf-q-body--preview .qf-q-preview) { position: sticky; top: 8px }
+}
+:where(.qf-q-opts) { display: grid; gap: 8px; min-width: 0 }
+:where(.qf-q-opts--cards) { grid-template-columns: repeat(var(--qf-q-cols, auto-fit), minmax(min(100%, 190px), 1fr)); gap: 10px }
+:where(.qf-q-opts--tiles) { grid-template-columns: repeat(var(--qf-q-cols, auto-fit), minmax(min(100%, 120px), 1fr)); gap: 10px }
+:where(.qf-q-opts--list) { grid-template-columns: minmax(0, 1fr) }
+:where(.qf-q-opt) {
+  position: relative; display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; min-width: 0; min-height: 0; height: auto;
+  padding: 12px 40px 12px 12px; border: 1px solid var(--qf-line, var(--qf-border)); border-radius: 12px; background: var(--qf-field, var(--qf-surface));
+  color: var(--qf-text); font: inherit; font-weight: 400; text-align: left; cursor: pointer; box-shadow: none;
+  transition: border-color .15s, background .15s, box-shadow .15s, transform .15s
+}
+:where(.qf-q-opt):hover:not(:disabled) { border-color: color-mix(in srgb, var(--qf-text) 30%, var(--qf-border)); background: var(--qf-field, var(--qf-surface)); transform: translateY(-1px); filter: none }
+:where(.qf-q-opt):active { transform: none }
+:where(.qf-q-opt):focus-visible { outline: 2px solid var(--qf-accent); outline-offset: 2px; box-shadow: none }
+:where(.qf-q-opt.qf-q-on) {
+  border-color: var(--qf-accent); background: color-mix(in srgb, var(--qf-accent) 9%, var(--qf-field, var(--qf-surface)));
+  box-shadow: 0 0 0 1px var(--qf-accent), 0 6px 18px -10px color-mix(in srgb, var(--qf-accent) 70%, transparent)
+}
+:where(.qf-q-opt):disabled { cursor: default; opacity: 1 }
+:where([data-qf-locked] .qf-q-opt:not(.qf-q-on)) { opacity: .5 }
+:where(.qf-q-opts--list .qf-q-opt) { padding: 10px 40px 10px 12px; border-radius: 10px; align-items: center }
+:where(.qf-q-opts--tiles .qf-q-opt) { flex-direction: column; align-items: center; text-align: center; padding: 16px 12px 14px; gap: 8px }
+:where(.qf-q-icon) { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; font-size: 20px; line-height: 1; color: var(--qf-accent) }
+:where(.qf-q-icon svg) { width: 22px; height: 22px }
+:where(.qf-q-opts--tiles .qf-q-icon) { width: 44px; height: 44px; font-size: 30px }
+:where(.qf-q-opts--tiles .qf-q-icon svg) { width: 32px; height: 32px }
+:where(.qf-q-opt-txt) { display: grid; gap: 3px; min-width: 0; flex: 1 1 auto }
+:where(.qf-q-opt-t) { font-weight: 600; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere }
+:where(.qf-q-opt-d) { color: var(--qf-muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere }
+:where(.qf-q-badge) {
+  justify-self: start; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: color-mix(in srgb, var(--qf-accent) 16%, transparent); color: var(--qf-accent)
+}
+:where(.qf-q-mark) {
+  position: absolute; top: 12px; right: 12px; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
+  border: 1.5px solid var(--qf-line, var(--qf-border)); transition: all .15s
+}
+:where(.qf-q-opts--list .qf-q-mark) { top: 50%; margin-top: -9px }
+:where([data-qf-type=multi] .qf-q-mark) { border-radius: 5px }
+:where(.qf-q-on .qf-q-mark) {
+  border-color: var(--qf-accent); background: var(--qf-accent) center / 11px no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+}
+:where(.qf-q-opt-pv) { display: block; flex-basis: 100%; margin-top: 4px; pointer-events: none; min-width: 0 }
+:where(.qf-q-opts:has(.qf-q-opt-pv) .qf-q-opt) { flex-wrap: wrap }
+:where(.qf-q-preview) { border: 1px solid var(--qf-border); border-radius: 12px; overflow: hidden; background: var(--qf-surface); min-width: 0 }
+:where(.qf-q-preview-cap) {
+  padding: 7px 12px; border-bottom: 1px solid var(--qf-border); color: var(--qf-muted); font-size: 12px; font-weight: 600;
+  background: color-mix(in srgb, var(--qf-text) 3%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis
+}
+:where(.qf-q-preview-stage) { padding: 14px; min-height: 80px; overflow: auto }
+:where(.qf-q-text) { width: 100%; box-sizing: border-box }
+:where(.qf-q-scale) { display: flex; gap: 6px; flex-wrap: wrap }
+:where(.qf-q-pt) {
+  flex: 1 1 0; min-width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 10px; border: 1px solid var(--qf-line, var(--qf-border));
+  background: var(--qf-field, var(--qf-surface)); color: var(--qf-text); font: inherit; font-weight: 600; box-shadow: none; cursor: pointer
+}
+:where(.qf-q-pt):hover:not(:disabled) { border-color: color-mix(in srgb, var(--qf-text) 30%, var(--qf-border)); background: var(--qf-field, var(--qf-surface)); filter: none }
+:where(.qf-q-pt.qf-q-on) { background: var(--qf-accent); border-color: var(--qf-accent); color: var(--qf-on-accent, #fff) }
+:where(.qf-q-pt):focus-visible { outline: 2px solid var(--qf-accent); outline-offset: 2px; box-shadow: none }
+:where(.qf-q-pt):disabled { cursor: default; opacity: 1 }
+:where([data-qf-locked] .qf-q-pt:not(.qf-q-on)) { opacity: .5 }
+:where(.qf-q-scale-ends) { display: flex; justify-content: space-between; gap: 12px; color: var(--qf-muted); font-size: 12px }
+:where(.qf-q-scale-pick) { margin: 0 auto }
+
 }
 @media (prefers-reduced-motion: reduce) { :where([data-qf-kit] *) { transition: none; animation: none } }
 @media (forced-colors: active) { :where(.qf-k-bar, .qf-k-arc) { stroke: CanvasText; stroke-width: 1 } }

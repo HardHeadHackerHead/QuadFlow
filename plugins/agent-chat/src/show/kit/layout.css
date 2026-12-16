@@ -1,0 +1,62 @@
+/* Agent Chat page structure (layout.js, steps.js): the page header, step-by-step forms and option
+   previews. Zero specificity (:where) like forms.css, so the page's own CSS wins. */
+[data-qf-off] { display: none !important }
+/* A table wider than the frame (layout.js): it scrolls, the page does not. */
+:where(.qf-scroll) { max-width: 100%; overflow-x: auto }
+@scope (.qf-f) to (.qf-plain) {
+  /* The header made from <title> (and the description / first paragraph). */
+  :where(.qf-page-head) { margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--qf-border) }
+  :where(.qf-page-title) { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere }
+  :where(.qf-page-intro) { margin: 5px 0 0; color: var(--qf-muted); font-size: 13.5px; line-height: 1.5; max-width: 72ch }
+
+  /* Steps: progress, one question, Back / Next. */
+  :where(form.qf-stepped) { gap: 16px }
+  :where(.qf-steps-head) { display: grid; gap: 8px; margin: 0 }
+  :where(.qf-steps-count) { color: var(--qf-muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase }
+  :where(.qf-steps-bar) { display: flex; gap: 4px }
+  :where(.qf-steps-seg) {
+    flex: 1 1 0; min-width: 0; height: 5px; min-height: 0; padding: 0; border: 0; border-radius: 3px; box-shadow: none;
+    background: color-mix(in srgb, var(--qf-text) 12%, transparent); cursor: pointer; transition: background .2s, transform .1s
+  }
+  :where(.qf-steps-seg):hover:not(:disabled) { background: color-mix(in srgb, var(--qf-accent) 45%, transparent); filter: none }
+  :where(.qf-steps-seg):disabled { cursor: default; opacity: 1 }
+  :where(.qf-steps-seg[data-qf-done]) { background: color-mix(in srgb, var(--qf-accent) 62%, transparent) }
+  :where(.qf-steps-seg[data-qf-cur]) { background: var(--qf-accent) }
+  :where(.qf-steps-seg):focus-visible { outline: 2px solid var(--qf-accent); outline-offset: 2px; box-shadow: none }
+  :where(.qf-steps-seg):active { transform: none }
+  /* The question on its own: a little more room. */
+  :where(form.qf-stepped [data-qf-step-of] > legend) { font-size: 15px }
+  :where(form.qf-stepped > fieldset[data-qf-step-of], form.qf-stepped fieldset[data-qf-step-of]) { padding: 14px 16px 18px }
+  :where(.qf-steps-nav) { justify-content: flex-end }
+  :where(.qf-steps-nav .qf-steps-back) { margin-right: auto }
+  :where([data-qf-locked] .qf-steps-nav) :where(.qf-steps-back, .qf-steps-next) { display: none }
+
+  /* The review step. */
+  :where(.qf-review) { display: grid; gap: 10px; margin: 0 }
+  :where(.qf-review-h) { font-weight: 650; font-size: 15px }
+  :where(.qf-review-list) {
+    display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border: 1px solid var(--qf-border); border-radius: 12px; overflow: hidden;
+    background: var(--qf-field)
+  }
+  :where(.qf-review-list > dt) {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px 0; color: var(--qf-muted); font-size: 12.5px; font-weight: 600;
+    border-top: 1px solid var(--qf-border)
+  }
+  :where(.qf-review-list > dt:first-child) { border-top: 0 }
+  :where(.qf-review-list > dt > span) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere }
+  :where(.qf-review-list > dd) { margin: 0; padding: 3px 14px 11px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line }
+  :where(.qf-review-k) { color: var(--qf-muted) }
+  :where(.qf-review-none) { color: var(--qf-muted); font-style: italic }
+  :where(.qf-review-edit) { min-height: 24px; height: 24px; padding: 0 8px; font-size: 12px; color: var(--qf-accent) }
+  :where(.qf-review-edit):hover { color: var(--qf-accent) }
+
+  /* Previews of plain choice options (data-qf-preview). */
+  :where(.qf-preview) { border: 1px solid var(--qf-border); border-radius: 12px; overflow: hidden; background: var(--qf-surface); min-width: 0 }
+  :where(.qf-preview-cap) {
+    padding: 7px 12px; border-bottom: 1px solid var(--qf-border); color: var(--qf-muted); font-size: 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--qf-text) 3%, transparent)
+  }
+  :where(.qf-preview-stage) { padding: 14px; min-height: 60px; overflow: auto }
+  :where(.qf-preview-inline) { display: block; width: 100%; margin-top: 8px; pointer-events: none }
+}
+@media (prefers-reduced-motion: reduce) { :where(.qf-steps-seg) { transition: none } }

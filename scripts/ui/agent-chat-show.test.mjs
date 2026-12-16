@@ -78,9 +78,11 @@ function waitInBackground(id, cwd, seconds) {
   return { child, done };
 }
 
+// A plain form on one page (steps off: three questions would otherwise be asked one at a time;
+// agent-chat-pages.test.mjs covers the step-by-step flow).
 const ASK = `<title>Pick a layout</title>
 <style>label{display:block;margin:4px 0} textarea{width:100%;height:60px}</style>
-<form>
+<form data-qf-steps="off">
   <label><input type="radio" name="layout" value="sidebar"> Sidebar</label>
   <label><input type="radio" name="layout" value="tabs"> Tabs</label>
   <label><input type="checkbox" name="extras" value="search"> Search</label>

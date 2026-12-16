@@ -183,6 +183,41 @@ K.filterRows = function (rows, q, cols) {
   if (!q) return rows
   return rows.filter(function (r) { return cols.some(function (c) { return String(r[c.key] == null ? '' : r[c.key]).toLowerCase().indexOf(q) >= 0 }) })
 }
+// ---- <qf-question> data (questions.js) ---------------------------------------------------------
+var QF_Q_TYPES = { choice: 1, multi: 1, text: 1, scale: 1 }
+/** Options from JSON or <qf-option> children: [{value, title, desc, icon, preview (HTML string or node)}]. */
+K.qOptions = function (raw, kids) {
+  var list = raw && Array.isArray(raw.options) ? raw.options : Array.isArray(raw) ? raw : []
+  var out = list.map(function (o, i) {
+    if (typeof o !== 'object' || o === null) return { value: String(o), title: String(o) }
+    var t = o.title != null ? o.title : o.label != null ? o.label : o.value != null ? o.value : o.id != null ? o.id : 'Option ' + (i + 1)
+    return { value: String(o.value != null ? o.value : o.id != null ? o.id : t), title: String(t), desc: o.desc || o.description || '', icon: o.icon || '', preview: o.preview || '', recommended: !!o.recommended }
+  })
+  ;(kids || []).forEach(function (n) {
+    if (!n || n.nodeType !== 1 || (n.localName !== 'qf-option' && n.localName !== 'option')) return
+    var g = function (k) { return n.getAttribute(k) || '' }
+    var title = g('title') || g('label') || (n.localName === 'option' ? n.textContent.trim() : '') || g('value')
+    var icon = g('icon'), iconEl = n.querySelector('[data-qf-icon],[slot=icon]')
+    var pv = n.querySelector('[data-qf-preview]'), preview = ''
+    if (n.localName === 'qf-option') {
+      if (iconEl) { icon = iconEl; iconEl.remove() }
+      if (pv) preview = pv
+      else if (n.textContent.trim() || n.querySelector('*')) { preview = d.createElement('div'); while (n.firstChild) preview.appendChild(n.firstChild) }
+    }
+    out.push({ value: g('value') || title, title: title, desc: g('desc') || g('description'), icon: icon, preview: preview, recommended: n.hasAttribute('recommended') })
+  })
+  return out
+}
+K.qType = function (t, hasOptions) { t = String(t || '').toLowerCase(); return QF_Q_TYPES[t] ? t : t === 'radio' || t === 'single' ? 'choice' : t === 'checkbox' || t === 'checkboxes' ? 'multi' : hasOptions ? 'choice' : 'text' }
+/** The value in words (the step-by-step review). */
+K.qWords = function (type, opts, v, scale) {
+  if (v === null || v === undefined || v === '') return ''
+  var name = function (x) { for (var i = 0; i < opts.length; i++) if (opts[i].value === String(x)) return opts[i].title; return String(x) }
+  if (type === 'multi') { var m = (Array.isArray(v) ? v : [v]).map(name); return m.length > 1 ? m.map(function (x) { return '• ' + x }).join(String.fromCharCode(10)) : m.join('') }
+  if (type === 'choice') return name(v)
+  if (type === 'scale') { var l = scale && scale.labels && scale.labels[v - scale.min]; return v + ' of ' + (scale ? scale.max : '') + (l ? ' · ' + l : '') }
+  return String(v)
+}
 if (typeof QF_KIT_EXPORT === 'function') QF_KIT_EXPORT(K)
 if (typeof document === 'undefined' || typeof customElements === 'undefined') return
 

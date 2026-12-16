@@ -2,12 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { formHelpers } from '../src/show/form.ts'
+import { assetsFrom } from '../src/show/kit/files.ts'
 import { bridgeScript, buildPageHtml, DEFAULT_TOKENS, readMessage, usesKit, type PageAssets } from '../src/show/page.ts'
 import { afterAnswer, agentReads, agentWaits, answerCalls, answeredRevision, NO_READS } from '../src/show/reads.ts'
 
 const kitFile = (name: string) => readFileSync(new URL(`../src/show/kit/${name}`, import.meta.url), 'utf8')
-const KIT_JS = ['core.js', 'charts.js', 'inputs.js', 'display.js'].map(kitFile).join('\n')
-const ASSETS: PageAssets = { formsCss: kitFile('forms.css'), formsJs: kitFile('forms.js'), kitCss: kitFile('kit.css'), kitJs: KIT_JS }
+/** The assets exactly as the chat injects them (kit/files.ts order, `lean`ed). */
+const ASSETS: PageAssets = assetsFrom(kitFile)
+const KIT_JS = ASSETS.kitJs
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
@@ -231,4 +233,60 @@ test('reads: delivered, told, saved', () => {
   assert.equal(bg.waiting, true)
   const done = agentReads([tool(`quadflow show answer ${ID} --wait 60`, { isError: false, text: '', backgroundTaskId: 'b1' }), { kind: 'task', taskId: 'b1', status: 'completed' }]).get(ID)!
   assert.deepEqual([done.waiting, done.waitEnded], [false, true])
+})
+
+function steps(): Any {
+  let out: Any = null
+  // eslint-disable-next-line no-new-func
+  new Function('QF_STEPS_EXPORT', kitFile('steps.js'))((k: Any) => (out = k))
+  return out
+}
+
+test('qf-question data: options from JSON, types, answers in words', () => {
+  const K = kit()
+  const opts = K.qOptions({ options: [{ value: 'a', title: 'Accent', icon: '🎨', preview: '<b>x</b>' }, { id: 'n', label: 'Neutral', desc: 'Quiet' }, 'Plain'] }, [])
+  assert.deepEqual(opts.map((o: Any) => [o.value, o.title, o.desc, o.icon]), [['a', 'Accent', '', '🎨'], ['n', 'Neutral', 'Quiet', ''], ['Plain', 'Plain', undefined, undefined]])
+  assert.equal(K.qType('', true), 'choice')
+  assert.equal(K.qType('', false), 'text')
+  assert.equal(K.qType('checkbox', true), 'multi')
+  assert.equal(K.qType('scale', false), 'scale')
+  assert.equal(K.qWords('choice', opts, 'n'), 'Neutral')
+  assert.equal(K.qWords('multi', opts, ['a', 'n']), '• Accent\n• Neutral')
+  assert.equal(K.qWords('multi', opts, ['a']), 'Accent')
+  assert.equal(K.qWords('scale', [], 4, { min: 1, max: 5, labels: ['a', 'b', 'c', 'Good', 'e'] }), '4 of 5 · Good')
+  assert.equal(K.qWords('text', [], ''), '')
+})
+
+test('steps: when a form steps, how one-line questions share a step, answers in words', () => {
+  const S = steps()
+  const mode = (attrs: Record<string, string | null>) => S.stepsMode({ hasAttribute: (k: string) => k in attrs, getAttribute: (k: string) => attrs[k] ?? null })
+  assert.equal(mode({}), 'auto')
+  assert.equal(mode({ 'data-qf-steps': 'off' }), 'off')
+  assert.equal(mode({ 'data-qf-steps': '' }), 'on')
+  assert.equal(mode({ 'data-qf-steps': 'on' }), 'on')
+  // Each question its own step; runs of one-line questions share one (at most `max`).
+  assert.deepEqual(S.pages([false, false, false], 4), [[0], [1], [2]])
+  assert.deepEqual(S.pages([true, false, true, true, true, true, true, false], 4), [[0], [1], [2, 3, 4, 5], [6], [7]])
+  assert.deepEqual(S.pages([true, true, true], 4), [[0, 1, 2]], 'a form of short fields stays one page (not stepped)')
+  assert.equal(S.jsonWords({ a: [1, 2], b: true, c: null }), 'a: 1, 2; b: Yes')
+  assert.equal(S.jsonWords(['x', { y: 'z' }]), 'x, y: z')
+})
+
+test('the page bridge with every injected file parses; steps and header are in it', () => {
+  // eslint-disable-next-line no-new-func
+  assert.doesNotThrow(() => new Function(bridgeScript('light', 1600, undefined, ASSETS.formsJs)))
+  assert.match(ASSETS.formsJs, /function qfPageHeader\(/)
+  assert.match(ASSETS.formsJs, /function qfSteps\(/)
+  assert.match(ASSETS.formsCss, /\[data-qf-off\] \{ display: none !important \}/)
+  assert.match(ASSETS.kitJs, /define\('qf-question'/)
+})
+
+test('the page bridge records the page’s own errors and blocked loads (qf.errors), not benign notices', () => {
+  const b = bridgeScript('dark', 1600)
+  assert.match(b, /addEventListener\('error',/)
+  assert.match(b, /securitypolicyviolation/)
+  assert.match(b, /get errors\(\)\{return errs\.slice\(\)\}/)
+  assert.match(b, /ResizeObserver loop/, 'the browser’s ResizeObserver notice is not an error of the page')
+  const check = kitFile('check.js')
+  assert.match(check, /window\.qf\.errors/, 'the layout check reports them')
 })

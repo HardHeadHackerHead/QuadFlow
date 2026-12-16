@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+<title>Set up the notifications</title>
+<meta name="description" content="Four questions, one at a time; you can review everything before sending it.">
+<!-- A plain HTML form, no script: with three or more questions it is asked step by step
+     (progress, Back / Next, a review with Edit links). An element with data-qf-preview inside an
+     option shows in one preview area for the option you point at or pick. -->
+<style>
+  .toast { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--qf-border); background: var(--qf-bg); font-size: 13px }
+  .toast b { display: block }
+  .toast .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--qf-accent); margin-top: 4px; flex: none }
+  .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--qf-bad); color: #fff; font-size: 12px; font-weight: 700 }
+  .quiet { color: var(--qf-muted) }
+</style>
+</head>
+<body>
+<form>
+  <fieldset>
+    <legend>How should a finished agent tell you?</legend>
+    <label><input type="radio" name="style" value="toast" required> Toast <small>A card in the corner for 8 seconds</small>
+      <div data-qf-preview><div class="toast"><span class="dot"></span><span><b>Claude finished in quadflow</b>Refactored the page bridge · 4 files changed</span></div></div></label>
+    <label><input type="radio" name="style" value="badge"> Badge <small>A count on the project, nothing moves</small>
+      <div data-qf-preview><span>Projects&nbsp;&nbsp;quadflow <span class="badge">2</span></span></div></label>
+    <label><input type="radio" name="style" value="silent"> Silent <small>Only in the session list</small>
+      <div data-qf-preview><span class="quiet">No notification. The session shows “Done” when you look.</span></div></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Which events?</legend>
+    <label><input type="checkbox" name="events" value="done" checked> The agent finished</label>
+    <label><input type="checkbox" name="events" value="input" checked> The agent needs input</label>
+    <label><input type="checkbox" name="events" value="error"> A build failed</label>
+  </fieldset>
+
+  <label>Quiet hours start <input type="time" name="quietFrom" value="22:00"></label>
+  <label>Quiet hours end <input type="time" name="quietTo" value="07:00"></label>
+
+  <label>Anything else? <textarea name="notes" placeholder="Optional"></textarea></label>
+  <button>Save</button>
+</form>
+</body>
+</html>

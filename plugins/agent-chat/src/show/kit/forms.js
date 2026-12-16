@@ -81,9 +81,16 @@ function qfStyleGroup(inputs) {
     if (!l.contains(f)) l.insertBefore(f, l.firstChild)
     labels.push(l)
   }
+  // Previews (layout.js) leave the labels while they are measured and wrapped.
+  var previews = []
+  for (i = 0; i < labels.length; i++) {
+    var pv = labels[i].querySelector('[data-qf-preview]')
+    if (pv) { previews.push([labels[i], pv]); pv.remove() }
+  }
   if (qfStyled()) for (i = 0; i < labels.length; i++) qfWrapOpt(labels[i])
+  var putBack = function () { for (var j = 0; j < previews.length; j++) previews[j][0].appendChild(previews[j][1]) }
   var forcedEl = inputs[0].closest('[data-qf-choices]'), forced = forcedEl ? forcedEl.getAttribute('data-qf-choices') : inputs[0].getAttribute('data-qf-choices')
-  if (forced === 'none' || forced === 'plain') return
+  if (forced === 'none' || forced === 'plain') return putBack()
   var maxLen = 0, hasDesc = false, descLen = 0, hasCode = false, multiline = false
   for (i = 0; i < labels.length; i++) {
     l = labels[i]
@@ -102,7 +109,7 @@ function qfStyleGroup(inputs) {
   }
   var g = { type: inputs[0].type, count: labels.length, maxLen: maxLen, hasDesc: hasDesc, descLen: descLen, hasCode: hasCode, multiline: multiline, forced: forced }
   var style = qfChoiceStyle(g)
-  if (!style) return
+  if (!style) return putBack()
   // The container: the labels' run, or a run of single-label wrappers.
   var items = labels, p = labels[0].parentNode, same = true
   for (i = 1; i < labels.length; i++) if (labels[i].parentNode !== p) same = false
@@ -110,14 +117,14 @@ function qfStyleGroup(inputs) {
     items = []
     for (i = 0; i < labels.length; i++) {
       n = labels[i].parentNode
-      if (!n || n.children.length !== 1 || items.indexOf(n) >= 0) return
+      if (!n || n.children.length !== 1 || items.indexOf(n) >= 0) return putBack()
       items.push(n)
     }
     p = items[0].parentNode
-    for (i = 1; i < items.length; i++) if (items[i].parentNode !== p) return
+    for (i = 1; i < items.length; i++) if (items[i].parentNode !== p) return putBack()
   }
   var first = items[0], last = items[items.length - 1]
-  if (!qfRunOk(first, last, items)) return
+  if (!qfRunOk(first, last, items)) return putBack()
   var box
   var onlyRun = !p.firstElementChild || (p.firstElementChild === first && p.lastElementChild === last)
   if (onlyRun && p.tagName !== 'FORM' && p.tagName !== 'FIELDSET' && p.tagName !== 'BODY' && p.tagName !== 'LABEL') box = p
@@ -138,6 +145,8 @@ function qfStyleGroup(inputs) {
   var req = false
   for (i = 0; i < inputs.length; i++) if (inputs[i].required) req = true
   if (req) qfMarkGroupRequired(box)
+  putBack()
+  if (previews.length && typeof qfGroupPreviews === 'function') qfGroupPreviews(box, labels)
 }
 /**
  * The label's text (everything but its input and description) in one inline span: a flex label
@@ -252,7 +261,11 @@ function qfProblem(f, scope) {
 /** Check the fields under `scope` (a form, or the page); show errors; focus the first. */
 function qfValidate(scope, quiet) {
   scope = scope || d
-  var list = scope.querySelectorAll('input,select,textarea'), first = null, seen = {}, i, f, p, key
+  return qfValidateFields(scope.querySelectorAll('input,select,textarea'), scope, quiet)
+}
+/** Check `list` (fields; groups found in their form, else in `scope`); show errors; focus the first. */
+function qfValidateFields(list, scope, quiet) {
+  var first = null, seen = {}, i, f, p, key
   for (i = 0; i < list.length; i++) {
     f = list[i]
     if (f.closest('.qf-novalidate,[data-qf-novalidate]')) continue
@@ -325,7 +338,7 @@ function qfReportSubmit() {
   qfStuckRows()
   var form = qfPrimaryForm(), b = form && qfSubmitOf(form), r = b && b.getBoundingClientRect(), loose = false
   if (!form) { var f = fields(); loose = f.length > 0 }
-  var can = !locked && !manual && (!!b || loose)
+  var can = !locked && !manual && (!!b || loose) && !(typeof qfStepsBlock === 'function' && qfStepsBlock(form))
   var m = { type: 'submit-state', can: can, top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, label: b ? (b.textContent || b.value || 'Submit').trim().slice(0, 40) : 'Submit' }
   var k = JSON.stringify(m)
   if (k !== qfLastState) { qfLastState = k; send(m) }
@@ -336,6 +349,7 @@ function qfReportSoon() { if (!qfRq) { qfRq = 1; requestAnimationFrame(function 
 function qfRequestSubmit() {
   if (locked) return
   var form = qfPrimaryForm(), b = form && qfSubmitOf(form)
+  if (form && form.__qfSteps && !form.__qfSteps.onReview()) { form.__qfSteps.forward(); return }
   if (form) { if (form.requestSubmit) form.requestSubmit(b); else b.click(); return }
   if (!qfValidate(d)) return
   post('submitted', qfCapture(fields())).catch(function () {})
@@ -352,15 +366,30 @@ function qfEnhance() {
     }
     if (qfStyled() && !qfOut(form)) qfActions(form)
   }
+  if (typeof qfStepsSetup === 'function') qfStepsSetup()
   qfReportSoon()
 }
 var qfEnq = 0
 function qfFormsStart() {
+  if (typeof qfPageHeader === 'function') qfPageHeader()
   qfEnhance()
+  if (typeof qfFitWide === 'function') qfFitWide()
   addEventListener('submit', function (e) {
     var form = e.target
-    if (!form || form.getAttribute('data-qf-nv') === 'own') return
-    if (!qfValidate(form)) { e.preventDefault(); e.stopImmediatePropagation() }
+    if (!form) return
+    // A step-by-step form submits from its review step only; before it, submit means Next.
+    if (typeof qfStepsBlock === 'function' && qfStepsBlock(form)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (!locked) form.__qfSteps.forward()
+      return
+    }
+    if (form.getAttribute('data-qf-nv') === 'own') return
+    if (!qfValidate(form)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (form.__qfSteps) form.__qfSteps.reveal()
+    }
   }, true)
   d.addEventListener('input', qfOnFix, true)
   d.addEventListener('change', qfOnFix, true)
