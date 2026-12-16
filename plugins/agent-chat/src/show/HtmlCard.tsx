@@ -8,8 +8,13 @@
  * into it. Sandboxed plugins cannot nest frames (`frame-src 'none'`): there the card only names
  * the page and shows the file. The iframe is mounted only near the viewport; its last height is
  * remembered so a remount (virtualized list) does not jump.
+ *
+ * Pages can collect input (`qf.save` / `qf.submit` / `qf.skip`, or a plain form): the answer is
+ * saved next to the render (answers.ts) and the agent reads it with `quadflow show answer <id>`.
+ * The card shows whether an agent waits for it, Skip, Edit answer and, after a submit nobody
+ * waited for, "Tell the agent?" (a note in the composer — never sent by itself).
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { useOverlay } from '@quadflow/ui'
@@ -17,7 +22,11 @@ import { Code } from '../rows/Code'
 import type { ToolItem } from '../rows/group'
 import { usePaths } from '../paths/context'
 import { parseShowOutput, renderCandidates, type ShownPage } from './detect.ts'
-import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, themeCss, type ThemeMode, type ThemeTokens } from './page.ts'
+import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, themeCss, type PageInit, type ThemeMode, type ThemeTokens } from './page.ts'
+import { answerState, tellAgentText } from './answer.ts'
+import * as answers from './answers.ts'
+import { useShowContext } from './context.ts'
+import { composerBus } from '../composer/bus'
 
 const MAX_HEIGHT = 1600
 const INITIAL_HEIGHT = 180
@@ -104,18 +113,20 @@ export const HtmlCard = memo(function HtmlCard({ item }: { item: ToolItem; cwd: 
 })
 
 /**
- * The frame protocol for one iframe: `ready` → `load` (the page with the theme read at `themeEl`),
- * `height` → `onHeight`, theme changes → `theme`. `onHeight(null)`: no height came (the page's
- * scripts did not run); show it anyway.
+ * The frame protocol for one iframe: `ready` → `load` (the page with the theme read at `themeEl`
+ * and its saved answer), `height` → `onHeight`, theme changes → `theme`, the answer messages
+ * (answers.ts). `onHeight(null)`: no height came (the page's scripts did not run); show it anyway.
+ * `main`: the card's own frame (its scroll position is the one restored).
  */
-function PageFrame(p: { html: string; title: string; themeEl: () => HTMLElement | null; onHeight?: (h: number | null) => void; visible?: boolean }) {
+function PageFrame(p: { id: string; html: string; title: string; main: boolean; themeEl: () => HTMLElement | null; onHeight?: (h: number | null) => void; visible?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const onHeight = useRef(p.onHeight)
   onHeight.current = p.onHeight
   const themeEl = useRef(p.themeEl)
   themeEl.current = p.themeEl
-  const { html } = p
-  useEffect(() => {
+  const { html, id, main } = p
+  // Layout effect: listen before the frame can load (it may come from the cache at once).
+  useLayoutEffect(() => {
     let sent = false
     let lastTheme = ''
     let timer = 0
@@ -124,7 +135,9 @@ function PageFrame(p: { html: string; title: string; themeEl: () => HTMLElement 
       const el = themeEl.current()
       return el ? readTheme(el) : { mode: 'dark' as ThemeMode, tokens: DEFAULT_TOKENS.dark }
     }
+    const offFrame = answers.addFrame(id, post)
     const onMessage = (e: MessageEvent) => {
+      // Only this frame's page: the sandboxed iframe's window (an opaque origin, so no origin check).
       if (!frame.current || e.source !== frame.current.contentWindow) return
       const m = readMessage(e.data)
       if (!m) return
@@ -132,11 +145,24 @@ function PageFrame(p: { html: string; title: string; themeEl: () => HTMLElement 
         sent = true
         const t = theme()
         lastTheme = themeCss(t.mode, t.tokens)
-        post({ type: 'load', html: buildPageHtml(html, t.mode, t.tokens, MAX_HEIGHT) })
+        const snap = answers.snapshot(id)
+        const init: PageInit = {
+          answer: answers.pageAnswer(snap?.file ?? null),
+          editing: !!snap && (snap.editing || answerState(snap.file) === 'editing'),
+          scrollY: main ? answers.getScroll(id) : 0,
+          readOnly: snap?.readOnly ?? null,
+        }
+        post({ type: 'load', html: buildPageHtml(html, t.mode, t.tokens, MAX_HEIGHT, init) })
         timer = window.setTimeout(() => onHeight.current?.(null), 2500)
       } else if (m.type === 'height') {
         window.clearTimeout(timer)
         onHeight.current?.(Math.max(24, Math.min(MAX_HEIGHT, Math.ceil(m.h))))
+      } else if (m.type === 'uses-answers') {
+        answers.markUsesAnswers(id)
+      } else if (m.type === 'answer-save') {
+        void answers.save(id, m.status, m.data, post).then((ack) => post({ type: 'answer-ack', req: m.req, ...ack }))
+      } else if (m.type === 'scroll') {
+        if (main) answers.setScroll(id, m.y)
       }
       // `link`: pages cannot navigate; links from untrusted content are not opened.
     }
@@ -157,9 +183,10 @@ function PageFrame(p: { html: string; title: string; themeEl: () => HTMLElement 
     return () => {
       window.clearTimeout(timer)
       mo.disconnect()
+      offFrame()
       window.removeEventListener('message', onMessage)
     }
-  }, [html])
+  }, [html, id, main])
   return (
     <iframe
       ref={frame}
@@ -173,9 +200,17 @@ function PageFrame(p: { html: string; title: string; themeEl: () => HTMLElement 
   )
 }
 
+/** The render's answer state (answers.ts), re-rendered on change. */
+function useAnswer(id: string, attached: boolean): answers.AnswerSnapshot | null {
+  const sub = useCallback((l: () => void) => (attached ? answers.subscribe(id, l) : () => {}), [id, attached])
+  const get = useCallback(() => (attached ? answers.snapshot(id) : null), [id, attached])
+  return useSyncExternalStore(sub, get)
+}
+
 function ShownCard({ page }: { page: ShownPage }) {
   const paths = usePaths()
   const ctx = paths?.ctx
+  const { terminalId } = useShowContext()
   const sandboxed = ctx?.plugin?.isolation === 'sandboxed'
   const card = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
@@ -184,8 +219,11 @@ function ShownCard({ page }: { page: ShownPage }) {
   const [height, setHeight] = useState(() => heights.get(page.id) ?? INITIAL_HEIGHT)
   const [measured, setMeasured] = useState(() => heights.has(page.id))
   const [full, setFull] = useState(false)
+  const [attached, setAttached] = useState(false)
+  const [flash, setFlash] = useState(false)
   const projectRoot = paths?.env.projectRoot ?? null
   const home = paths?.env.home ?? null
+  const answer = useAnswer(page.id, attached)
   // Native child windows hide under the overlay (plugin-system.md §6.7).
   useOverlay(undefined, full)
 
@@ -212,6 +250,30 @@ function ShownCard({ page }: { page: ShownPage }) {
       live = false
     }
   }, [near, ctx, page, projectRoot, home])
+
+  // The answer store: read the saved answer / waiting marker, flush drafts when unmounting.
+  useEffect(() => {
+    if (!ctx || !loaded) return
+    let live = true
+    const { detach, ready } = answers.attach(ctx, page.id, page.file, { scope: loaded.scope, rel: loaded.rel }, { projectRoot })
+    void ready.then(() => live && setAttached(true))
+    return () => {
+      live = false
+      detach()
+    }
+  }, [ctx, loaded, page.id, page.file, projectRoot])
+
+  // "Go there" from the shell's waiting toast: scroll this card into view.
+  useEffect(() => {
+    const reveal = (id: string) => {
+      if (id !== page.id || !answers.takeFocus(id)) return
+      card.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      setFlash(true)
+      window.setTimeout(() => setFlash(false), 1600)
+    }
+    reveal(page.id)
+    return answers.onFocusRequest(reveal)
+  }, [page.id])
 
   useEffect(() => {
     if (!full) return
@@ -241,6 +303,26 @@ function ShownCard({ page }: { page: ShownPage }) {
   }
 
   const canFrame = !sandboxed && !error && !!ctx
+  const state = answerState(answer?.file ?? null)
+  const waiting = !!answer?.waiting && (state === 'none' || state === 'draft' || state === 'editing')
+  const badge =
+    waiting ? (
+      <span className="qf-ac__ansbadge qf-ac__ansbadge--waiting" data-testid="show-waiting">
+        Waiting for your answer
+      </span>
+    ) : state === 'submitted' ? (
+      <span className="qf-ac__ansbadge qf-ac__ansbadge--done" data-testid="show-answered">
+        ✓ Answered
+      </span>
+    ) : state === 'declined' ? (
+      <span className="qf-ac__ansbadge" data-testid="show-skipped">
+        Skipped
+      </span>
+    ) : state === 'editing' || answer?.editing ? (
+      <span className="qf-ac__ansbadge" data-testid="show-editing">
+        Editing answer
+      </span>
+    ) : null
   const head = (inOverlay: boolean) => (
     <div className="qf-ac__cardhead qf-ac__htmlhead">
       <span className="qf-ac__htmlicon" aria-hidden>
@@ -249,6 +331,7 @@ function ShownCard({ page }: { page: ShownPage }) {
       <span className="qf-ac__cardtitle qf-ac__htmltitle" title={page.title}>
         {page.title}
       </span>
+      {badge}
       {canFrame && loaded && (
         <button className="qf-ac__htmlbtn" onClick={() => setFull(!inOverlay)} title={inOverlay ? 'Close (Esc)' : 'Fullscreen'}>
           {inOverlay ? '✕' : '⤢'}
@@ -259,8 +342,63 @@ function ShownCard({ page }: { page: ShownPage }) {
       </button>
     </div>
   )
+  const final = state === 'submitted' || state === 'declined'
+  const canSkip = !!answer && !answer.readOnly && !final && (waiting || answer.usesAnswers)
+  const bar = answer && (answer.usesAnswers || waiting || final || answer.error) && (
+    <div className="qf-ac__ansbar" data-testid="show-answerbar">
+      {answer.error ? (
+        <span className="qf-ac__ansnote qf-ac__ansnote--error">{answer.error}</span>
+      ) : answer.readOnly ? (
+        <span className="qf-ac__ansnote">{answer.readOnly}</span>
+      ) : answer.offerTell && state === 'submitted' && terminalId ? (
+        <span className="qf-ac__ansnote">Answer saved. Tell the agent?</span>
+      ) : state === 'submitted' ? (
+        <span className="qf-ac__ansnote">{answer.waiting ? 'The waiting agent reads it now.' : `Answer saved (revision ${answer.file?.revision ?? 1}).`}</span>
+      ) : state === 'declined' ? (
+        <span className="qf-ac__ansnote">You skipped this page.</span>
+      ) : state === 'editing' || answer.editing ? (
+        <span className="qf-ac__ansnote">Change the page and submit it again; the agent keeps your earlier answer until then.</span>
+      ) : waiting ? (
+        <span className="qf-ac__ansnote">The agent waits for your answer: submit the page (or skip it).{state === 'draft' ? ' Your input so far is saved.' : ''}</span>
+      ) : state === 'draft' ? (
+        <span className="qf-ac__ansnote">Draft saved — not sent to the agent until you submit.</span>
+      ) : (
+        <span className="qf-ac__ansnote">Your answer is saved here; the agent reads it when you tell it to.</span>
+      )}
+      <span className="qf-ac__ansactions">
+        {answer.offerTell && state === 'submitted' && terminalId && (
+          <>
+            <button
+              className="qf-ac__htmlbtn qf-ac__htmlbtn--primary"
+              data-testid="show-tell"
+              onClick={() => {
+                composerBus.insert(terminalId, tellAgentText(page.title, page.id))
+                answers.dismissTell(page.id)
+              }}
+              title="Put a short note into the message box (you send it)"
+            >
+              Tell the agent
+            </button>
+            <button className="qf-ac__htmlbtn" onClick={() => answers.dismissTell(page.id)} title="Dismiss">
+              ✕
+            </button>
+          </>
+        )}
+        {final && !answer.readOnly && (
+          <button className="qf-ac__htmlbtn" data-testid="show-edit" onClick={() => answers.startEditing(page.id)}>
+            {state === 'declined' ? 'Answer' : 'Edit answer'}
+          </button>
+        )}
+        {canSkip && (
+          <button className="qf-ac__htmlbtn" data-testid="show-skip" onClick={() => void answers.skip(page.id)} title="Tell the agent you won't answer this page">
+            Skip
+          </button>
+        )}
+      </span>
+    </div>
+  )
   return (
-    <div ref={card} className="qf-ac__card qf-ac__htmlcard" data-kind="tool" data-tool="show" data-render={page.id}>
+    <div ref={card} className={`qf-ac__card qf-ac__htmlcard${flash ? ' qf-ac__htmlcard--flash' : ''}`} data-kind="tool" data-tool="show" data-render={page.id} data-answer={state} data-waiting={waiting ? '1' : undefined}>
       {head(false)}
       {sandboxed ? (
         <p className="qf-ac__htmlnote">Pages can’t be shown inline while Agent Chat runs sandboxed. Use Show file and open it in a browser.</p>
@@ -270,20 +408,23 @@ function ShownCard({ page }: { page: ShownPage }) {
         </p>
       ) : (
         <div className="qf-ac__htmlbody" style={{ height }}>
-          {near && loaded && <PageFrame html={loaded.html} title={page.title} themeEl={themeEl} onHeight={onHeight} visible={measured} />}
+          {near && loaded && attached && <PageFrame id={page.id} main html={loaded.html} title={page.title} themeEl={themeEl} onHeight={onHeight} visible={measured} />}
           {!measured && <div className="qf-ac__htmlloading">Loading page…</div>}
         </div>
       )}
+      {bar}
       {full &&
         loaded &&
+        attached &&
         // A window-wide overlay outside the chat's stacking context: a second instance of the page.
         createPortal(
           <div className="qf-ac__htmloverlay" onClick={(e) => e.target === e.currentTarget && setFull(false)} role="dialog" aria-label={page.title}>
             <div className="qf-ac__card qf-ac__htmlcard qf-ac__htmlcard--full" style={cardVars(card.current)}>
               {head(true)}
               <div className="qf-ac__htmlbody">
-                <PageFrame html={loaded.html} title={page.title} themeEl={themeEl} />
+                <PageFrame id={page.id} main={false} html={loaded.html} title={page.title} themeEl={themeEl} />
               </div>
+              {bar}
             </div>
           </div>,
           document.body,

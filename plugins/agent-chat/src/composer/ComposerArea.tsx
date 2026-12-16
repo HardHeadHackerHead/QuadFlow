@@ -172,7 +172,11 @@ export function ComposerArea(p: ComposerAreaProps) {
   // Edit & resend / rewind (src/nav/): text put back into the composer.
   useEffect(
     () =>
-      composerBus.onPrefill(terminalId, (text) => {
+      composerBus.onPrefill(terminalId, (text, mode) => {
+        if (mode === 'insert') {
+          composer.current?.insertText(text)
+          return
+        }
         setEditing(null)
         composer.current?.setText(text)
         composer.current?.focus()

@@ -10,7 +10,16 @@
  *   page → chat        `height` { h }        content height in CSS px
  *   chat → page        `theme`  { css, mode } new theme variables
  *   page → chat        `link`   { href }     a link was clicked (not followed)
+ *   page → chat        `uses-answers`       the page collects input (a form, or `qf.*` was used)
+ *   page → chat        `answer-save` { req, status, data }   save a draft / submit / skip
+ *   chat → page        `answer-ack`  { req, ok, error?, answer? }
+ *   chat → page        `answer` { answer, editing }   the saved answer changed (another view, Edit answer)
+ *   chat → page        `edit`                the user clicked Edit answer
+ *   page → chat        `scroll` { y }        the page's scroll position (restored after a remount)
  */
+
+import { MAX_ANSWER_BYTES } from './answer.ts'
+import { FORM_HELPERS_JS } from './form.ts'
 
 export type ThemeMode = 'dark' | 'light'
 
@@ -100,23 +109,88 @@ export const BASE_CSS =
   ':where(th,td){border-bottom:1px solid var(--qf-border);padding:6px 10px;text-align:left}' +
   ':where(th){color:var(--qf-muted);font-weight:600}'
 
-/** The injected script (runs first in the page's `<head>`). `MAX` caps the reported height. */
-export function bridgeScript(mode: ThemeMode, maxHeight: number): string {
+/** What the page starts with: its saved answer, whether it is being edited, its scroll position. */
+export interface PageInit {
+  answer: PageAnswer | null
+  /** The user clicked Edit answer: a submitted / skipped answer is open for changes. */
+  editing: boolean
+  scrollY: number
+  /** Answers cannot be saved here (e.g. a worktree page on an older QuadFlow): the reason. */
+  readOnly: string | null
+}
+/** `qf.answer` inside the page. */
+export interface PageAnswer {
+  status: 'draft' | 'submitted' | 'declined'
+  revision: number
+  data: unknown
+}
+
+export const NO_INIT: PageInit = { answer: null, editing: false, scrollY: 0, readOnly: null }
+
+/** JSON that is safe inside an inline `<script>` (no `</script>`, no U+2028/9 surprises). */
+export const scriptJson = (v: unknown): string =>
+  JSON.stringify(v ?? null)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+
+/**
+ * The injected script (runs first in the page's `<head>`). `maxHeight` caps the reported height.
+ *
+ * Besides height, theme and links it gives the page the answer API (docs/show.md):
+ * `qf.answer`, `qf.save(data)` (draft), `qf.submit(data)`, `qf.skip()` (each a Promise), the
+ * `qf:answer` event (restored on load, changed later) and `qf:edit` (the user clicked Edit
+ * answer). A page that never calls `qf.save` gets its named form fields saved as a draft on every
+ * change, a plain `<form>` submit sends them as the answer, and they are filled in again on load.
+ */
+export function bridgeScript(mode: ThemeMode, maxHeight: number, init: PageInit = NO_INIT): string {
   return `(function(){
-var d=document,de=d.documentElement,P=parent,last=-1,q=0;
+var d=document,de=d.documentElement,P=parent,last=-1,q=0,INIT=${scriptJson(init)},MAXB=${MAX_ANSWER_BYTES};
 de.setAttribute('data-theme',${JSON.stringify(mode)});
 function send(m){m.__qfRender=1;try{P.postMessage(m,'*')}catch(e){}}
 function measure(){q=0;var b=d.body,h=Math.ceil(Math.max(de.getBoundingClientRect().height,b?b.scrollHeight:0));
 if(h>${maxHeight})h=${maxHeight};if(h!==last){last=h;send({type:'height',h:h})}}
 function soon(){if(!q){q=1;requestAnimationFrame(measure)}}
-addEventListener('message',function(e){var m=e.data;if(e.source!==P||!m||m.__qfRender!==1||m.type!=='theme')return;
-var s=d.getElementById('qf-theme');if(s)s.textContent=m.css;de.setAttribute('data-theme',m.mode==='light'?'light':'dark');soon()});
+${FORM_HELPERS_JS}
+var manual=false,uses=false,locked=false,editing=!!INIT.editing,req=0,waits={},apiTick=0,banner=null;
+function used(){if(!uses){uses=true;send({type:'uses-answers'})}}
+function fields(){return d.querySelectorAll('input[name],select[name],textarea[name]')}
+function showError(msg){if(!d.body)return;if(!banner){banner=d.createElement('div');banner.setAttribute('role','alert');banner.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;padding:8px 12px;border-radius:8px;font:13px var(--qf-font,system-ui);background:var(--qf-surface,#222);color:var(--qf-bad,#f87171);border:1px solid var(--qf-bad,#f87171);box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';banner.title='Dismiss';banner.onclick=function(){banner.remove();banner=null};}
+banner.textContent=msg;if(!banner.parentNode)d.body.appendChild(banner)}
+function clearError(){if(banner){banner.remove();banner=null}}
+function lockFields(on){locked=on;var f=d.querySelectorAll('input,select,textarea,button'),i,el;for(i=0;i<f.length;i++){el=f[i];
+if(on){if(!el.disabled){el.disabled=true;el.setAttribute('data-qf-locked','')}}else if(el.hasAttribute('data-qf-locked')){el.disabled=false;el.removeAttribute('data-qf-locked')}}}
+function post(status,data){used();if(INIT.readOnly){showError(INIT.readOnly);return Promise.reject(new Error(INIT.readOnly))}
+var json;try{json=JSON.stringify(data===undefined?null:data)}catch(e){showError('The answer can\\u2019t be saved: it is not JSON ('+e.message+').');return Promise.reject(e)}
+if(json.length>MAXB){var err='The answer is too large to save (over '+Math.round(MAXB/1048576)+' MB).';showError(err);return Promise.reject(new Error(err))}
+return new Promise(function(res,rej){var id=++req;waits[id]={res:res,rej:rej};send({type:'answer-save',req:id,status:status,data:JSON.parse(json)})})}
+function setAnswer(a,ed){var qf=window.qf;qf.answer=a;editing=!!ed;
+var final=a&&(a.status==='submitted'||a.status==='declined');
+if(!manual){if(a&&a.data&&typeof a.data==='object')qfRestore(fields(),a.data);lockFields(final&&!editing)}
+try{window.dispatchEvent(new CustomEvent('qf:answer',{detail:a}))}catch(e){}soon()}
+window.qf={answer:INIT.answer,
+save:function(data){manual=true;return post('draft',data)},
+submit:function(data){apiTick=1;setTimeout(function(){apiTick=0},0);return post('submitted',data)},
+skip:function(){apiTick=1;setTimeout(function(){apiTick=0},0);return post('declined',null)},
+get editing(){return editing},get locked(){return locked}};
+addEventListener('message',function(e){var m=e.data;if(e.source!==P||!m||m.__qfRender!==1)return;
+if(m.type==='theme'){var s=d.getElementById('qf-theme');if(s)s.textContent=m.css;de.setAttribute('data-theme',m.mode==='light'?'light':'dark');soon()}
+else if(m.type==='answer-ack'){var w=waits[m.req];if(!w)return;delete waits[m.req];if(m.ok){clearError();if(m.answer){if(m.answer.status!=='draft')setAnswer(m.answer,false);else window.qf.answer=m.answer}w.res(m.answer||null)}else{showError(m.error||'The answer could not be saved.');w.rej(new Error(m.error||'not saved'))}}
+else if(m.type==='answer'){setAnswer(m.answer||null,m.editing)}
+else if(m.type==='edit'){editing=true;if(!manual)lockFields(false);try{window.dispatchEvent(new CustomEvent('qf:edit',{detail:window.qf.answer}))}catch(e){}}});
 addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
 var h=a.getAttribute('href')||'';if(h.charAt(0)==='#')return;e.preventDefault();send({type:'link',href:a.href})},true);
-addEventListener('submit',function(e){if(!e.defaultPrevented)e.preventDefault()});
+function onField(e){var t=e.target;if(manual||locked||!t||!t.name||!t.closest)return;used();post('draft',qfCapture(fields())).catch(function(){})}
+d.addEventListener('input',onField,true);d.addEventListener('change',onField,true);
+addEventListener('submit',function(e){var pre=e.defaultPrevented;if(!pre)e.preventDefault();if(pre||apiTick||manual||locked)return;
+var data=qfCapture(fields()),sb=e.submitter;if(sb&&sb.name)data[sb.name]=sb.value;post('submitted',data).catch(function(){})});
+var sq=0;addEventListener('scroll',function(){if(sq)return;sq=1;requestAnimationFrame(function(){sq=0;send({type:'scroll',y:Math.round(window.scrollY||0)})})},{passive:true});
 function start(){if(window.ResizeObserver){var r=new ResizeObserver(soon);r.observe(de);if(d.body)r.observe(d.body)}
 if(window.MutationObserver)new MutationObserver(soon).observe(de,{subtree:true,childList:true,attributes:true,characterData:true});
-addEventListener('load',soon);addEventListener('resize',soon);if(d.fonts&&d.fonts.ready)d.fonts.ready.then(soon);soon()}
+addEventListener('load',function(){soon();if(INIT.scrollY>0)requestAnimationFrame(function(){window.scrollTo(0,INIT.scrollY)})});
+addEventListener('resize',soon);if(d.fonts&&d.fonts.ready)d.fonts.ready.then(soon);
+if(d.querySelector('meta[name="qf-answers"][content="manual"]'))manual=true;if(fields().length||d.querySelector('form'))used();if(INIT.answer)used();
+setAnswer(INIT.answer,INIT.editing);soon()}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',start);else start();
 })();`
 }
@@ -126,11 +200,11 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',start);else st
  * `<head>` after `<html>`); a fragment is wrapped in a document. A missing doctype is added
  * (no quirks mode).
  */
-export function buildPageHtml(html: string, mode: ThemeMode, tokens: ThemeTokens, maxHeight = 1600): string {
+export function buildPageHtml(html: string, mode: ThemeMode, tokens: ThemeTokens, maxHeight = 1600, init: PageInit = NO_INIT): string {
   const inject =
     `<meta charset="utf-8"><meta name="color-scheme" content="${mode}">` +
     `<style id="qf-theme">${themeCss(mode, tokens)}</style><style id="qf-base">${BASE_CSS}</style>` +
-    `<script>${bridgeScript(mode, maxHeight)}</script>`
+    `<script>${bridgeScript(mode, maxHeight, init)}</script>`
   const body = html.replace(/^﻿/, '')
   const doctype = /^\s*<!doctype/i.test(body) ? '' : '<!doctype html>\n'
   const head = /<head(?:\s[^>]*)?>/i.exec(body)
@@ -140,13 +214,25 @@ export function buildPageHtml(html: string, mode: ThemeMode, tokens: ThemeTokens
   return `<!doctype html>\n<html data-theme="${mode}"><head>${inject}</head><body>\n${body}\n</body></html>`
 }
 
+export type PageMessage =
+  | { type: 'ready' }
+  | { type: 'height'; h: number }
+  | { type: 'link'; href: string }
+  | { type: 'uses-answers' }
+  | { type: 'answer-save'; req: number; status: 'draft' | 'submitted' | 'declined'; data: unknown }
+  | { type: 'scroll'; y: number }
+
 /** A message from the page / frame, or null when it is not one of ours. */
-export function readMessage(data: unknown): { type: 'ready' } | { type: 'height'; h: number } | { type: 'link'; href: string } | null {
+export function readMessage(data: unknown): PageMessage | null {
   if (typeof data !== 'object' || data === null) return null
   const m = data as Record<string, unknown>
   if (m.__qfRender !== 1) return null
   if (m.type === 'ready') return { type: 'ready' }
   if (m.type === 'height' && typeof m.h === 'number' && Number.isFinite(m.h)) return { type: 'height', h: Math.max(0, m.h) }
   if (m.type === 'link' && typeof m.href === 'string') return { type: 'link', href: m.href }
+  if (m.type === 'uses-answers') return { type: 'uses-answers' }
+  if (m.type === 'scroll' && typeof m.y === 'number' && Number.isFinite(m.y)) return { type: 'scroll', y: Math.max(0, m.y) }
+  if (m.type === 'answer-save' && typeof m.req === 'number' && (m.status === 'draft' || m.status === 'submitted' || m.status === 'declined'))
+    return { type: 'answer-save', req: m.req, status: m.status, data: m.data ?? null }
   return null
 }

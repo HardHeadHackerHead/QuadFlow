@@ -184,6 +184,40 @@ and shows the copy instead of the tool row: fitted to its content height (up to 
 like the chat (light / dark follow live), with a fullscreen overlay and **Show file**. A failed
 call shows its error.
 
+#### Answers
+
+A page can ask the user something (pick a layout, rank items, fill a few fields, mark up a
+mockup). The answer is **only saved**; the agent reads it with `quadflow show answer <id>` — the
+chat never types it to the agent.
+
+- **In the page:** a plain `<form>` needs no script (named fields are captured: radios → the
+  value, one checkbox → true/false, checkbox groups / multi-selects → arrays); a submit is the
+  answer. Scripts use `qf.save(data)` (draft), `qf.submit(data)`, `qf.skip()` (Promises),
+  `qf.answer` (`{status, revision, data}` or null) and the `qf:answer` / `qf:edit` events
+  (bridge in `src/show/page.ts`, form helpers in `src/show/form.ts`). Calling `qf.save` — or
+  `<meta name="qf-answers" content="manual">` — turns the automatic form capture off.
+- **Saved** next to the render as `renders/<id>.answer.json`: `{status: draft | submitted |
+  declined, revision, updatedAt, data}` (a draft that edits a submitted answer keeps that one in
+  `final`), at most 1 MB (a larger one shows an error in the page). Drafts are written 300 ms after
+  the last change and flushed when the card unmounts or the project changes, so switching projects
+  and back restores the input and the page's scroll position. The frame's messages are accepted
+  only from that iframe. A render read from a worktree's own data folder is answered there (plugin
+  API 1.11 `fs … { projectRoot }`; on older QuadFlow such pages are read-only). On QuadFlow before
+  plugin API 1.11 a write for another project waits until that project is open again.
+- **The card** shows **Waiting for your answer** while an agent runs `show answer <id> --wait`,
+  **✓ Answered** with **Edit answer** (a new revision), **Skipped**, and **Skip** while unanswered.
+  After a submit nobody waited for, a terminal's chat asks "Answer saved. Tell the agent?" —
+  **Tell the agent** puts `I answered "<title>" (show <id>)` into the message box; you send it.
+- **The command:** `quadflow show answer <id> [--wait <seconds>] [--draft] [--json]` prints the
+  submitted answer (or that it was skipped) and exits 0; with no answer yet it exits **3** (with
+  `--json`: `{"ok":true,"data":{"answered":false,"status":"none"|"draft",…}}`; an unknown id is
+  `{"ok":false,"error":{"code":"not_found"}}`, also 3). `--wait` (at most 600 s) reads the file every
+  500 ms and writes `renders/<id>.waiting.json` (`pid`, `startedAt`, `expiresAt`, `title`) while it
+  waits; a marker past its expiry or whose process is gone counts as not waiting. With plugin API
+  1.11 it also sets a project attention item: when you are in another project, a toast says
+  "Claude in <project> is waiting for your answer: <title>" (**Go there** switches and scrolls to
+  the card) and the project gets a badge in the sidebar until the wait ends.
+
 Agents learn the command from the context module **`agent-chat.show`** ("Show pages in Agent
 Chat", `docs/show.md`): off by default; turn it on per project with
 `quadflow context enable agent-chat.show` and off with
@@ -269,6 +303,6 @@ Attached images and shown pages are written to the plugin's own project folder
 
 ```bash
 npm run build      # dist/ and bin/sidecar.mjs (the `quadflow show` command)
-npm test           # parsers, rendering helpers, input encoding, paths, session browser, `show`
+npm test           # parsers, rendering helpers, input encoding, paths, session browser, `show` (+ answers)
 npm run dev        # rebuild on save (with `quadflow plugins dev add .`)
 ```

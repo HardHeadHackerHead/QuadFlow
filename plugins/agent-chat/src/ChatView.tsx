@@ -26,6 +26,7 @@ import { ChatActionsContext } from './nav/actions'
 import { encodeMessage } from './interaction/input'
 import { collectArtifacts } from './artifacts/model'
 import { ResumeDock } from './composer/ResumeDock'
+import { ShowContext } from './show/context'
 
 /** The longest a Run command is shown as running without its output arriving. */
 const RUNNING_SHELL_MS = 30 * 60 * 1000
@@ -141,6 +142,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
 
   // Timeline (src/nav/): live status, rewind / edit & resend, rename.
   const live = useLive(ctx, terminalId, state?.transcript)
+  const showCtx = useMemo(() => ({ terminalId }), [terminalId])
   const rewind = useRewind({ ctx, terminalId, providerId, transcript: state?.transcript, cwd })
   // Rows' actions: rewind, and "Run" on `! command` lines (Claude Code's shell prefix).
   // A `! command` started from Run: Claude Code writes it and its output to the transcript only
@@ -210,6 +212,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
       />
       {rewind.dialog}
       <div className={`qf-ac__stage${drilled ? ' qf-ac__stage--drilled' : ''}`}>
+        <ShowContext.Provider value={showCtx}>
         <ChatScroll
           ctx={ctx}
           providerId={providerId}
@@ -224,6 +227,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
           artifacts={artsOpen ? artifacts : null}
           onCloseArtifacts={() => setArtsOpen(false)}
         />
+        </ShowContext.Provider>
         {drilled && <AgentView ctx={ctx} runs={runs} nav={nav} cwd={cwd} providerId={providerId} sessionId={state?.sessionId ?? sessionId} />}
       </div>
       {p.resumePending && !drilled ? (

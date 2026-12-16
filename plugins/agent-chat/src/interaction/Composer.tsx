@@ -72,6 +72,8 @@ export interface ComposerProps {
 
 export interface ComposerHandle {
   setText(text: string): void
+  /** Add `text` after what is typed (a space between), caret at the end. */
+  insertText(text: string): void
   focus(): void
 }
 
@@ -163,6 +165,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         el.focus()
         el.setSelectionRange(t.length, t.length)
         setCaret(t.length)
+      })
+    },
+    insertText(t: string) {
+      const cur = area.current?.value ?? ''
+      const next = cur.trim() ? `${cur.replace(/\s+$/, '')} ${t}` : t
+      setText(next)
+      setHistory(NOT_BROWSING)
+      requestAnimationFrame(() => {
+        const el = area.current
+        if (!el) return
+        el.focus()
+        el.setSelectionRange(next.length, next.length)
+        setCaret(next.length)
       })
     },
     focus() {

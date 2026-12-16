@@ -2,7 +2,7 @@
  * Put text into a terminal's chat composer from elsewhere in the chat (Edit & resend, rewind),
  * without a reference to the composer: `ComposerArea` listens for its terminal.
  */
-type Listener = (text: string) => void
+type Listener = (text: string, mode: 'replace' | 'insert') => void
 
 const listeners = new Map<string, Set<Listener>>()
 
@@ -11,7 +11,14 @@ export const composerBus = {
   prefill(terminalId: string, text: string): boolean {
     const set = listeners.get(terminalId)
     if (!set || set.size === 0) return false
-    for (const l of set) l(text)
+    for (const l of set) l(text, 'replace')
+    return true
+  },
+  /** Add `text` after what is typed (a pointer to a page's answer). Never sends. False when no composer listens. */
+  insert(terminalId: string, text: string): boolean {
+    const set = listeners.get(terminalId)
+    if (!set || set.size === 0) return false
+    for (const l of set) l(text, 'insert')
     return true
   },
   onPrefill(terminalId: string, l: Listener): () => void {

@@ -17,10 +17,18 @@
     var m = e.data
     if (done || e.source !== parent || !m || m.__qfRender !== 1 || m.type !== 'load' || typeof m.html !== 'string') return
     done = true
+    clearInterval(again)
     document.open()
     document.write(m.html)
     document.close()
   })
+  // Say ready until the page comes: a frame loaded from the cache can be ready before the chat
+  // listens (a lost message would leave it empty).
+  var tries = 0
+  var again = setInterval(function () {
+    if (done || ++tries > 50) return clearInterval(again)
+    parent.postMessage({ __qfRender: 1, type: 'ready' }, '*')
+  }, 200)
   parent.postMessage({ __qfRender: 1, type: 'ready' }, '*')
 })()
 </script>

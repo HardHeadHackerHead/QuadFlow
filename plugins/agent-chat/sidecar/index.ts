@@ -1,8 +1,9 @@
-// `quadflow show <file.html> [--title <t>] [--json]` — served by Agent Chat's Node sidecar in CLI
-// mode (docs/plugins/cli-commands.md). Copies the page into the project's
+// `quadflow show <file.html> [--title <t>] [--json]` and `quadflow show answer <id> [--wait <s>]
+// [--draft] [--json]` — served by Agent Chat's Node sidecar in CLI mode (docs/plugins/cli-commands.md). Copies the page into the project's
 // `<data dir>/local/plugins/agent-chat/renders/` (the plugin's `projectPluginLocal` fs scope, written
 // through the host so the data folder follows the profile) and prints where; Agent Chat then shows
-// the copy inline in the chat. Bundled to bin/sidecar.mjs by `npm run build`.
+// the copy inline in the chat. `show answer` reads the answer the chat saved next to it
+// (src/show/answer.ts). Bundled to bin/sidecar.mjs by `npm run build`.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { createServer } from '@quadflow/sidecar-sdk-node'
@@ -17,7 +18,22 @@ import {
   SHOW_USAGE,
   SHOWN_PREFIX,
   validatePage,
+  isRenderId,
 } from '../src/show/detect.ts'
+import {
+  agentName,
+  ANSWER_USAGE,
+  answerExitCode,
+  answerRelPath,
+  answerReport,
+  formatAnswerReport,
+  parseAnswerArgs,
+  parseAnswerFile,
+  waitForAnswer,
+  waitingMarker,
+  waitingRelPath,
+  type AnswerFile,
+} from '../src/show/answer.ts'
 
 const PLUGIN_ID = 'agent-chat'
 
@@ -37,6 +53,8 @@ createServer()
       else write('stderr', `error: ${message}`)
       return { exitCode }
     }
+
+    if (argv[0] === 'answer') return answer(argv.slice(1), { json, projectRoot, write, fail, host })
 
     const parsed = parseShowArgs(argv)
     if (!parsed.ok) {
@@ -82,7 +100,96 @@ createServer()
     const file = candidates.find((c) => existsSync(c)) ?? candidates[0]
 
     if (json) write('stdout', JSON.stringify({ ok: true, data: { id, title, file, source, bytes: bytes.length } }))
-    else write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}`)
+    else write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}  (its answer: quadflow show answer ${id})`)
     return { exitCode: 0 }
   })
   .run()
+
+interface HostLike {
+  call(method: string, params?: unknown): Promise<unknown>
+}
+interface AnswerCtx {
+  json: boolean
+  projectRoot: string | null
+  write: (stream: 'stdout' | 'stderr', text: string) => void
+  fail: (code: string, message: string, exitCode: number) => { exitCode: number }
+  host: HostLike
+}
+
+async function readScoped(host: HostLike, path: string): Promise<string | null> {
+  try {
+    const st = (await host.call('fs.stat', { path, scope: 'projectPluginLocal' })) as { kind?: string } | null
+    if (!st || st.kind !== 'file') return null
+    return (await host.call('fs.readText', { path, scope: 'projectPluginLocal' })) as string
+  } catch {
+    return null
+  }
+}
+
+/** `quadflow show answer <id> [--wait <seconds>] [--draft]`. */
+async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number }> {
+  const parsed = parseAnswerArgs(argv)
+  if (!parsed.ok) {
+    if (parsed.help) {
+      c.write('stdout', ANSWER_USAGE)
+      return { exitCode: 0 }
+    }
+    if (!c.json) c.write('stderr', ANSWER_USAGE)
+    return c.fail('invalid_argument', parsed.error, 2)
+  }
+  const { id, wait, waitCapped, draft } = parsed.args
+  if (!isRenderId(id)) return c.fail('invalid_argument', `${id}: not a page id (the id \`quadflow show\` printed, e.g. 20261215-143012-k3f9-layout)`, 2)
+  if (!c.projectRoot) return c.fail('not_in_project', 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>', 5)
+  const html = await readScoped(c.host, renderRelPath(id))
+  if (html === null) return c.fail('not_found', `no page ${id} in this project (was it shown from another folder? run the command there, or pass --project)`, 3)
+  const title = htmlTitle(html) ?? id
+  const read = async (): Promise<AnswerFile | null> => parseAnswerFile(await readScoped(c.host, answerRelPath(id)))
+
+  let file = await read()
+  let timedOut = false
+  if (wait !== null && wait > 0 && (!file || file.status === 'draft')) {
+    // Tell the chat (and, through the project attention item, the shell) that an agent waits.
+    const pid = process.pid
+    let attention = false
+    try {
+      await c.host.call('notifications.projectAttention', {
+        id,
+        item: {
+          title: `${agentName(process.env)} in {project} is waiting for your answer: ${title}`.slice(0, 300),
+          action: { command: 'agent-chat/reveal-page', args: { id } },
+          expiresInMs: Math.ceil(wait * 1000) + 15_000,
+          pid,
+        },
+      })
+      attention = true
+    } catch {
+      // An older QuadFlow: the chat still sees the marker.
+    }
+    const marker = { ...waitingMarker(id, title, pid, wait), ...(attention ? { attention: true } : {}) }
+    const clear = async () => {
+      try {
+        await c.host.call('fs.remove', { path: waitingRelPath(id), scope: 'projectPluginLocal' })
+      } catch {
+        /* already gone */
+      }
+      if (attention) await c.host.call('notifications.projectAttention', { id, item: null }).catch(() => undefined)
+    }
+    try {
+      await c.host.call('fs.writeText', { path: waitingRelPath(id), scope: 'projectPluginLocal', content: JSON.stringify(marker) })
+      const r = await waitForAnswer({ read, timeoutMs: wait * 1000 })
+      file = r.file
+      timedOut = r.timedOut
+    } finally {
+      await clear()
+    }
+  }
+  const report = answerReport(id, title, file, { draft })
+  if (timedOut && !report.answered) {
+    report.timedOut = true
+    report.waitedSeconds = wait ?? 0
+  }
+  if (waitCapped && !c.json) c.write('stderr', `note: --wait is capped at ${wait} s`)
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: report }))
+  else c.write('stdout', formatAnswerReport(report))
+  return { exitCode: answerExitCode(report) }
+}
