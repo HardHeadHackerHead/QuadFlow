@@ -12,6 +12,7 @@ import { getTerminal } from '../lib/terminalRegistry'
 import { useTerminalStore } from '../stores/terminalStore'
 import { AGENT_ROLE_CONFIG, type TerminalState } from '../types'
 import { restartAgentInTerminal } from './launch'
+import { clearPendingResume } from './pendingResume'
 import { APPROVAL_MODE_INFO, providerColor, providerName, useProviderInfo } from './providers'
 
 /** `focusTerminal`: focus the terminal once the agent starts (not while a view covers it). */
@@ -52,6 +53,7 @@ export default function TerminalAgentOverlay({ terminal, focusTerminal = true }:
   }
   const startFresh = (e: React.MouseEvent) => {
     e.stopPropagation()
+    clearPendingResume(terminal.id)
     update(terminal.id, { hasAutoResumed: true, agent: null })
     focus()
   }

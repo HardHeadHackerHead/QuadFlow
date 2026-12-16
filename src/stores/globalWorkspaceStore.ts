@@ -14,6 +14,7 @@ import * as appData from '../lib/appData'
 import { terminalApi } from '../lib/tauri-api'
 import { getTerminalBuffer } from '../lib/terminalRegistry'
 import { useToolStore } from './toolStore'
+import { restoredAgentRunning } from '../agents/pendingResume'
 import { isToolLeaf, newToolLeafId } from '../lib/layoutIds'
 
 // Capture the xterm scrollback for `terminalId` and stash it on the terminal
@@ -277,7 +278,7 @@ async function restoreGlobalTerminals(wanted: Set<string>): Promise<Set<string>>
           role: t.role,
           customRoleLabel: t.customRoleLabel,
           isLocked: t.isLocked,
-          hasAutoResumed: info.reattached && t.agent ? true : undefined,
+          hasAutoResumed: restoredAgentRunning(info.id, !!info.reattached, !!t.agent) ? true : undefined,
           scope: 'global',
           globalWorkspaceId: t.globalWorkspaceId,
         })

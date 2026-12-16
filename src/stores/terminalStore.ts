@@ -20,6 +20,7 @@ import {
 } from '../lib/layoutUtils'
 import { useToolStore } from './toolStore'
 import { useAppSettingsStore } from './appSettingsStore'
+import { clearPendingResume, restoredAgentRunning } from '../agents/pendingResume'
 
 // Module-level activity map to avoid Zustand re-renders on every byte of output
 // TerminalView writes to this directly; the idle checker reads from it
@@ -124,6 +125,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
 
   removeTerminal: (id: string) => {
     terminalActivityMap.delete(id)
+    clearPendingResume(id)
     set((state) => {
       const terminals = new Map(state.terminals)
       terminals.delete(id)
@@ -527,10 +529,11 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
         const info = await terminalApi.create({ cwd, id: saved.id })
 
         // Detect reattach vs fresh PTY:
-        // - reattached → existing live PTY (its agent is still running: no overlay)
+        // - reattached → existing live PTY (its agent is still running: no overlay), unless it was
+        //   restored after a restart and never resumed (agents/pendingResume.ts)
         // - otherwise → new PTY created (the agent is gone: the resume overlay shows)
         const isReattached = info.reattached === true
-        const hasAutoResumed = isReattached && saved.agent ? true : undefined
+        const hasAutoResumed = restoredAgentRunning(info.id, isReattached, !!saved.agent) ? true : undefined
 
         createdTerminalIds.push(info.id)
         if (saved.isMinimized) {

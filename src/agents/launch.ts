@@ -21,6 +21,7 @@ import { useTitleSettingsStore } from '../stores/titleSettingsStore'
 import { generateTitle } from '../lib/titles'
 import type { TerminalState } from '../types'
 import { ensureProviders, getProviderInfo, resolveDefaultProviderId, supportedApprovalMode, SYSTEM_DEFAULT_MODEL_ID } from './providers'
+import { clearPendingResume } from './pendingResume'
 
 export { SYSTEM_DEFAULT_MODEL_ID }
 
@@ -68,6 +69,7 @@ function activeProjectRoot(): string {
 
 /** Store a binding on a terminal (and mark it live so no resume overlay shows). */
 export function applyBinding(terminalId: string, binding: AgentBinding, extra?: Partial<TerminalState>): void {
+  clearPendingResume(terminalId)
   useTerminalStore.getState().updateTerminal(terminalId, { agent: binding, hasAutoResumed: true, hasExited: false, ...extra })
 }
 
