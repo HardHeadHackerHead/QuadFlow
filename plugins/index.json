@@ -130,7 +130,7 @@
     {
       "id": "claude-code",
       "name": "Claude Code",
-      "description": "Claude Code agent provider: launch, resume, plan and bypass modes, models from the catalog, usage limits, context-window meter, session titles, Missions worktree scoping, project config and permissions.",
+      "description": "Claude Code agent provider: launch, resume, plan and bypass modes, models from the catalog, usage limits, context-window meter, session titles, Missions worktree scoping, the skills of the turned-on QuadFlow features, project config and permissions.",
       "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/claude-code/assets/icon.svg",
       "category": "ai-agents",
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/claude-code",
