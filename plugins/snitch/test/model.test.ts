@@ -3,7 +3,22 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { PluginAgentContextState } from '@quadflow/plugin-api'
 import {
+  CLOUD_MODULE,
   UPDATE_CHECK_MS,
+  addGitignoreEntries,
+  frontmatterDescription,
+  gitignoreEntries,
+  groupOnForProjectOnly,
+  groupSkills,
+  launchPrompt,
+  parseCompare,
+  parseCount,
+  relativeTime,
+  removeGitignoreEntries,
+  reportSkill,
+  rerunSkill,
+  skillOff,
+  staleness,
   anyGroupOn,
   availableLaunches,
   dueForCheck,
@@ -44,7 +59,8 @@ test('root reports are matched by name only', () => {
   assert.ok(isFindingsFile('site/SEO_AUDIT_REPORT.md') && isFindingsFile('site/drift-baseline.json'))
   assert.ok(!isFindingsFile('site/screenshots/f1.png') && !isFindingsFile('site/screenshots-2026-01-01/x.md'))
   assert.equal(reportKind('a/B.MD'), 'markdown')
-  assert.equal(reportKind('x.sarif'), 'other')
+  assert.equal(reportKind('x.sarif'), 'sarif')
+  assert.equal(reportKind('x.csv'), 'other')
 })
 
 test('changed paths that touch reports', () => {
@@ -69,6 +85,8 @@ test('launch buttons follow the active skills', () => {
   const s = state(['snitch-router', 'snitch-security', 'snitch-aws'])
   assert.deepEqual(availableLaunches(s).map((l) => l.skill), ['snitch-router', 'snitch-security', 'snitch-aws'])
   assert.deepEqual(availableLaunches(s, true).map((l) => l.id), ['router', 'security'])
+  assert.equal(launchPrompt('snitch-ux'), '/snitch-ux')
+  assert.equal(launchPrompt('snitch-ux', '  src/app\n checkout  '), '/snitch-ux src/app checkout')
   assert.ok(!skillActive(s, 'snitch-to-issues'))
   assert.ok(!anyGroupOn(state([], [{ id: 'snitch.audits' }])))
   assert.ok(anyGroupOn(state([], [{ id: 'snitch.audits', global: true }])))
@@ -95,4 +113,90 @@ test('GitHub commit answers', () => {
   assert.equal(parseCommit({ sha: 'main' }), null)
   assert.equal(parseCommit(null), null)
   assert.equal(parseCommit({ message: 'API rate limit exceeded' }), null)
+})
+
+test('reports map to the skill that wrote them; re-run falls back to the router', () => {
+  assert.equal(reportSkill('SECURITY_AUDIT_REPORT.md'), 'snitch-security')
+  assert.equal(reportSkill('SECURITY_AUDIT_REPORT.sarif'), 'snitch-security')
+  assert.equal(reportSkill('UX_REVIEW.md'), 'snitch-ux')
+  assert.equal(reportSkill('SEO_AUDIT_REPORT_brand-a.md'), 'snitch-marketing')
+  assert.equal(reportSkill('BLUEPRINT.md'), 'snitch-blueprint')
+  assert.equal(reportSkill('snitchfindings/example.com/accessibility-report.md'), 'snitch-ada')
+  assert.equal(reportSkill('snitchfindings/linux/notes.md'), 'snitch-router', 'no partial-word matches')
+  assert.equal(rerunSkill(state(['snitch-router', 'snitch-ux']), 'UX_REVIEW.md'), 'snitch-ux')
+  assert.equal(rerunSkill(state(['snitch-router']), 'UX_REVIEW.md'), 'snitch-router')
+  assert.equal(rerunSkill(state([]), 'UX_REVIEW.md'), null)
+})
+
+test('staleness text', () => {
+  const now = Date.UTC(2026, 11, 16)
+  const day = 86_400_000
+  assert.equal(relativeTime(now - 10_000, now), 'just now')
+  assert.equal(relativeTime(now - 5 * 60_000, now), '5 minutes ago')
+  assert.equal(relativeTime(now - 3600_000, now), '1 hour ago')
+  assert.equal(relativeTime(now - 3 * day, now), '3 days ago')
+  assert.equal(relativeTime(now - 65 * day, now), '2 months ago')
+  assert.equal(relativeTime(now - 800 * day, now), '2 years ago')
+  assert.equal(staleness(now - 3 * day, now, 14), '3 days ago · 14 commits since')
+  assert.equal(staleness(now - 3 * day, now, 1), '3 days ago · 1 commit since')
+  assert.equal(staleness(now - 3 * day, now, 0), '3 days ago · no commits since')
+  assert.equal(staleness(now - 3 * day, now, null), '3 days ago')
+  assert.equal(parseCount('14\n'), 14)
+  assert.equal(parseCount('fatal: not a git repository'), null)
+})
+
+test('SKILL.md frontmatter description', () => {
+  assert.equal(frontmatterDescription('---\nname: x\ndescription: "Does a thing."\n---\n# X'), 'Does a thing.')
+  assert.equal(frontmatterDescription('---\r\nname: x\r\ndescription: Plain words\r\n---\r\n'), 'Plain words')
+  assert.equal(frontmatterDescription('---\ndescription: >\n  folded\n---'), null)
+  assert.equal(frontmatterDescription('# no frontmatter'), null)
+})
+
+test('groups and their skills', () => {
+  assert.deepEqual(groupSkills(CLOUD_MODULE).map((s) => s.id).slice(0, 2), ['snitch-aws', 'snitch-azure'])
+  const st = state(['snitch-aws'], [{ id: CLOUD_MODULE, enabled: true }])
+  assert.ok(groupOnForProjectOnly(st, CLOUD_MODULE))
+  assert.ok(!groupOnForProjectOnly(state([], [{ id: CLOUD_MODULE, enabled: true, global: true }]), CLOUD_MODULE))
+  assert.ok(!skillOff(st, 'snitch-aws'), 'hosts before 1.10 report no switches')
+  st.skills[3] = { ...st.skills[3], disabled: true }
+  assert.ok(skillOff(st, 'snitch-aws'))
+})
+
+test('update changelog from the compare API', () => {
+  const log = parseCompare(
+    {
+      total_commits: 3,
+      commits: [
+        { sha: A, commit: { message: 'older', committer: { date: '2026-12-01T00:00:00Z' } } },
+        { sha: B, commit: { message: 'newer\nbody', committer: { date: '2026-12-02T00:00:00Z' } } },
+      ],
+      files: [
+        { filename: 'skills/snitch/SKILL.md' },
+        { filename: 'skills/snitch/references/owasp.md' },
+        { filename: 'skills/snitch-ux/SKILL.md' },
+        { filename: 'skills/snitch-new/SKILL.md' },
+        { filename: 'README.md' },
+      ],
+    },
+    A,
+    B,
+  )!
+  assert.equal(log.total, 3)
+  assert.deepEqual(log.commits.map((c) => c.message), ['newer', 'older'], 'newest first')
+  assert.deepEqual(log.skills, ['snitch-security', 'snitch-ux', 'skills/snitch-new'])
+  assert.equal(log.otherFiles, 1)
+  assert.equal(parseCompare({ message: 'Not Found' }, A, B), null)
+})
+
+test('.gitignore entries are added once and removed again', () => {
+  const entries = gitignoreEntries([])
+  assert.deepEqual(entries, ['.claude/skills/snitch*/'])
+  assert.deepEqual(gitignoreEntries(['.claude/skills', '.agents/skills/']), ['.claude/skills/snitch*/', '.agents/skills/snitch*/'])
+  const added = addGitignoreEntries('node_modules/\ndist', entries)!
+  assert.equal(added, 'node_modules/\ndist\n\n# Snitch skills, downloaded by QuadFlow (snitchplugin.com)\n.claude/skills/snitch*/\n')
+  assert.equal(addGitignoreEntries(added, entries), null)
+  assert.equal(addGitignoreEntries('', entries), '# Snitch skills, downloaded by QuadFlow (snitchplugin.com)\n.claude/skills/snitch*/\n')
+  assert.ok(addGitignoreEntries('a\r\n', entries)!.includes('\r\n.claude/skills/snitch*/\r\n'), 'keeps CRLF')
+  assert.equal(removeGitignoreEntries(added), 'node_modules/\ndist\n')
+  assert.equal(removeGitignoreEntries('node_modules/\n'), null)
 })
