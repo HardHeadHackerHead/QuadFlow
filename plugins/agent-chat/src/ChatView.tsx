@@ -28,6 +28,7 @@ import { collectArtifacts } from './artifacts/model'
 import { ResumeDock } from './composer/ResumeDock'
 import { ShowContext } from './show/context'
 import { agentReads, type AgentReads } from './show/reads'
+import { openGallery } from './show/popout'
 
 /** The longest a Run command is shown as running without its output arriving. */
 const RUNNING_SHELL_MS = 30 * 60 * 1000
@@ -219,6 +220,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         status={live.status}
         onRename={providerId === 'claude-code' && live.idleTyping ? rename : null}
         artifacts={{ count: artifacts.total, open: artsOpen, onToggle: () => setArtsOpen((v) => !v) }}
+        onGallery={() => void openGallery(ctx).catch((e: unknown) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the gallery', body: e instanceof Error ? e.message : String(e) }))}
       />
       {rewind.dialog}
       <div className={`qf-ac__stage${drilled ? ' qf-ac__stage--drilled' : ''}`}>

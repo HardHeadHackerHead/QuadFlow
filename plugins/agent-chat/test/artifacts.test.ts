@@ -31,3 +31,29 @@ test('collectArtifacts: files, pages, images and published links, newest first',
 test('collectArtifacts: an empty session has nothing', () => {
   assert.equal(collectArtifacts([]).total, 0)
 })
+
+test('collectArtifacts: image files named on their own line and snapshot PNGs', () => {
+  const items: ChatItem[] = [
+    { kind: 'assistant', id: 'a1', at: null, text: String.raw`Here it is:
+
+C:\p\out\shot.png
+
+![](docs/diagram.svg)
+not an image.png in a sentence` },
+    tool('sn', 'Bash', { command: 'quadflow show snapshot page.html --width 480' }, ok(String.raw`Snapshot: C:\Temp\quadflow-show\page-dark-480.png
+Page: Sizes — 480 × 300 px, dark
+No problems found.`)),
+    tool('sj', 'Bash', { command: 'quadflow --json show snapshot x.html' }, ok(String.raw`{"ok":true,"data":{"file":"C:\\Temp\\x.png","title":"X"}}`)),
+    { kind: 'assistant', id: 'a2', at: null, text: String.raw`C:\p\out\shot.png` },
+  ]
+  const a = collectArtifacts(items)
+  assert.deepEqual(
+    a.images.map((i) => [i.label, i.path, i.itemId]),
+    [
+      ['Snapshot · x.png', String.raw`C:\Temp\x.png`, 'sj'],
+      ['Snapshot · Sizes', String.raw`C:\Temp\quadflow-show\page-dark-480.png`, 'sn'],
+      ['diagram.svg', 'docs/diagram.svg', 'a1'],
+      ['shot.png', String.raw`C:\p\out\shot.png`, 'a1'],
+    ],
+  )
+})

@@ -335,6 +335,37 @@ Then open the page (`page:` path) or render it as the chat did with
 `node --test scripts/ui/agent-chat-pages.test.mjs`. (The agent context docs do not mention
 feedback on purpose: agents should not read it during normal work.)
 
+#### Live pages, pop-out, pins and the gallery
+
+- **Live pages.** `quadflow show update <id> <file.html>` replaces a shown page in place (same card
+  and id; `renders/<id>.meta.json` carries its revision, the last 5 earlier versions are kept as
+  `renders/<id>.v<n>.html`). The card loads the new revision under the old one and swaps when it
+  has measured, so nothing jumps; a draft typed a moment ago is saved first, the saved answer,
+  scroll position and step-by-step position come back. `quadflow show data <id> <file.json |
+  json> [--replace]` writes `renders/<id>.data.json` (objects merge); every view of the page gets
+  it without a reload (`qf.data`, `qf:data`, components with `data-from`, `data-qf-text`; see
+  `docs/show-kit.md` "Live pages", `quadflow show kit live`). Both show "Live · updated 3s ago".
+  Answers record the page revision they were given on (`pageRevision`).
+- **Pop out.** Every card has a pop-out button: the page opens in its own **Agent Page** tile
+  (`page`, state `{ page: { id, title, file, projectRoot } }`), next to the terminals, or in the
+  flyout. The same page in several places shares one answer, feedback, pin and live state. Opened
+  from the Tools menu, the tile offers the project's pinned and recent pages.
+- **Pins.** The pin on a card (or `quadflow show <file> --pin`, `quadflow show pin|unpin <id>`)
+  keeps a page handy: a **Pinned** strip at the top of the chat that showed it (jump, pop out,
+  unpin) and first in the galleries. Pins are per project, in `renders/pins.json`.
+- **Artifacts panel** (the header's box button): this session's **Pages** as a gallery of live
+  thumbnails (pinned first, answered / waiting / draft / live / 👍👎 badges, search and filters;
+  click to jump to it, pop out, pin), **Images** (pasted, returned by tools, image files the agent
+  named on a line of their own, `quadflow show snapshot` PNGs) as a grid with a full-size viewer,
+  **Published** claude.ai links, and **Files**. **All sessions →** opens the project gallery.
+- **Agent Gallery** (`gallery` tile; the chat header's grid button, the panel, or "Agent Chat: Open
+  the gallery"): the same cards for every session of the project. Pages come from the renders
+  folder (one listing plus the small side files that exist); which session showed them, and the
+  images and links, from `gallery/index.json`, which chats keep up to date as they show sessions
+  (images that exist only inside a transcript are saved once as `gallery/images/<hash>.<ext>`).
+  On open the gallery reads the recent part of sessions no chat has recorded yet, one at a time.
+  A page opens in a preview (answers work there), pops out, or opens in its chat.
+
 Agents learn the command from the context module **`agent-chat.show`** ("Show pages in Agent
 Chat", `docs/show.md`): off by default; turn it on per project with
 `quadflow context enable agent-chat.show` and off with

@@ -5,14 +5,16 @@
  * - **Files**: every file the agent created, edited or deleted (Write / Edit / MultiEdit /
  *   NotebookEdit / Delete — Codex file changes arrive as the same tools), newest change first.
  * - **Pages**: pages shown with `quadflow show`.
- * - **Images**: images pasted into the chat and images tools returned (screenshots, Read of an
- *   image file).
+ * - **Images**: images pasted into the chat, images tools returned (screenshots, Read of an
+ *   image file), image files the agent named on a line of their own (the chat shows those inline)
+ *   and PNGs `quadflow show snapshot` wrote.
  * - **Published**: pages published to claude.ai with Claude Code's Artifact tool (their link).
  *
  * Every entry names the item it came from, so the panel can jump there.
  */
 import type { ChatItem } from '../transcript.ts'
-import { isShowTool, parseShowOutput } from '../show/detect.ts'
+import { codeOnly, isShowTool, parseShowOutput } from '../show/detect.ts'
+import { standaloneImagePath } from '../paths/detect.ts'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -35,13 +37,17 @@ export interface ArtifactFile {
 export interface ArtifactPage {
   id: string
   title: string
+  /** The copy's absolute path, as the command printed it. */
+  file?: string | null
   itemId: string
   at: string | null
 }
 
 export interface ArtifactImage {
-  /** Data URL. */
+  /** Data URL (an image in the transcript), or '' for a file (`path`). */
   src: string
+  /** An image file the agent named (read from disk when shown). */
+  path?: string
   label: string
   itemId: string
   at: string | null
@@ -99,7 +105,22 @@ export function collectArtifacts(items: readonly ChatItem[]): Artifacts {
   const seenPages = new Set<string>()
   const seenUrls = new Set<string>()
 
+  const seenPaths = new Set<string>()
+  const addPath = (path: string, label: string, itemId: string, at: string | null) => {
+    const k = path.replace(/\\/g, '/').toLowerCase()
+    if (seenPaths.has(k)) return
+    seenPaths.add(k)
+    images.push({ src: '', path, label, itemId, at })
+  }
   items.forEach((it, index) => {
+    if (it.kind === 'assistant') {
+      for (const line of it.text.split(/\r?\n/)) {
+        const md = /^\s*!\[[^\]]*\]\(<?([^)>]+)>?\)\s*$/.exec(line)
+        const p = md ? standaloneImagePath(md[1]) : standaloneImagePath(line)
+        if (p) addPath(p, base(p), it.id, it.at)
+      }
+      return
+    }
     if (it.kind === 'user') {
       it.images.forEach((src, i) => images.push({ src, label: it.images.length > 1 ? `Pasted image ${i + 1}` : 'Pasted image', itemId: it.id, at: it.at }))
       return
@@ -129,9 +150,15 @@ export function collectArtifacts(items: readonly ChatItem[]): Artifacts {
       const page = r && !r.isError ? parseShowOutput(r.text) : null
       if (page && !seenPages.has(page.id)) {
         seenPages.add(page.id)
-        pages.push({ id: page.id, title: page.title || page.id, itemId: it.id, at: it.at })
+        pages.push({ id: page.id, title: page.title || page.id, file: page.file, itemId: it.id, at: it.at })
       }
       return
+    }
+    // `quadflow show snapshot`: the PNG it wrote.
+    if (r && !r.isError && (it.name === 'Bash' || it.name === 'PowerShell') && /quadflow\S*\s+(?:--\S+\s+)*show\s+snapshot\b/i.test(codeOnly(str(it.input.command)))) {
+      const png = /^Snapshot:\s*(.+\.png)\s*$/im.exec(r.text)?.[1] ?? /"file"\s*:\s*"((?:[^"\\]|\\.)*\.png)"/.exec(r.text)?.[1]?.replace(/\\\\/g, '\\')
+      const title = /^Page:\s*(.+?)\s+—/m.exec(r.text)?.[1]
+      if (png) addPath(png, title ? `Snapshot · ${title}` : `Snapshot · ${base(png)}`, it.id, it.at)
     }
     if (r && !r.isError && /artifact/i.test(it.name)) {
       const url = ARTIFACT_URL.exec(r.text)?.[0]

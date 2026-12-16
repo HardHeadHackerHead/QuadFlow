@@ -29,6 +29,8 @@ export interface SessionHeaderProps {
   onRename?: ((name: string) => Promise<boolean>) | null
   /** The Artifacts panel button: how many there are, whether the panel is open. */
   artifacts?: { count: number; open: boolean; onToggle: () => void }
+  /** Opens the project Gallery (pages, images and links of every session). */
+  onGallery?: () => void
 }
 
 export const SessionHeader = memo(function SessionHeader(p: SessionHeaderProps) {
@@ -118,6 +120,13 @@ export const SessionHeader = memo(function SessionHeader(p: SessionHeaderProps) 
             <path d="M2.5 4.5 8 2l5.5 2.5v7L8 14l-5.5-2.5zM2.5 4.5 8 7l5.5-2.5M8 7v7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
           </svg>
           {p.artifacts.count}
+        </button>
+      )}
+      {p.onGallery && (
+        <button className="qf-ac__hartsbtn qf-ac__hgallery" onClick={p.onGallery} title="Gallery: pages, images and links of every session of this project" aria-label="Open the gallery" data-testid="agent-chat-gallery-button">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden>
+            <path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          </svg>
         </button>
       )}
       {live && <HeaderMenu {...p} onRenameStart={p.onRename ? () => setEditing(true) : null} say={say} />}

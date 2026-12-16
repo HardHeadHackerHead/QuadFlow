@@ -27,7 +27,29 @@
         "icon": "assets/icon.svg",
         "category": "ai-agents",
         "modes": ["pane"]
+      },
+      {
+        "id": "page",
+        "title": "Agent Page",
+        "description": "A page an agent showed with `quadflow show`, popped out of Agent Chat into its own tile. It stays live (updates and data) and answers, feedback and pins work here too. Opened on its own: pick one of the project's pinned or recent pages.",
+        "icon": "assets/icon.svg",
+        "category": "ai-agents",
+        "modes": ["pane", "flyout"],
+        "flyout": { "defaultSize": [760, 640], "minSize": [360, 280] }
+      },
+      {
+        "id": "gallery",
+        "title": "Agent Gallery",
+        "description": "Every page, image and published link of the project's agent sessions: live page thumbnails, pinned first, search; open, pop out or jump to a page in its chat.",
+        "icon": "assets/icon.svg",
+        "category": "ai-agents",
+        "modes": ["pane", "flyout"],
+        "requiresProject": true,
+        "flyout": { "defaultSize": [820, 640], "minSize": [380, 320] }
       }
+    ],
+    "commands": [
+      { "id": "open-gallery", "title": "Agent Chat: Open the gallery", "keywords": ["pages", "images", "screenshots", "artifacts", "pinned"] }
     ],
     "cliCommands": [
       {

@@ -8,7 +8,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArtifactsPanel } from './artifacts/ArtifactsPanel'
 import { RunningShell } from './rows/RunButton'
-import type { Artifacts } from './artifacts/model'
+import { collectArtifacts, type Artifacts } from './artifacts/model'
+import { PinnedStrip } from './show/PinnedStrip'
+import { useRecordSession } from './gallery/indexStore'
+import { onFocusRequest, pendingFocus } from './show/answers'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { ChatList, scrollToBottom, type ChatListApi } from './rows/ChatList'
 import { Images } from './rows/Images'
@@ -62,6 +65,8 @@ export interface ChatScrollProps {
   runningShell?: { line: string; at: number } | null
   /** The Artifacts panel, when open. */
   artifacts?: Artifacts | null
+  /** Show the Artifacts panel (with the chat's own artifacts; the session browser). */
+  showArtifacts?: boolean
   onCloseArtifacts?: () => void
 }
 
@@ -225,6 +230,26 @@ export function ChatScroll(p: ChatScrollProps) {
     return { entries, rowIndex: entries.map((e) => rowOfItem.get(e.itemId) ?? -1) }
   }, [items, turns, rowOfItem])
 
+  // What the session produced: the pinned strip, the Artifacts panel, the project gallery's index.
+  const arts = useMemo(() => collectArtifacts(items), [items, rev])
+  const recordRef = useMemo(
+    () => ({ providerId: p.providerId, sessionId: state?.sessionId ?? p.sessionId, title: transcript?.meta?.title ?? firstPrompt(items) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [p.providerId, state?.sessionId, p.sessionId, transcript?.meta?.title, items.length > 0],
+  )
+  useRecordSession(ctx, paths.env.projectRoot, status0(state) ? recordRef : null, arts)
+  // "Show it in its chat" (gallery) / "Go there" (a waiting page): scroll to the page's item, so its
+  // card mounts and takes the focus (the list mounts only rows near the view).
+  useEffect(() => {
+    const go = (id: string) => {
+      const pg = arts.pages.find((x) => x.id === id)
+      if (pg) goTo(pg.itemId)
+    }
+    const pending = pendingFocus()
+    if (pending) go(pending)
+    return onFocusRequest(go)
+  }, [arts, goTo])
+
   // Ctrl+F anywhere in the chat (the composer included) opens find.
   useEffect(() => {
     const root = wrap.current?.closest('.qf-ac') as HTMLElement | null
@@ -277,6 +302,7 @@ export function ChatScroll(p: ChatScrollProps) {
 
   return (
     <div className="qf-ac__scrollwrap" ref={wrap}>
+      <PinnedStrip ctx={ctx} projectRoot={paths.env.projectRoot} pages={arts.pages} onJump={goTo} />
       <div className="qf-ac__scroll" ref={scroller} tabIndex={-1} data-testid="agent-chat-scroll">
         {state?.hasEarlier && (
           <button className="qf-ac__earlier" onClick={() => void loadEarlier()} disabled={loadingEarlier}>
@@ -338,7 +364,7 @@ export function ChatScroll(p: ChatScrollProps) {
           }}
         />
       )}
-      {p.artifacts && <ArtifactsPanel artifacts={p.artifacts} ctx={ctx} env={paths.env} onJump={goTo} onClose={() => p.onCloseArtifacts?.()} />}
+      {(p.artifacts || p.showArtifacts) && <ArtifactsPanel artifacts={arts} ctx={ctx} env={paths.env} onJump={goTo} onClose={() => p.onCloseArtifacts?.()} />}
       {!atBottom && (
         <button
           className="qf-ac__jump"
@@ -361,7 +387,7 @@ export function ChatScroll(p: ChatScrollProps) {
 }
 
 /** A whole session, read-only (the session browser). */
-export function SessionTranscript(p: { ctx: PluginContext; providerId: string; sessionId: string; cwd: string; home: string | null }) {
+export function SessionTranscript(p: { ctx: PluginContext; providerId: string; sessionId: string; cwd: string; home: string | null; showArtifacts?: boolean; onCloseArtifacts?: () => void }) {
   const { state, follower } = useFollower(p.ctx, p.providerId, p.sessionId, p.cwd)
   // No composer here (terminalId null): pages offer no "Tell the agent", but still know their reads.
   const show = useMemo(
@@ -370,7 +396,17 @@ export function SessionTranscript(p: { ctx: PluginContext; providerId: string; s
   )
   return (
     <ShowContext.Provider value={show}>
-      <ChatScroll ctx={p.ctx} providerId={p.providerId} sessionId={p.sessionId} cwd={p.cwd} state={state} follower={follower} home={p.home} emptyText="This session has no messages." />
+      <ChatScroll ctx={p.ctx} providerId={p.providerId} sessionId={p.sessionId} cwd={p.cwd} state={state} follower={follower} home={p.home} emptyText="This session has no messages." showArtifacts={p.showArtifacts} onCloseArtifacts={p.onCloseArtifacts} />
     </ShowContext.Provider>
   )
+}
+
+/** The session's transcript was read (record it in the gallery index only then). */
+const status0 = (state: FollowState | null) => state?.status.kind === 'live'
+
+/** A session's name when it has no title: its first prompt, short. */
+function firstPrompt(items: readonly ChatItem[]): string | null {
+  const u = items.find((it) => it.kind === 'user' && it.text.trim())
+  const t = u && u.kind === 'user' ? u.text.replace(/\s+/g, ' ').trim() : ''
+  return t ? (t.length > 80 ? `${t.slice(0, 79)}…` : t) : null
 }

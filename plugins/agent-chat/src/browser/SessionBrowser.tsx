@@ -11,6 +11,7 @@ import { ResumeDock } from '../composer/ResumeDock'
 import { rememberHome } from '../paths/context'
 import { formatSize } from './parse'
 import { listSessions, readTitle, type BrowserSession } from './sessions'
+import { openGallery } from '../show/popout'
 
 const PROVIDER_LABEL: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex' }
 
@@ -141,6 +142,7 @@ function SessionList(p: { ctx: PluginContext; projectRoot: string; onPick: (s: P
 function Reader(p: { ctx: PluginContext; session: Picked; home: string | null; onBack: () => void }) {
   const { ctx, session, home, onBack } = p
   const name = PROVIDER_LABEL[session.providerId] ?? session.providerId
+  const [arts, setArts] = useState(false)
   const resume = async () => {
     try {
       await ctx.agents.launch({ providerId: session.providerId, resumeSessionId: session.sessionId, cwd: session.cwd })
@@ -158,8 +160,20 @@ function Reader(p: { ctx: PluginContext; session: Picked; home: string | null; o
         <span className="qf-ac__btitle" title={session.sessionId}>
           {session.title || `${name} session`}
         </span>
+        <span className="qf-ac__bspacer" />
+        <button className={`qf-ac__hartsbtn${arts ? ' qf-ac__hartsbtn--open' : ''}`} onClick={() => setArts((v) => !v)} aria-expanded={arts} title="Artifacts: pages, images, links and files this session produced" data-testid="agent-chat-artifacts-button">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden>
+            <path d="M2.5 4.5 8 2l5.5 2.5v7L8 14l-5.5-2.5zM2.5 4.5 8 7l5.5-2.5M8 7v7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          </svg>
+          Artifacts
+        </button>
+        <button className="qf-ac__hartsbtn qf-ac__hgallery" onClick={() => void openGallery(ctx).catch(() => undefined)} title="Gallery: pages, images and links of every session of this project" aria-label="Open the gallery" data-testid="agent-chat-gallery-button">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden>
+            <path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          </svg>
+        </button>
       </div>
-      <SessionTranscript key={`${session.providerId}:${session.sessionId}`} ctx={ctx} providerId={session.providerId} sessionId={session.sessionId} cwd={session.cwd} home={home} />
+      <SessionTranscript key={`${session.providerId}:${session.sessionId}`} ctx={ctx} providerId={session.providerId} sessionId={session.sessionId} cwd={session.cwd} home={home} showArtifacts={arts} onCloseArtifacts={() => setArts(false)} />
       <ResumeDock title="Reading this session" detail={`Resume to keep talking to ${name}: it continues this session in a new terminal.`} onResume={resume} />
     </div>
   )

@@ -35,15 +35,20 @@ import { PAGE_ASSETS } from './kit/index.ts'
 import * as answers from './answers.ts'
 import { useShowContext } from './context.ts'
 import { composerBus } from '../composer/bus'
+import { attachLive, liveKnown, liveSnapshot, subscribeLive, type LiveSnapshot } from './liveStore.ts'
+import { liveAgo } from './live.ts'
+import { setPin, usePins } from './pinStore.ts'
+import { isPinned } from './pins.ts'
+import { popOutPage } from './popout.ts'
 
 const MAX_HEIGHT = 1600
 const INITIAL_HEIGHT = 180
 /** Mount the iframe when the card comes this close to the viewport. */
 const NEAR_MARGIN = '800px 0px'
 
-/** Last measured heights by render id (renders never change, so neither does their height). */
+/** Last measured heights by render id (a new revision keeps the old height until it measures). */
 const heights = new Map<string, number>()
-/** Page text by render id (renders are immutable copies). */
+/** Page text by `<render id>@<revision>` (a revision never changes; `show update` makes a new one). */
 const pages = new Map<string, Promise<{ html: string; scope: string; rel: string }>>()
 
 /** The frame document's URL, next to this module's `dist/` folder. */
@@ -51,24 +56,28 @@ function frameUrl(): string {
   return import.meta.url.replace(/\/dist\/[^?#]*(?:[?#].*)?$/, '/') + 'assets/render-frame.html'
 }
 
-function loadPage(ctx: PluginContext, page: ShownPage, env: { projectRoot: string | null; home: string | null }) {
-  let p = pages.get(page.id)
+export function loadPage(ctx: PluginContext, page: ShownPage, env: { projectRoot: string | null; home: string | null }, rev = 0) {
+  const key = `${page.id}@${rev}`
+  let p = pages.get(key)
   if (!p) {
     p = (async () => {
       let last = 'Not found'
       for (const c of renderCandidates(page, env)) {
         try {
-          const st = await ctx.fs.stat(c.rel, c.scope)
+          // The project's own scope, explicitly (a popped-out page may belong to another project).
+          const o = c.scope === 'projectPluginLocal' && env.projectRoot && answers.supportsProjectRoot(ctx) ? { projectRoot: env.projectRoot } : undefined
+          const st = await ctx.fs.stat(c.rel, c.scope, o)
           if (!st || st.kind !== 'file') continue
-          return { html: await ctx.fs.readText(c.rel, c.scope), scope: c.scope, rel: c.rel }
+          return { html: await ctx.fs.readText(c.rel, c.scope, o), scope: c.scope, rel: c.rel }
         } catch (e) {
           last = e instanceof Error ? e.message : String(e)
         }
       }
       throw new Error(last)
     })()
-    p.catch(() => pages.delete(page.id))
-    pages.set(page.id, p)
+    p.catch(() => pages.delete(key))
+    // Revision 0 (not known yet) is never cached: the next read must see the file as it is then.
+    if (rev > 0) pages.set(key, p)
   }
   return p
 }
@@ -153,6 +162,8 @@ export interface SubmitState {
 
 function PageFrame(p: {
   id: string
+  /** The page revision this frame shows (a new revision is a new frame). */
+  rev?: number
   html: string
   title: string
   main: boolean
@@ -164,6 +175,7 @@ function PageFrame(p: {
   onReveal?: (top: number, bottom: number) => void
   postRef?: { current: ((m: Record<string, unknown>) => void) | null }
   onTheme?: (mode: ThemeMode, tokens: ThemeTokens) => void
+  className?: string
 }) {
   const extra = useRef({ onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme })
   extra.current = { onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme }
@@ -202,6 +214,8 @@ function PageFrame(p: {
           editing: !!snap && (snap.editing || answerState(snap.file) === 'editing'),
           scrollY: main ? answers.getScroll(id) : 0,
           readOnly: snap?.readOnly ?? null,
+          data: liveSnapshot(id).data,
+          steps: answers.getSteps(id),
         }
         post({ type: 'load', html: buildPageHtml(html, t.mode, t.tokens, MAX_HEIGHT, init, PAGE_ASSETS) })
         timer = window.setTimeout(() => onHeight.current?.(null), 2500)
@@ -214,6 +228,8 @@ function PageFrame(p: {
         void answers.save(id, m.status, m.data, post).then((ack) => post({ type: 'answer-ack', req: m.req, ...ack }))
       } else if (m.type === 'scroll') {
         if (main) answers.setScroll(id, m.y)
+      } else if (m.type === 'steps') {
+        answers.setSteps(id, m.steps)
       } else if (m.type === 'submit-state') {
         extra.current.onSubmitState?.(m)
       } else if (m.type === 'reveal') {
@@ -247,7 +263,8 @@ function PageFrame(p: {
   return (
     <iframe
       ref={frame}
-      className="qf-ac__htmlframe"
+      className={`qf-ac__htmlframe${p.className ? ` ${p.className}` : ''}`}
+      data-rev={p.rev ?? 1}
       src={frameUrl()}
       title={p.title}
       sandbox="allow-scripts allow-forms"
@@ -264,15 +281,49 @@ function useAnswer(id: string, attached: boolean): answers.AnswerSnapshot | null
   return useSyncExternalStore(sub, get)
 }
 
-function ShownCard({ page }: { page: ShownPage }) {
+/** A page's live revision and data (liveStore.ts), re-rendered on change. */
+function useLive(id: string, attached: boolean): LiveSnapshot {
+  const sub = useCallback((l: () => void) => (attached ? subscribeLive(id, l) : () => {}), [id, attached])
+  const get = useCallback(() => liveSnapshot(id), [id])
+  return useSyncExternalStore(sub, get)
+}
+
+/** "Live · updated 3s ago", ticking. */
+function LiveBadge({ at, kind }: { at: string; kind: 'page' | 'data' }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const age = Date.now() - Date.parse(at)
+    const t = window.setInterval(() => setNow(Date.now()), age < 60_000 ? 1000 : 15_000)
+    return () => window.clearInterval(t)
+  }, [at, now < Date.parse(at) + 60_000])
+  const fresh = now - Date.parse(at) < 8000
+  const ago = liveAgo(at, now)
+  return (
+    <span className={`qf-ac__live${fresh ? ' qf-ac__live--fresh' : ''}`} data-testid="show-live" title={`${kind === 'data' ? 'New data' : 'Updated by the agent'} ${ago}`}>
+      <span className="qf-ac__livedot" aria-hidden />
+      Live<span className="qf-ac__liveago"> · {kind === 'data' ? 'data' : 'updated'} {ago}</span>
+    </span>
+  )
+}
+
+export interface ShownCardProps {
+  page: ShownPage
+  /** `card`: inline in the chat (fitted to the page's height); `tile`: fills a popped-out tile. */
+  variant?: 'card' | 'tile'
+}
+
+export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
+  const tile = variant === 'tile'
   const paths = usePaths()
   const ctx = paths?.ctx
   const { terminalId, reads, agent } = useShowContext()
   const agentReads = reads.get(page.id) ?? null
   const sandboxed = ctx?.plugin?.isolation === 'sandboxed'
   const card = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(false)
-  const [loaded, setLoaded] = useState<{ html: string; scope: string; rel: string } | null>(null)
+  const [near, setNear] = useState(tile)
+  const [loaded, setLoaded] = useState<{ html: string; scope: string; rel: string; rev: number } | null>(null)
+  /** The revision shown before an update, kept on screen until the new one has measured. */
+  const [stale, setStale] = useState<{ html: string; rev: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [height, setHeight] = useState(() => heights.get(page.id) ?? INITIAL_HEIGHT)
   const [measured, setMeasured] = useState(() => heights.has(page.id))
@@ -282,6 +333,9 @@ function ShownCard({ page }: { page: ShownPage }) {
   const projectRoot = paths?.env.projectRoot ?? null
   const home = paths?.env.home ?? null
   const answer = useAnswer(page.id, attached)
+  const live = useLive(page.id, attached)
+  const pins = usePins(ctx, projectRoot)
+  const pinned = isPinned(pins, page.id)
   const [submit, setSubmit] = useState<SubmitState | null>(null)
   const [submitHidden, setSubmitHidden] = useState(false)
   const [stuck, setStuck] = useState(false)
@@ -306,28 +360,61 @@ function ShownCard({ page }: { page: ShownPage }) {
   useEffect(() => {
     if (!near || !ctx) return
     let live = true
-    loadPage(ctx, page, { projectRoot, home })
-      .then((r) => live && setLoaded(r))
+    // 0 = the latest, revision not known yet (fixed once the live entry has read it).
+    const rev = liveKnown(page.id) ? liveSnapshot(page.id).revision : 0
+    loadPage(ctx, page, { projectRoot, home }, rev)
+      .then((r) => live && setLoaded({ ...r, rev }))
       .catch((e) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       live = false
     }
   }, [near, ctx, page, projectRoot, home])
 
-  // The answer store: read the saved answer / waiting marker, flush drafts when unmounting.
+  // The answer store: read the saved answer / waiting marker, flush drafts when unmounting. Then
+  // live updates: the page's revision and pushed data.
+  const located = !!loaded
   useEffect(() => {
     if (!ctx || !loaded) return
     let live = true
     const { detach, ready } = answers.attach(ctx, page.id, page.file, { scope: loaded.scope, rel: loaded.rel }, { projectRoot })
-    void ready.then(() => live && setAttached(true))
+    const loc = answers.locationOf(page.id)
+    const lv = loc ? attachLive(ctx, page.id, loc) : null
+    void Promise.all([ready, lv?.ready]).then(() => {
+      if (!live) return
+      setLoaded((l) => (l && l.rev === 0 ? { ...l, rev: liveSnapshot(page.id).revision } : l))
+      setAttached(true)
+    })
     return () => {
       live = false
+      lv?.detach()
       detach()
     }
-  }, [ctx, loaded, page.id, page.file, projectRoot])
+    // Attach once per page (a new revision keeps the same answers and live entries).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx, located, page.id, page.file, projectRoot])
+
+  // `quadflow show update`: load the new revision; the old frame stays until the new one measured.
+  const loadedRev = loaded?.rev ?? 0
+  useEffect(() => {
+    if (!ctx || !loaded || !attached || loadedRev === 0 || live.revision <= loadedRev) return
+    let on = true
+    const rev = live.revision
+    void (async () => {
+      await answers.flush(page.id) // a draft typed a moment ago goes into the new revision
+      const r = await loadPage(ctx, page, { projectRoot, home }, rev)
+      if (!on) return
+      setStale({ html: loaded.html, rev: loaded.rev })
+      setLoaded({ ...r, rev })
+    })().catch(() => undefined)
+    return () => {
+      on = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.revision, loadedRev, attached])
 
   // "Go there" from the shell's waiting toast: scroll this card into view.
   useEffect(() => {
+    if (tile) return
     const reveal = (id: string) => {
       if (id !== page.id || !answers.takeFocus(id)) return
       card.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -336,7 +423,7 @@ function ShownCard({ page }: { page: ShownPage }) {
     }
     reveal(page.id)
     return answers.onFocusRequest(reveal)
-  }, [page.id])
+  }, [page.id, tile])
 
   useEffect(() => {
     if (!full) return
@@ -352,6 +439,7 @@ function ShownCard({ page }: { page: ShownPage }) {
         setHeight(h)
       }
       setMeasured(true)
+      setStale(null)
     },
     [page.id],
   )
@@ -364,7 +452,8 @@ function ShownCard({ page }: { page: ShownPage }) {
       loaded
         ? { id: page.id, title: page.title, file: page.file, loaded: { scope: loaded.scope, rel: loaded.rel }, projectRoot, agent: { providerId: agent?.providerId ?? null, sessionId: agent?.sessionId ?? null } }
         : null,
-    [loaded, page.id, page.title, page.file, projectRoot, agent?.providerId, agent?.sessionId],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [located, page.id, page.title, page.file, projectRoot, agent?.providerId, agent?.sessionId],
   )
   const fbSub = useCallback((l: () => void) => subscribeFeedback(page.id, l), [page.id])
   const fb = useSyncExternalStore(fbSub, () => feedbackOf(page.id))
@@ -375,9 +464,9 @@ function ShownCard({ page }: { page: ShownPage }) {
 
   // Is the page's own submit button in view (else the bar offers Submit)? Is the bar stuck to the
   // bottom of the chat (the chat's "Jump to latest" button moves up)?
-  const stickyBar = !!answer && (answer.usesAnswers || !!answer.waiting) && (answer.editing || (answerState(answer.file) !== 'submitted' && answerState(answer.file) !== 'declined'))
+  const stickyBar = !tile && !!answer && (answer.usesAnswers || !!answer.waiting) && (answer.editing || (answerState(answer.file) !== 'submitted' && answerState(answer.file) !== 'declined'))
   useEffect(() => {
-    if (!submit?.can && !stickyBar) {
+    if (tile || (!submit?.can && !stickyBar)) {
       setSubmitHidden(false)
       setStuck(false)
       return
@@ -410,7 +499,7 @@ function ShownCard({ page }: { page: ShownPage }) {
       window.removeEventListener('resize', check)
       ro?.disconnect()
     }
-  }, [submit, stickyBar])
+  }, [submit, stickyBar, tile])
 
   // An error in the page: scroll the chat to it.
   const onReveal = useCallback((top: number, bottom: number) => {
@@ -430,6 +519,19 @@ function ShownCard({ page }: { page: ShownPage }) {
     const where = loaded ?? renderCandidates(page, { projectRoot, home })[0]
     ctx.shell.revealInFileManager(where.rel, where.scope as 'projectPluginLocal' | 'home').catch((e: unknown) =>
       ctx.notifications.toast({ kind: 'error', title: 'Could not show the file', body: e instanceof Error ? e.message : String(e) }),
+    )
+  }
+  const togglePin = () => {
+    if (!ctx) return
+    setPin(ctx, projectRoot, page.id, page.title, !pinned).catch((e: unknown) =>
+      ctx.notifications.toast({ kind: 'error', title: 'Could not save the pin', body: e instanceof Error ? e.message : String(e) }),
+    )
+  }
+  const popOut = () => {
+    if (!ctx) return
+    void answers.flush(page.id)
+    popOutPage(ctx, { id: page.id, title: page.title, file: page.file, projectRoot }).catch((e: unknown) =>
+      ctx.notifications.toast({ kind: 'error', title: 'Could not pop out the page', body: e instanceof Error ? e.message : String(e) }),
     )
   }
 
@@ -500,6 +602,9 @@ function ShownCard({ page }: { page: ShownPage }) {
         Editing answer
       </span>
     ) : null
+  // Live: replaced by the agent (`show update`) or fed data (`show data`): the latest of the two.
+  const liveAt = [live.revision > 1 ? live.updatedAt : '', live.dataRevision > 0 ? live.dataAt : ''].filter(Boolean).sort().pop() ?? ''
+  const liveBadge = liveAt ? <LiveBadge at={liveAt} kind={liveAt === live.dataAt && live.dataRevision > 0 ? 'data' : 'page'} /> : null
   const head = (inOverlay: boolean) => (
     <div className="qf-ac__cardhead qf-ac__htmlhead">
       <span className="qf-ac__htmlicon" aria-hidden>
@@ -508,10 +613,28 @@ function ShownCard({ page }: { page: ShownPage }) {
       <span className="qf-ac__cardtitle qf-ac__htmltitle" title={page.title}>
         {page.title}
       </span>
+      {liveBadge}
       {badge}
       {!inOverlay && feedbackButtons}
-      {canFrame && loaded && (
-        <button className="qf-ac__htmlbtn" onClick={() => setFull(!inOverlay)} title={inOverlay ? 'Close (Esc)' : 'Fullscreen'}>
+      {ctx && (
+        <button
+          className={`qf-ac__htmlbtn qf-ac__htmlbtn--icon qf-ac__pinbtn${pinned ? ' qf-ac__pinbtn--on' : ''}`}
+          onClick={togglePin}
+          title={pinned ? 'Unpin (pinned pages stay at the top of the chat and first in the gallery)' : 'Pin: keep it at the top of the chat and first in the gallery'}
+          aria-label={pinned ? 'Unpin the page' : 'Pin the page'}
+          aria-pressed={pinned}
+          data-testid="show-pin"
+        >
+          <PinIcon on={pinned} />
+        </button>
+      )}
+      {canFrame && loaded && !tile && !inOverlay && (
+        <button className="qf-ac__htmlbtn qf-ac__htmlbtn--icon" onClick={popOut} title="Pop out: open the page in its own tile (stays live; answers work there too)" aria-label="Pop out" data-testid="show-popout">
+          <PopIcon />
+        </button>
+      )}
+      {canFrame && loaded && !tile && (
+        <button className="qf-ac__htmlbtn qf-ac__htmlbtn--icon" onClick={() => setFull(!inOverlay)} title={inOverlay ? 'Close (Esc)' : 'Fullscreen'} aria-label={inOverlay ? 'Close' : 'Fullscreen'}>
           {inOverlay ? '✕' : '⤢'}
         </button>
       )}
@@ -542,13 +665,13 @@ function ShownCard({ page }: { page: ShownPage }) {
     else ctx?.notifications.toast({ kind: 'warning', title: 'No message box to write into', body: 'Open the chat of the terminal running the agent, then tell it you answered the page.' })
   }
   const offerSubmit = !!answer && !final && !answer.readOnly && !!submit?.can && submitHidden
-  const live = !!answer && (answer.usesAnswers || waiting) && !final
+  const liveAnswer = !!answer && (answer.usesAnswers || waiting) && !final
   const bar = (inOverlay: boolean) =>
     answer &&
     (answer.usesAnswers || waiting || final || answer.error) && (
       <div
         ref={inOverlay ? undefined : barRef}
-        className={`qf-ac__ansbar${live && !inOverlay ? ' qf-ac__ansbar--sticky' : ''}${final ? ' qf-ac__ansbar--done' : ''}`}
+        className={`qf-ac__ansbar${liveAnswer && !inOverlay && !tile ? ' qf-ac__ansbar--sticky' : ''}${final ? ' qf-ac__ansbar--done' : ''}`}
         data-testid="show-answerbar"
         data-after={after ?? undefined}
       >
@@ -601,8 +724,39 @@ function ShownCard({ page }: { page: ShownPage }) {
         </span>
       </div>
     )
+  const frames = loaded && attached && (
+    <>
+      {stale && <PageFrame key={`r${stale.rev}`} id={page.id} rev={stale.rev} main={false} html={stale.html} title={page.title} themeEl={themeEl} className="qf-ac__htmlframe--stale" />}
+      <PageFrame
+        key={`r${loaded.rev}`}
+        id={page.id}
+        rev={loaded.rev}
+        main
+        html={loaded.html}
+        title={page.title}
+        themeEl={themeEl}
+        onHeight={onHeight}
+        visible={measured && !stale}
+        onSubmitState={setSubmit}
+        onReveal={onReveal}
+        postRef={postRef}
+        onTheme={onTheme}
+        className={stale ? 'qf-ac__htmlframe--next' : undefined}
+      />
+    </>
+  )
   return (
-    <div ref={card} className={`qf-ac__card qf-ac__htmlcard${flash ? ' qf-ac__htmlcard--flash' : ''}${stuck ? ' qf-ac__htmlcard--stuck' : ''}`} data-kind="tool" data-tool="show" data-render={page.id} data-answer={state} data-waiting={waiting ? '1' : undefined}>
+    <div
+      ref={card}
+      className={`qf-ac__card qf-ac__htmlcard${tile ? ' qf-ac__htmlcard--tile' : ''}${flash ? ' qf-ac__htmlcard--flash' : ''}${stuck ? ' qf-ac__htmlcard--stuck' : ''}${pinned ? ' qf-ac__htmlcard--pinned' : ''}`}
+      data-kind="tool"
+      data-tool="show"
+      data-render={page.id}
+      data-answer={state}
+      data-waiting={waiting ? '1' : undefined}
+      data-rev={loaded?.rev ?? undefined}
+      data-pinned={pinned ? '1' : undefined}
+    >
       {head(false)}
       {noteOpen && fb && <FeedbackNote rating={fb.rating} note={fb.note} onSave={saveNote} onClose={() => setNoteOpen(false)} />}
       {sandboxed ? (
@@ -612,23 +766,9 @@ function ShownCard({ page }: { page: ShownPage }) {
           Couldn’t render “{page.title}”: {error}. Use Show file to open it.
         </p>
       ) : (
-        <div className="qf-ac__htmlbody" style={{ height }}>
-          {near && loaded && attached && (
-            <PageFrame
-              id={page.id}
-              main
-              html={loaded.html}
-              title={page.title}
-              themeEl={themeEl}
-              onHeight={onHeight}
-              visible={measured}
-              onSubmitState={setSubmit}
-              onReveal={onReveal}
-              postRef={postRef}
-              onTheme={onTheme}
-            />
-          )}
-          {!measured && <div className="qf-ac__htmlloading">Loading page…</div>}
+        <div className="qf-ac__htmlbody" style={tile ? undefined : { height }}>
+          {near && frames}
+          {!measured && !stale && <div className="qf-ac__htmlloading">Loading page…</div>}
         </div>
       )}
       {bar(false)}
@@ -641,7 +781,7 @@ function ShownCard({ page }: { page: ShownPage }) {
             <div className="qf-ac__card qf-ac__htmlcard qf-ac__htmlcard--full" style={cardVars(card.current)}>
               {head(true)}
               <div className="qf-ac__htmlbody">
-                <PageFrame id={page.id} main={false} html={loaded.html} title={page.title} themeEl={themeEl} />
+                <PageFrame key={`r${loaded.rev}`} id={page.id} rev={loaded.rev} main={false} html={loaded.html} title={page.title} themeEl={themeEl} />
               </div>
               {bar(true)}
             </div>
@@ -649,6 +789,28 @@ function ShownCard({ page }: { page: ShownPage }) {
           document.body,
         )}
     </div>
+  )
+}
+
+function PinIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden>
+      <path
+        d="M9.8 1.8 14.2 6.2l-1.4.6-2.6 2.6.3 3-1 1-3.1-3.1-3.6 3.6M5.6 10.3 2.5 7.2l1-1 3 .3 2.6-2.6z"
+        fill={on ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+function PopIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden>
+      <path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 
@@ -756,3 +918,135 @@ function cardVars(el: HTMLElement | null): CSSProperties | undefined {
   return { ...v, fontFamily: 'var(--ac-font, inherit)' } as CSSProperties
 }
 
+
+/** Width the page is laid out at in a thumbnail (then scaled down to the card). */
+const THUMB_WIDTH = 760
+/** Thumbnails mounted at once at most (the rest wait until one goes): pages run scripts. */
+let thumbsLive = 0
+const thumbQueue: (() => void)[] = []
+const MAX_THUMBS = 24
+
+/**
+ * A page as a small live picture (the gallery): rendered at {@link THUMB_WIDTH} px in the same
+ * sandboxed frame as the chat, scaled to the box, not interactive. Mounted only while near the
+ * viewport. Shows the saved answer and pushed data like the chat does.
+ */
+export function PageThumb(p: { page: ShownPage; env: { projectRoot: string | null; home: string | null }; rev?: number; title: string }) {
+  const paths = usePaths()
+  const ctx = paths?.ctx
+  const box = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [near, setNear] = useState(false)
+  const [slot, setSlot] = useState(false)
+  const [html, setHtml] = useState<string | null>(null)
+  const [scale, setScale] = useState(0.35)
+  const [failed, setFailed] = useState(false)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    if (typeof IntersectionObserver === 'undefined') return setNear(true)
+    const io = new IntersectionObserver((es) => setNear(es.some((e) => e.isIntersecting)), { rootMargin: '300px 0px' })
+    io.observe(el)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => setScale(el.clientWidth / THUMB_WIDTH || 0.35)) : null
+    ro?.observe(el)
+    setScale(el.clientWidth / THUMB_WIDTH || 0.35)
+    return () => {
+      io.disconnect()
+      ro?.disconnect()
+    }
+  }, [])
+  // A slot among the live thumbnails while near.
+  useEffect(() => {
+    if (!near) return
+    let mine = false
+    const take = () => {
+      mine = true
+      thumbsLive++
+      setSlot(true)
+    }
+    if (thumbsLive < MAX_THUMBS) take()
+    else thumbQueue.push(take)
+    return () => {
+      const i = thumbQueue.indexOf(take)
+      if (i >= 0) thumbQueue.splice(i, 1)
+      if (mine) {
+        thumbsLive--
+        setSlot(false)
+        thumbQueue.shift()?.()
+      }
+    }
+  }, [near])
+  const { page, rev = 0 } = p
+  const { projectRoot, home } = p.env
+  useEffect(() => {
+    if (!slot || !ctx || html !== null) return
+    let on = true
+    loadPage(ctx, page, { projectRoot, home }, rev).then(
+      (r) => on && setHtml(r.html),
+      () => on && setFailed(true),
+    )
+    return () => {
+      on = false
+    }
+    // The page by id: a parent's new object for the same page does not restart the load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot, ctx, page.id, page.file, projectRoot, home, rev, html])
+  useEffect(() => setHtml(null), [rev])
+  useLayoutEffect(() => {
+    if (!slot || html === null) return
+    let sent = false
+    const onMessage = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow) return
+      const m = readMessage(e.data)
+      if (m?.type === 'ready' && !sent) {
+        sent = true
+        const el = box.current
+        const t = el ? readTheme(el) : { mode: 'dark' as ThemeMode, tokens: DEFAULT_TOKENS.dark }
+        const snap = answers.snapshot(page.id)
+        const init: PageInit = { answer: answers.pageAnswer(snap?.file ?? null), editing: false, scrollY: 0, readOnly: 'A preview.', data: liveSnapshot(page.id).data }
+        frame.current.contentWindow?.postMessage({ __qfRender: 1, type: 'load', html: buildPageHtml(html, t.mode, t.tokens, 4000, init, PAGE_ASSETS) }, '*')
+      } else if (m?.type === 'height') setReady(true)
+    }
+    window.addEventListener('message', onMessage)
+    const t = window.setTimeout(() => setReady(true), 2500)
+    // Follow the chat's light / dark mode and palette, like the chat's own frames.
+    let lastCss = ''
+    const follow = () => {
+      const el = box.current
+      if (!sent || !el) return
+      const th = readTheme(el)
+      const css = themeCss(th.mode, th.tokens)
+      if (css === lastCss) return
+      lastCss = css
+      frame.current?.contentWindow?.postMessage({ __qfRender: 1, type: 'theme', css, mode: th.mode }, '*')
+    }
+    const mo = new MutationObserver(follow)
+    const root = box.current?.closest('[data-ac-mode]')
+    if (root) mo.observe(root, { attributes: true, attributeFilter: ['style', 'data-ac-mode'] })
+    mo.observe(document.documentElement, { attributes: true })
+    return () => {
+      window.removeEventListener('message', onMessage)
+      window.clearTimeout(t)
+      mo.disconnect()
+    }
+  }, [slot, html, page.id])
+  return (
+    <div ref={box} className={`qf-ac__thumbbox${ready ? ' qf-ac__thumbbox--ready' : ''}`} aria-hidden data-state={`${near ? 'near ' : ''}${slot ? 'slot ' : ''}${html !== null ? 'html' : ''}`}>
+      {slot && html !== null && !failed && (
+        <iframe
+          ref={frame}
+          className="qf-ac__thumbframe"
+          src={frameUrl()}
+          title={p.title}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          tabIndex={-1}
+          scrolling="no"
+          style={{ width: THUMB_WIDTH, height: Math.ceil((box.current?.clientHeight ?? 200) / scale) + 2, transform: `scale(${scale})` }}
+        />
+      )}
+      {(!ready || failed) && <span className="qf-ac__thumbph">{failed ? 'Page not found' : ''}</span>}
+    </div>
+  )
+}
