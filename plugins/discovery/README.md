@@ -39,6 +39,10 @@ The palette also searches discovery projects by title and overview (palette prov
 
 `quadflow docs discovery` prints the agent doc ([docs/agent.md](docs/agent.md)).
 
+Turning the `discovery` context module on (Settings → Context Modules, `quadflow context enable discovery`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: `/kickoff-project`, `/organize-projects`, `/project-summary`. Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow discovery list [--status <s>] [--text <q>]` | List, newest first |

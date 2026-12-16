@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "plans",
   "name": "Plans",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Implementation plans: spec drafting and review, decomposition into steps, promotion of steps to issues, and a coordination view of the agents working them.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "project-management",
-  "apiVersion": "^1.1.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -30,7 +30,23 @@
       { "id": "open", "title": "Open Plans", "category": "Plans", "palette": false }
     ],
     "paletteProviders": [{ "id": "plans", "title": "Plans" }],
-    "agentContextDocs": [{ "id": "plans", "title": "Plans", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "plans", "title": "Plans", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "architect", "file": "skills/architect/SKILL.md", "requires": ["plans", "issues"] },
+      { "id": "brainstorm-spec", "file": "skills/brainstorm-spec/SKILL.md" },
+      { "id": "create-rich-plan", "file": "skills/create-rich-plan/SKILL.md" },
+      { "id": "decompose-spec", "file": "skills/decompose-spec/SKILL.md" },
+      { "id": "expand-epic", "file": "skills/expand-epic/SKILL.md" },
+      { "id": "new-spec", "file": "skills/new-spec/SKILL.md" },
+      { "id": "organize-plans", "file": "skills/organize-plans/SKILL.md" },
+      { "id": "plan-from-idea", "file": "skills/plan-from-idea/SKILL.md", "requires": ["plans", "ideas"] },
+      { "id": "plan-summary", "file": "skills/plan-summary/SKILL.md" },
+      { "id": "plan-to-issues", "file": "skills/plan-to-issues/SKILL.md", "requires": ["plans", "issues"] },
+      { "id": "preview-promotion", "file": "skills/preview-promotion/SKILL.md", "requires": ["plans", "issues"] },
+      { "id": "review-spec", "file": "skills/review-spec/SKILL.md" },
+      { "id": "update-plan-progress", "file": "skills/update-plan-progress/SKILL.md" },
+      { "id": "verify-plan", "file": "skills/verify-plan/SKILL.md" }
+    ]
   },
   "permissions": ["data:plans:write", "data:issues:write", "data:ideas:read", "data:discovery:read", "agents:read", "agents:launch"]
 }

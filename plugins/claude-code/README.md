@@ -29,9 +29,13 @@ and the npm/Homebrew global bin directories.
 - **Usage limits**: account rate-limit windows, shown by the [Usage Monitor](../usage-monitor/README.md).
 - **Session titles** from Claude Code's own session titles.
 - **Attention detection**: QuadFlow flags the terminal when Claude waits for input.
-- **Project scaffold**: on project open, the bundled `.claude/` template (about 50 QuadFlow skills
-  such as `/issue-to-prompt` and `/setup-ship`, plus a default allow-list) is copied into the project.
-  Existing files are never overwritten; `settings.local.json` is merged.
+- **QuadFlow skills**: Claude Code reads skills from `.claude/skills/`. The skills of the QuadFlow
+  features turned on for the project (Settings → Context Modules, `quadflow context enable <id>`),
+  such as `/issue-to-prompt` from Issues or `/setup-ship` from Ship, are written there and removed
+  again when the feature is turned off; features on for all projects go to `~/.claude/skills/`.
+  The skills belong to their feature's plugin; QuadFlow records what it wrote
+  (`.claude/skills/.quadflow-skills.json`) and never touches your own skills or ones you edited.
+  While any feature is on, `.claude/settings.local.json` gets the one rule `Bash(quadflow:*)`.
 - **Missions scoping**: for a Missions agent, writes a `PreToolUse` hook into its worktree that
   blocks writes outside the agent's assigned files (and all writes by a coordinator).
 
@@ -46,7 +50,9 @@ and the npm/Homebrew global bin directories.
 | Models | catalog key `claude-code` in `catalog/models.json` |
 | Sessions | `~/.claude/projects/<cwd, non-alphanumerics as ->/*.jsonl` |
 | Context file | `CLAUDE.md` (QuadFlow writes enabled context modules into its managed region) |
-| Hooks | `usage`, `contextUsage`, `sessionTitle`, `prepareWorktree` |
+| Skills | `.claude/skills` in the project, `{home}/.claude/skills` for all-projects modules |
+| CLI permission | `Bash(quadflow:*)` in `.claude/settings.local.json` › `permissions.allow` while a module is on |
+| Hooks | `usage`, `contextUsage`, `sessionTitle`, `sessionInfo`, `prepareWorktree` |
 
 The `usage` hook runs `claude` in a hidden 120x100 terminal, types `/usage`, replays the terminal
 output onto a small virtual screen (`src/screen.ts`, so partial TUI redraws and ConPTY's cursor
@@ -77,8 +83,8 @@ sent.
 ## Data
 
 Nothing of its own: it reads Claude Code's transcripts in `~/.claude/projects/` and edits the
-project's `CLAUDE.md` and `.claude/` files. The scaffold is skipped when the app setting
-`scaffold.claude-code` in the `agents` namespace is `false`.
+project's `CLAUDE.md` and `.claude/` files. What goes into `CLAUDE.md`, `.claude/skills/` and the
+`quadflow` permission rule is decided by the context modules turned on (core, not this plugin).
 
 ## Development
 

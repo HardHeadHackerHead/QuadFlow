@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "ideas",
   "name": "Ideas",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Capture, tag and triage ideas: list and kanban views, suggestions, notes, merge, promote to issues, link to discovery projects.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "project-management",
-  "apiVersion": "^1.1.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -30,7 +30,21 @@
       { "id": "open", "title": "Open Ideas", "category": "Ideas", "palette": false }
     ],
     "paletteProviders": [{ "id": "ideas", "title": "Ideas" }],
-    "agentContextDocs": [{ "id": "ideas", "title": "Ideas", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "ideas", "title": "Ideas", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "brainstorm", "file": "skills/brainstorm/SKILL.md" },
+      { "id": "check-implemented", "file": "skills/check-implemented/SKILL.md" },
+      { "id": "estimate-complexity", "file": "skills/estimate-complexity/SKILL.md" },
+      { "id": "find-duplicates", "file": "skills/find-duplicates/SKILL.md" },
+      { "id": "find-related-code", "file": "skills/find-related-code/SKILL.md" },
+      { "id": "idea-summary", "file": "skills/idea-summary/SKILL.md" },
+      { "id": "idea-to-prompt", "file": "skills/idea-to-prompt/SKILL.md" },
+      { "id": "ideas-maintenance", "file": "skills/ideas-maintenance/SKILL.md" },
+      { "id": "ideas-to-issues", "file": "skills/ideas-to-issues/SKILL.md", "requires": ["ideas", "issues"] },
+      { "id": "organize-ideas", "file": "skills/organize-ideas/SKILL.md" },
+      { "id": "suggest-improvements", "file": "skills/suggest-improvements/SKILL.md" },
+      { "id": "weekly-digest", "file": "skills/weekly-digest/SKILL.md" }
+    ]
   },
   "permissions": ["data:ideas:write", "data:issues:write", "data:discovery:read", "agents:read", "agents:launch"]
 }

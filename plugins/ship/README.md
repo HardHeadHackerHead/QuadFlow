@@ -47,6 +47,10 @@ The palette provider *Ship runs* finds runs by version, status or mode.
 `quadflow docs ship` prints the agent doc ([docs/agent.md](docs/agent.md)), including every phase
 type, readiness check and template.
 
+Turning the `ship` context module on (Settings → Context Modules, `quadflow context enable ship`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: `/cut-ship`, `/setup-ship`, `/ship-changelog`, `/ship-status`. Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow ship detect` · `templates [--id <t> --param k=v]` | Inspect tooling; preview templates |

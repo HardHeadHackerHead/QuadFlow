@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "ship",
   "name": "Ship",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "The project's release pipeline: version status, readiness checks, cut a release or dry-run the phase plan, live output and run history.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "development",
-  "apiVersion": "^1.4.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -32,7 +32,13 @@
       { "id": "open", "title": "Open Ship", "category": "Ship", "palette": false }
     ],
     "paletteProviders": [{ "id": "ship-runs", "title": "Ship runs" }],
-    "agentContextDocs": [{ "id": "ship", "title": "Ship", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "ship", "title": "Ship", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "cut-ship", "file": "skills/cut-ship/SKILL.md" },
+      { "id": "setup-ship", "file": "skills/setup-ship/SKILL.md" },
+      { "id": "ship-changelog", "file": "skills/ship-changelog/SKILL.md" },
+      { "id": "ship-status", "file": "skills/ship-status/SKILL.md" }
+    ]
   },
   "permissions": ["data:ship:write", "terminal:spawn", "agents:read", "agents:launch", "clipboard:write", "shell:open-external"]
 }

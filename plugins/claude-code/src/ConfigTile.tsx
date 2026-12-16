@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { usePluginContext, type PluginContext, type TileProps } from '@quadflow/plugin-api'
 import { Badge, Button, EmptyState, Input, Spinner, Tabs, Textarea } from '@quadflow/ui'
-import { CONTEXT_FILE, SCAFFOLD_VERSION_FILE, SETTINGS_FILE, SKILLS_DIR, errorMessage, readTextOrNull } from './paths'
+import { CONTEXT_FILE, SKILLS_RECORD_FILE, SETTINGS_FILE, SKILLS_DIR, errorMessage, readTextOrNull } from './paths'
 import { PermissionsEditor } from './PermissionsPage'
 import { RewindView, listSessionFiles, timeAgo, useRewindTarget, type SessionFile } from './RewindView'
 import { readSettings, updateSettings } from './settingsFile'
@@ -210,10 +210,13 @@ function EnvTab() {
 function SkillsTab() {
   const ctx = usePluginContext()
   const [skills, setSkills] = useState<Skill[] | null>(null)
-  const [scaffold, setScaffold] = useState<string | null>(null)
+  const [fromQuadFlow, setFromQuadFlow] = useState<Set<string>>(new Set())
   useEffect(() => {
     void loadSkills(ctx).then(setSkills)
-    void readTextOrNull(ctx, SCAFFOLD_VERSION_FILE, 'project').then((v) => setScaffold(v?.trim() || null), () => {})
+    void readTextOrNull(ctx, SKILLS_RECORD_FILE, 'project').then(
+      (v) => setFromQuadFlow(new Set(Object.keys((v ? (JSON.parse(v) as { skills?: Record<string, unknown> }) : {}).skills ?? {}))),
+      () => {},
+    )
   }, [ctx])
   if (!skills) return <Spinner />
   return (
@@ -224,11 +227,11 @@ function SkillsTab() {
         </h4>
         <Badge tone="primary">{skills.length}</Badge>
         <span className="qf-cc__spacer" />
-        <Badge tone={scaffold ? 'success' : 'warning'}>{scaffold ? `QuadFlow template v${scaffold}` : 'not set up by QuadFlow'}</Badge>
+        {fromQuadFlow.size > 0 && <Badge tone="success">{fromQuadFlow.size} from QuadFlow</Badge>}
       </div>
       {skills.length === 0 ? (
         <div className="qf-cc__muted">
-          No skills. QuadFlow copies its skills here when the project is opened (Settings → Agents → project setup).
+          No skills. Turning a QuadFlow feature on (Settings → Context Modules) adds its skills here.
         </div>
       ) : (
         <ul className="qf-cc__list">
@@ -236,6 +239,7 @@ function SkillsTab() {
             <li key={s.name} className="qf-cc__item" title={s.description}>
               <code className="qf-cc__item-key">/{s.name}</code>
               <span className="qf-cc__item-main qf-cc__muted">{s.description}</span>
+              {fromQuadFlow.has(s.name) && <Badge tone="neutral">QuadFlow</Badge>}
             </li>
           ))}
         </ul>

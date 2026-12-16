@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "missions",
   "name": "Missions",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Multi-agent missions: teams of agents working a shared set of issues, proposals, merge queue, messages and activity, mission templates and agent definitions.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "ai-agents",
-  "apiVersion": "^1.4.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -32,7 +32,12 @@
       { "id": "open", "title": "Open Missions", "category": "Missions", "palette": false }
     ],
     "paletteProviders": [{ "id": "missions", "title": "Missions" }],
-    "agentContextDocs": [{ "id": "missions", "title": "Missions", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "missions", "title": "Missions", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "dispatch", "file": "skills/dispatch/SKILL.md", "requires": ["missions", "issues"] },
+      { "id": "launch-team", "file": "skills/launch-team/SKILL.md", "requires": ["missions", "plans", "issues"] },
+      { "id": "team-status", "file": "skills/team-status/SKILL.md", "requires": ["missions", "issues"] }
+    ]
   },
   "permissions": ["data:missions:write", "data:issues:write", "agents:read", "agents:launch", "terminal:io", "shell:exec:git"]
 }

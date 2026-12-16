@@ -42,6 +42,10 @@ The palette also searches the project's ideas by text and tag (palette provider 
 Agents use the same data through the `quadflow` CLI; `quadflow docs ideas` prints the full agent
 doc ([docs/agent.md](docs/agent.md)).
 
+Turning the `ideas` context module on (Settings → Context Modules, `quadflow context enable ideas`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: `/brainstorm`, `/check-implemented`, `/estimate-complexity`, `/find-duplicates`, `/find-related-code`, `/idea-summary`, `/idea-to-prompt`, `/ideas-maintenance`, `/organize-ideas`, `/suggest-improvements`, `/weekly-digest`; once the other modules are on too, `/ideas-to-issues` (+ issues). Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow ideas list [--text Q] [--tag T]…` | List (alias `search`), newest first |

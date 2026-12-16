@@ -49,6 +49,10 @@ The palette provider *Scripts* offers "run <script / group>" directly from the p
 
 `quadflow docs scripts` prints the agent doc ([docs/agent.md](docs/agent.md)).
 
+Turning the `scripts` context module on (Settings → Context Modules, `quadflow context enable scripts`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: `/assign-environment`, `/detect-environments`, `/list-environments`, `/run-script`, `/script-summary`, `/setup-environment`, `/setup-python`, `/setup-scripts`. Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow scripts list [--text Q] [--tag T] [--pinned] [--platform P]` | List (also `search`) |

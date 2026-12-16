@@ -45,6 +45,10 @@ The palette also searches issues by ref and title (palette provider *Issues*).
 `quadflow docs issues` prints the agent doc ([docs/agent.md](docs/agent.md)). Issues are referenced
 as `CODE-n`, `#n`, `n` or by id.
 
+Turning the `issues` context module on (Settings → Context Modules, `quadflow context enable issues`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: `/check-issue-progress`, `/find-duplicate-issues`, `/issue-summary`, `/issue-to-prompt`, `/organize-issues`, `/triage-issues`. Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow issues list [--status todo,in_progress] [--label bug]` | Open issues, by priority |

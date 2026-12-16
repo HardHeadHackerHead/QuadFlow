@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "discovery",
   "name": "Projects",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Project discovery: goals, success criteria, research, requirements, questions, references, decisions and notes, with the ideas and plans linked to each project.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "project-management",
-  "apiVersion": "^1.0.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -29,7 +29,12 @@
       { "id": "new-project", "title": "New Discovery Project", "category": "Projects", "keywords": ["create", "kickoff", "discovery"], "when": "project" }
     ],
     "paletteProviders": [{ "id": "discovery", "title": "Discovery" }],
-    "agentContextDocs": [{ "id": "discovery", "title": "Discovery", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "discovery", "title": "Discovery", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "kickoff-project", "file": "skills/kickoff-project/SKILL.md" },
+      { "id": "organize-projects", "file": "skills/organize-projects/SKILL.md" },
+      { "id": "project-summary", "file": "skills/project-summary/SKILL.md" }
+    ]
   },
   "permissions": ["data:discovery:write", "data:ideas:write", "data:plans:read", "agents:read", "agents:launch"]
 }

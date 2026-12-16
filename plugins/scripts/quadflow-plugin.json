@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "scripts",
   "name": "Scripts",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Run package.json, Python and saved build scripts with live output, script groups (parallel or sequential), terminal environments and agent auto-fix of failed builds.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "development",
-  "apiVersion": "^1.2.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -33,7 +33,17 @@
       { "id": "open", "title": "Open Scripts", "category": "Scripts", "palette": false }
     ],
     "paletteProviders": [{ "id": "scripts", "title": "Scripts" }],
-    "agentContextDocs": [{ "id": "scripts", "title": "Scripts", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "scripts", "title": "Scripts", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "assign-environment", "file": "skills/assign-environment/SKILL.md" },
+      { "id": "detect-environments", "file": "skills/detect-environments/SKILL.md" },
+      { "id": "list-environments", "file": "skills/list-environments/SKILL.md" },
+      { "id": "run-script", "file": "skills/run-script/SKILL.md" },
+      { "id": "script-summary", "file": "skills/script-summary/SKILL.md" },
+      { "id": "setup-environment", "file": "skills/setup-environment/SKILL.md" },
+      { "id": "setup-python", "file": "skills/setup-python/SKILL.md" },
+      { "id": "setup-scripts", "file": "skills/setup-scripts/SKILL.md" }
+    ]
   },
   "permissions": ["data:scripts:write", "terminal:spawn", "fs:read:project", "agents:read", "agents:launch"]
 }

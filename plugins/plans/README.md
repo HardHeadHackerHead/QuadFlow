@@ -46,6 +46,10 @@ The palette also searches plans by title and shows their status and step progres
 
 `quadflow docs plans` prints the agent doc ([docs/agent.md](docs/agent.md)).
 
+Turning the `plans` context module on (Settings → Context Modules, `quadflow context enable plans`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: `/brainstorm-spec`, `/create-rich-plan`, `/decompose-spec`, `/expand-epic`, `/new-spec`, `/organize-plans`, `/plan-summary`, `/review-spec`, `/update-plan-progress`, `/verify-plan`; once the other modules are on too, `/architect` (+ issues), `/plan-from-idea` (+ ideas), `/plan-to-issues` (+ issues), `/preview-promotion` (+ issues). Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow plans list [--status executing] [--idea <id>] [--search text]` | List, newest first |

@@ -9,7 +9,8 @@ export const PROVIDER_ID = 'claude-code'
 export const CONTEXT_FILE = 'CLAUDE.md'
 export const SETTINGS_FILE = '.claude/settings.local.json'
 export const SKILLS_DIR = '.claude/skills'
-export const SCAFFOLD_VERSION_FILE = '.claude/.quadflow-scaffold-version'
+/** QuadFlow's record of the skills it wrote into `SKILLS_DIR` (core `context::skills`). */
+export const SKILLS_RECORD_FILE = '.claude/skills/.quadflow-skills.json'
 export const PROJECTS_DIR = '.claude/projects'
 
 /** Claude Code's project-dir encoding: every char outside `[A-Za-z0-9]` becomes `-`. */

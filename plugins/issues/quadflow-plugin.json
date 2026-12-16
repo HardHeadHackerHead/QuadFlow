@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "issues",
   "name": "Issues",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Track bugs and tasks: list and kanban views, epics, labels, acceptance criteria, dependencies and a dependency graph, agent assignment (work on an issue with an agent).",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "project-management",
-  "apiVersion": "^1.2.0",
+  "apiVersion": "^1.8.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onTile", "onCommand"],
@@ -32,7 +32,15 @@
       { "id": "open", "title": "Open Issues", "category": "Issues", "palette": false }
     ],
     "paletteProviders": [{ "id": "issues", "title": "Issues" }],
-    "agentContextDocs": [{ "id": "issues", "title": "Issues", "file": "docs/agent.md" }]
+    "agentContextDocs": [{ "id": "issues", "title": "Issues", "file": "docs/agent.md" }],
+    "agentSkills": [
+      { "id": "check-issue-progress", "file": "skills/check-issue-progress/SKILL.md" },
+      { "id": "find-duplicate-issues", "file": "skills/find-duplicate-issues/SKILL.md" },
+      { "id": "issue-summary", "file": "skills/issue-summary/SKILL.md" },
+      { "id": "issue-to-prompt", "file": "skills/issue-to-prompt/SKILL.md" },
+      { "id": "organize-issues", "file": "skills/organize-issues/SKILL.md" },
+      { "id": "triage-issues", "file": "skills/triage-issues/SKILL.md" }
+    ]
   },
   "permissions": ["data:issues:write", "project:config:write", "agents:read", "agents:launch", "clipboard:write"]
 }

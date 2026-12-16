@@ -48,6 +48,10 @@ The palette lists the project's missions and a "New mission from template …" e
 What agents run; `quadflow docs missions` prints the full doc ([docs/agent.md](docs/agent.md)).
 Members are referenced by id or unique name, issues by id, `CODE-n` or `n`.
 
+Turning the `missions` context module on (Settings → Context Modules, `quadflow context enable missions`)
+adds this doc to the agents' instruction files and the plugin's skills ([skills/](skills/)) to
+their skills folders: ; once the other modules are on too, `/dispatch` (+ issues), `/launch-team` (+ plans, issues), `/team-status` (+ issues). Off removes both.
+
 | Command | Purpose |
 |---|---|
 | `quadflow missions list` · `get` · `create "<name>" [--template …] [--mode …] [--issues 3,4]` · `update` · `delete` | Missions |
