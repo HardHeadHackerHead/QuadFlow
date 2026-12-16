@@ -46,7 +46,7 @@ export function usePanel(ctx: PluginContext, terminalId: string): PanelActions {
       stopAll: () => run(() => stopAllAgents(io)),
       background: () => run(() => backgroundTask(io)),
       viewing: () => run(() => viewingNow(io)),
-      send: (chunks) => run(async () => (watch ? watch.send(chunks) : Promise.reject(new Error('The terminal is not available.')))),
+      send: (chunks) => run(async () => (watch ? watch.send(chunks).then(() => {}) : Promise.reject(new Error('The terminal is not available.')))),
     }
   }, [ctx, terminalId, watch, ready, state.exited])
 }

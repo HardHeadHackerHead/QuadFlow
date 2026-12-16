@@ -7,9 +7,11 @@
  */
 import { useEffect, useState } from 'react'
 import type { Disposable, PluginContext } from '@quadflow/plugin-api'
-import { detectPermissionPrompt, type PermissionPrompt } from './prompt'
-import { inferCols, renderScreen } from './screen'
-import { PASTE_START, SUBMIT_DELAY_MS } from './input'
+import { detectPermissionPrompt, type PermissionPrompt } from './prompt.ts'
+import { inferCols, renderScreen } from './screen.ts'
+import { PASTE_START, SUBMIT_DELAY_MS } from './input.ts'
+import { inputDraft } from './draft.ts'
+import { clearInputKeys } from '../composer/keys.ts'
 
 /** Raw output kept for the screen model. */
 const KEEP_BYTES = 96 * 1024
@@ -31,6 +33,12 @@ export interface TerminalWatchState {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e))
 
+/** What {@link TerminalWatch.send} did besides sending. */
+export interface SendResult {
+  /** Text the user had left in the CLI's input box, cleared first (`clearDraft`). */
+  clearedDraft: string | null
+}
+
 export class TerminalWatch {
   state: TerminalWatchState = { hasSignal: false, lastOutputAt: null, exited: false, prompt: null, error: null }
   private buf = ''
@@ -44,10 +52,12 @@ export class TerminalWatch {
   private screenCache: { buf: string; lines: string[] } | null = null
   private markedCache: { buf: string; lines: string[] } | null = null
 
-  constructor(
-    private ctx: PluginContext,
-    readonly terminalId: string,
-  ) {
+  private ctx: PluginContext
+  readonly terminalId: string
+
+  constructor(ctx: PluginContext, terminalId: string) {
+    this.ctx = ctx
+    this.terminalId = terminalId
     void this.start()
   }
 
@@ -154,7 +164,8 @@ export class TerminalWatch {
    * settle. Claude Code processes a paste asynchronously — it reads pasted image paths and turns
    * them into `[Image #1]`, collapses long pastes — and drops an Enter that arrives meanwhile.
    */
-  async send(chunks: readonly string[], o: { heavy?: boolean } = {}) {
+  async send(chunks: readonly string[], o: { heavy?: boolean; clearDraft?: boolean } = {}): Promise<SendResult> {
+    const cleared = o.clearDraft ? await this.clearDraft() : null
     for (let i = 0; i < chunks.length; i++) {
       // Before the Enter, and after every paste (a pasted image path is attached asynchronously).
       if (i > 0 && (i === chunks.length - 1 || chunks[i - 1].startsWith(PASTE_START))) {
@@ -162,6 +173,33 @@ export class TerminalWatch {
       }
       await this.write(chunks[i])
     }
+    return { clearedDraft: cleared }
+  }
+
+  /**
+   * Empty the CLI's input box before the chat types a message into it: text the user left there
+   * would otherwise be sent with it ("hello/model sonnet"). End + Ctrl+U per line (a no-op on an
+   * empty box, and it never interrupts a turn), then look again; text that does not change under
+   * Ctrl+U is not editable (a placeholder). Throws when the box keeps changing but does not empty.
+   * Returns the text that was cleared, or null.
+   */
+  private async clearDraft(): Promise<string | null> {
+    if (this.state.prompt || !this.state.hasSignal) return null
+    const first = inputDraft(this.screen())
+    if (!first) return null
+    let last = first
+    for (let round = 0; round < 4; round++) {
+      for (const k of clearInputKeys(last)) {
+        await this.write(k)
+        await sleep(25)
+      }
+      await this.settle(80, 120, 1200)
+      const now = inputDraft(this.screen())
+      if (!now) return first
+      if (now === last) return round === 0 ? null : first // does not change: a placeholder
+      last = now
+    }
+    throw new Error("Could not clear the text in the terminal's input box. Clear it there and send again.")
   }
 
   /** Answer the approval prompt on screen. */

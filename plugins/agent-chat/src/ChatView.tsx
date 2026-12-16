@@ -161,7 +161,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
     async (line: string) => {
       if (!live.watch) return false
       try {
-        await live.watch.send(encodeMessage(line))
+        await live.watch.send(encodeMessage(line), { clearDraft: true })
         setRunningShell({ line, at: Date.now(), base: doneShellsRef.current })
         return true
       } catch {
@@ -180,7 +180,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
       const cmd = renameCommand(name)
       if (!cmd || !live.watch) return false
       try {
-        await live.watch.send(encodeMessage(cmd))
+        await live.watch.send(encodeMessage(cmd), { clearDraft: true })
         return true
       } catch {
         return false

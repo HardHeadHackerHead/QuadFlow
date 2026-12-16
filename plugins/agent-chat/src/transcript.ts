@@ -110,8 +110,10 @@ export interface TranscriptMeta {
   /** Session title: Claude `custom-title` > `ai-title` > `summary`. */
   title?: string
   titleSource?: 'custom' | 'ai' | 'summary'
-  /** Model of the latest assistant message. */
+  /** Model of the latest assistant message, or what `/model` set since. */
   model?: string
+  /** Id of the latest `/model` result (switched or kept): a model switch is answered. */
+  modelCommand?: string
   /** Prompt size of the latest assistant message: input + cache read + cache creation tokens. */
   contextTokens?: number
   /** Context window, only when it is known for certain. */

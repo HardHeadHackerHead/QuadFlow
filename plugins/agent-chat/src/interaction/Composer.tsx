@@ -144,7 +144,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const [index, setIndex] = useState<FileIndex | null>(null)
   const [indexing, setIndexing] = useState(false)
   const [models, setModels] = useState<ModelInfo[]>([])
-  const [modelPending, setModelPending] = useState<{ label: string; base: number; model: string | undefined; at: number } | null>(null)
+  const [modelPending, setModelPending] = useState<{ label: string; base: number; model: string | undefined; command: string | undefined; at: number } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const hl = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -202,10 +202,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const meta = transcript?.meta
   useEffect(() => {
     if (!modelPending) return
-    if (userCount(transcript) > modelPending.base || meta?.model !== modelPending.model) setModelPending(null)
+    // Answered: a /model result (switched, or kept after "No, go back"), a new model, or a message.
+    if (userCount(transcript) > modelPending.base || meta?.model !== modelPending.model || meta?.modelCommand !== modelPending.command) setModelPending(null)
     const t = setTimeout(() => setModelPending(null), Math.max(0, modelPending.at + MODEL_PENDING_MS - Date.now()))
     return () => clearTimeout(t)
-  }, [modelPending, transcript, meta?.model])
+  }, [modelPending, transcript, meta?.model, meta?.modelCommand])
 
   const noTerminal = termState.exited || (!termState.hasSignal && termState.error !== null)
   const disabled = !watch || noTerminal
@@ -409,7 +410,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       let chunks = encodeMessageWithImages(body, paths, { paste })
       const now = !!o.now && working
       if (now) chunks = encodeSendNow(chunks, SEND_NOW)
-      await watch.send(chunks, { heavy: paths.length > 0 || body.includes('\n') })
+      const r = await watch.send(chunks, { heavy: paths.length > 0 || body.includes('\n'), clearDraft: true })
+      if (r.clearedDraft) notify(clearedNote(r.clearedDraft), 'info')
       // Not in the transcript after a while: the Enter was swallowed — press it once more. (On an
       // empty prompt, or for a message queued while the agent works, an extra Enter does nothing.)
       if (transcriptRef.current && !now) {
@@ -441,11 +443,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const pickModel = (id: string) => {
     if (!watch || disabled) return
     const m = models.find((x) => x.id === id)
-    setModelPending({ label: m?.shortLabel || m?.label || id, base: userCount(transcriptRef.current), model: meta?.model, at: Date.now() })
-    watch.send(encodeMessage(`/model ${id}`)).catch((e: unknown) => {
-      setModelPending(null)
-      notify(`Could not write to the terminal: ${e instanceof Error ? e.message : String(e)}`, 'error')
-    })
+    setModelPending({ label: m?.shortLabel || m?.label || id, base: userCount(transcriptRef.current), model: meta?.model, command: meta?.modelCommand, at: Date.now() })
+    watch
+      .send(encodeMessage(`/model ${id}`), { clearDraft: true })
+      .then((r) => r.clearedDraft && notify(clearedNote(r.clearedDraft), 'info'))
+      .catch((e: unknown) => {
+        setModelPending(null)
+        notify(e instanceof Error ? e.message : `Could not write to the terminal: ${String(e)}`, 'error')
+      })
   }
 
   // ---- keys --------------------------------------------------------------------------------------
@@ -733,3 +738,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     </div>
   )
 })
+
+/** Notice after the text left in the CLI's input box was cleared before sending. */
+export function clearedNote(text: string): string {
+  const one = text.replace(/\s+/g, ' ').trim()
+  return `Cleared "${one.length > 60 ? `${one.slice(0, 57)}…` : one}" from the terminal's input first.`
+}

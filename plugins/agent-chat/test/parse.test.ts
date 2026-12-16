@@ -183,5 +183,21 @@ test('model from /model output: known names to ids, 1M, other names as written',
   assert.equal(modelFromSetOutput('Set model to `Opus 5.5 (1M context)`'), 'claude-opus-5-5[1m]')
   assert.equal(modelFromSetOutput('Set model to Haiku 5.5'), 'claude-haiku-5-5')
   assert.equal(modelFromSetOutput('Set model to opus'), 'opus')
-  assert.equal(modelFromSetOutput('Kept model as Opus 5.5'), null)
+  assert.equal(modelFromSetOutput('Kept model as `Opus 5.5`'), 'claude-opus-5-5')
+  assert.equal(modelFromSetOutput('Model not found: x'), null)
+})
+
+test('"No, go back": /model keeps the model and marks the switch answered', () => {
+  const t = emptyTranscript()
+  applyChunk(t, asst([{ type: 'text', text: 'hi' }], { message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'hi' }] } }))
+  assert.equal(t.meta?.modelCommand, undefined)
+  applyChunk(
+    t,
+    [
+      L({ type: 'system', subtype: 'local_command', uuid: 's1', content: '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>claude-fable-5-1</command-args>' }),
+      L({ type: 'system', subtype: 'local_command', uuid: 's2', content: '<local-command-stdout>Kept model as `Opus 5.5`</local-command-stdout>' }),
+    ].join('\n'),
+  )
+  assert.equal(t.meta?.model, 'claude-opus-5-5')
+  assert.ok(t.meta?.modelCommand, 'a /model result was seen')
 })

@@ -134,7 +134,7 @@ export function useApprovals(ctx: PluginContext, terminalId: string, transcript:
       const target: KeyTarget = {
         write: (d) => watch.write(d),
         screen: () => watch.screen(),
-        message: (text) => watch.send(encodeMessage(text)),
+        message: (text) => watch.send(encodeMessage(text)).then(() => {}),
       }
       try {
         const r = await runSteps(target, steps)

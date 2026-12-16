@@ -157,8 +157,10 @@ function commandText(t: Transcript, c: string, id: string, at: string | null): b
       t.items[t.items.length - 1] = { ...last, output: out }
       // `/model x` took effect: the header and the model pill follow at once (the next reply
       // confirms it with the exact id).
-      const model = /^\/?model$/i.test(last.name) ? modelFromSetOutput(out) : null
-      if (model) setMeta(t, { model, contextWindow: contextWindowOf(model) })
+      if (/^\/?model$/i.test(last.name)) {
+        const model = modelFromSetOutput(out)
+        setMeta(t, model ? { model, contextWindow: contextWindowOf(model), modelCommand: id } : { modelCommand: id })
+      }
     }
     return true
   }
@@ -199,13 +201,13 @@ function userRecord(t: Transcript, o: Json, msg: Json, id: string, at: string | 
 }
 
 /**
- * The model `/model` switched to, from its output: "Set model to `Sonnet 5.5` and saved as your
+ * The model `/model` switched to (or kept: "Kept model as `Opus 5.5`"), from its output: "Set model to `Sonnet 5.5` and saved as your
  * default …" → `claude-sonnet-5-5` ("… 1M …" → `…[1m]`); another name stays as written. Null when
  * the output is not a switch.
  */
 export function modelFromSetOutput(out: string): string | null {
   // eslint-disable-next-line no-control-regex
-  const m = /^\s*Set model to\s+(?:`([^`\n]+)`|(.+?)(?=\s+and\b|\s*\(|\.?\s*$))/i.exec(out.replace(/\x1b\[[0-9;]*m/g, ''))
+  const m = /^\s*(?:Set model to|Kept model as)\s+(?:`([^`\n]+)`|(.+?)(?=\s+and\b|\s*\(|\.?\s*$))/i.exec(out.replace(/\x1b\[[0-9;]*m/g, ''))
   if (!m) return null
   const label = (m[1] ?? m[2]).trim()
   const known = /^(opus|sonnet|haiku|fable)\s+(\d+(?:\.\d+)*)(.*)$/i.exec(label)

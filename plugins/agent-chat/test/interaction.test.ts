@@ -270,3 +270,14 @@ test('bangCommand: a single "! command" line is runnable', async () => {
   assert.equal(bangCommand('!'), null)
   assert.equal(bangCommand('! one\n! two'), null)
 })
+
+test('the text in the CLI input box, read from the screen', async () => {
+  const { inputDraft } = await import('../src/interaction/draft.ts')
+  const rule = '─'.repeat(40)
+  assert.equal(inputDraft(['● Done.', '', rule, '❯ hello there', rule, '  ? for shortcuts']), 'hello there')
+  assert.equal(inputDraft([rule, '> ', rule, '  ? for shortcuts']), '')
+  assert.equal(inputDraft([rule, '❯ first line', '  second line', rule, '  auto mode on']), 'first line\nsecond line')
+  // A dialog instead of the box: nothing to clear.
+  assert.equal(inputDraft([rule, 'Switch model?', '', '❯ 1. Yes, switch to Sonnet 5.5', '  2. No, go back']), null)
+  assert.equal(inputDraft(['no box at all']), null)
+})
