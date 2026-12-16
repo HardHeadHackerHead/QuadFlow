@@ -43,6 +43,7 @@ import ImportV1Dialog from './onboarding/ImportV1Dialog'
 import { maybeShowImportV1 } from './onboarding/importV1Store'
 import { commands } from './generated/bindings'
 import { startProjectAttention } from './lib/projectAttention'
+import ProjectAttentionToasts from './components/common/ProjectAttentionToasts'
 
 export default function App() {
   const { terminals, layoutTree, minimizedTerminals } = useTerminalStore()
@@ -332,6 +333,7 @@ export default function App() {
         <ConfirmModal />
         <OnboardingWizard />
         <ImportV1Dialog />
+        <ProjectAttentionToasts />
       </div>
     </div>
   )
