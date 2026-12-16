@@ -2,6 +2,20 @@
 
 All notable changes to QuadFlow.
 
+## v2.6.0 — 2026-12-16
+
+- Snitch: HTML reports (styled view in a sandboxed frame, paired with the Markdown twin) (ebaf948)
+- Snitch: reports open on their own screen (Markdown document with outline, SARIF findings screen) (25df0d0)
+- Snitch: redesigned tile (cards, collapsible sections, two columns when wide, no overflow) (b07d95e)
+- Snitch 1.1.0: per-skill view, run anything with a focus, running audits, report staleness, SARIF, verify fixes (9e35183)
+- Snitch: model for SARIF findings, project suggestions, runs, staleness, changelog, .gitignore (01b5290)
+- Per-skill switches for plugin skills (plugin API 1.10) (2a6f14e)
+- Plugin index: Agent Chat 0.4.1 (2a570ad)
+- Agent Chat: test follows the new image message (9eea55e)
+- Agent Chat: images inside a page are fine; only a page that just displays an image is pointed at the reply (65ee696)
+- Agent Chat 0.4.1: existing images go in the reply, not through `quadflow show` (4b05ac5)
+- Plugin index: v2.5.0 plugins (Snitch 1.0.0, Agent Chat 0.4.0, data plugins 1.1.0, Claude Code 1.3.0) (0b9c08c)
+
 ## v2.5.0 — 2026-12-16
 
 - Agent Chat 0.4.0 (e3460eb)
