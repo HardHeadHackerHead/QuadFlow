@@ -26,13 +26,18 @@ export function Changelog({ ctx, source, to }: { ctx: PluginContext; source: Plu
     }
   }, [ctx, source.ref, source.repo, to]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <p className="qf-snitch__muted">Could not load the changes ({error}).</p>
-  if (!log) return <Spinner size="sm" />
+  if (error) return <p className="qf-snitch__muted qf-snitch__wrap">Could not load the changes ({error}).</p>
+  if (!log)
+    return (
+      <div className="qf-snitch__loading">
+        <Spinner size="sm" /> <span className="qf-snitch__muted">Loading the changes…</span>
+      </div>
+    )
   const known = log.skills.filter((s) => !s.startsWith('skills/'))
   const unknown = log.skills.filter((s) => s.startsWith('skills/'))
   return (
     <div className="qf-snitch__changelog" data-testid="snitch-changelog">
-      <div className="qf-snitch__muted">
+      <div className="qf-snitch__muted qf-snitch__wrap">
         {log.total} commit{log.total === 1 ? '' : 's'} since {shortSha(log.from)}
         {log.skills.length ? ` · changed skills: ${known.map(skillLabel).join(', ')}` : ' · no skill folder changed'}
         {unknown.length ? `${known.length ? ', ' : ''}new or unknown: ${unknown.map((u) => u.slice(7)).join(', ')}` : ''}
@@ -41,8 +46,9 @@ export function Changelog({ ctx, source, to }: { ctx: PluginContext; source: Plu
       <ul className="qf-snitch__commits">
         {log.commits.slice(0, SHOWN).map((c) => (
           <li key={c.sha}>
-            <code>{shortSha(c.sha)}</code> {c.message ?? ''}
-            {c.date && <span className="qf-snitch__date"> {new Date(c.date).toLocaleDateString()}</span>}
+            <code>{shortSha(c.sha)}</code>
+            <span className="qf-snitch__commit-msg">{c.message ?? ''}</span>
+            {c.date && <span className="qf-snitch__commit-date">{new Date(c.date).toLocaleDateString()}</span>}
           </li>
         ))}
         {log.commits.length > SHOWN && (

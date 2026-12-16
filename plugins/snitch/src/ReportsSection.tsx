@@ -5,10 +5,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PluginAgentContextState, PluginContext } from '@quadflow/plugin-api'
-import { Button, Icon, Markdown, Spinner } from '@quadflow/ui'
+import { Badge, Button, Icon, Markdown, Skeleton, Spinner } from '@quadflow/ui'
 import { commitsSince, errorText, listReports } from './actions'
 import { rerunSkill, skillLabel, staleness, touchesReports, type ReportFile } from './model'
 import { SarifView } from './SarifView'
+import { Empty, Section } from './Section'
 
 const STALENESS_FOR = 40
 
@@ -81,33 +82,58 @@ export function ReportsSection({
   }, [ctx, selectedReport?.path, selectedReport?.modifiedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className="qf-snitch__reports">
-      <h3 className="qf-snitch__h">Reports</h3>
+    <Section
+      title="Reports"
+      collapsible
+      className="qf-snitch__reports"
+      meta={reports && reports.length > 0 ? <Badge tone="neutral">{reports.length}</Badge> : undefined}
+    >
       {reports === null ? (
-        <Spinner size="sm" />
+        <div className="qf-snitch__card qf-snitch__card--pad" aria-busy="true">
+          <Skeleton className="qf-snitch__sk qf-snitch__sk--row" />
+          <Skeleton className="qf-snitch__sk qf-snitch__sk--row" />
+        </div>
       ) : reports.length === 0 ? (
-        <p className="qf-snitch__muted">No Snitch reports in this project yet.</p>
+        <Empty icon="file">No Snitch reports in this project yet. Run an audit and its report shows up here.</Empty>
       ) : (
-        <ul className="qf-snitch__list">
+        <ul className="qf-snitch__list qf-snitch__card">
           {reports.map((r) => {
             const rerun = rerunSkill(state, r.path)
+            const { name, dir } = splitPath(r.path)
             return (
-              <li key={r.path} className="qf-snitch__report-row">
+              <li key={r.path} className="qf-snitch__item-row">
                 <button
                   type="button"
-                  className={`qf-snitch__report${selected === r.path ? ' qf-snitch__report--on' : ''}`}
+                  className={`qf-snitch__item${selected === r.path ? ' qf-snitch__item--on' : ''}`}
+                  aria-expanded={selected === r.path}
                   onClick={() => setSelected(selected === r.path ? null : r.path)}
-                  title={`${r.path}\nWritten ${new Date(r.modifiedAt).toLocaleString()}`}
+                  title={`${r.path}
+Written ${new Date(r.modifiedAt).toLocaleString()}`}
                 >
                   <Icon name="file" />
-                  <span className="qf-snitch__path">{r.path}</span>
-                  <span className="qf-snitch__date" data-testid="snitch-staleness">
-                    {staleness(r.modifiedAt, now, commits[r.path] ?? null)}
+                  <span className="qf-snitch__item-text">
+                    <span className="qf-snitch__item-title">
+                      <span className="qf-snitch__ellipsis qf-snitch__mono">{name}</span>
+                      {r.kind === 'sarif' && <Badge tone="neutral">SARIF</Badge>}
+                    </span>
+                    {dir && <span className="qf-snitch__item-path qf-snitch__mono">{dir}</span>}
+                    <span className="qf-snitch__item-meta" data-testid="snitch-staleness">
+                      {staleness(r.modifiedAt, now, commits[r.path] ?? null)}
+                    </span>
                   </span>
                 </button>
                 {rerun && (
-                  <Button size="xs" variant="ghost" title={`Run ${skillLabel(rerun)} again (/${rerun})`} onClick={() => run(rerun)} data-rerun={rerun}>
-                    Re-run
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    leftIcon={<Icon name="refresh" />}
+                    title={`Run ${skillLabel(rerun)} again (/${rerun})`}
+                    aria-label={`Re-run ${skillLabel(rerun)}`}
+                    onClick={() => run(rerun)}
+                    data-rerun={rerun}
+                    className="qf-snitch__item-action"
+                  >
+                    <span className="qf-snitch__btn-label">Re-run</span>
                   </Button>
                 )}
               </li>
@@ -118,23 +144,39 @@ export function ReportsSection({
       {selectedReport && (
         <div className="qf-snitch__viewer" data-testid="snitch-report">
           <div className="qf-snitch__viewer-bar">
-            <span className="qf-snitch__path">{selectedReport.path}</span>
-            <span className="qf-snitch__spacer" />
-            <Button size="xs" variant="ghost" onClick={() => void ctx.shell.revealInFileManager(selectedReport.path, 'project').catch(() => {})}>
-              Show in folder
-            </Button>
+            <span className="qf-snitch__viewer-path qf-snitch__mono" title={selectedReport.path}>
+              {selectedReport.path}
+            </span>
+            <div className="qf-snitch__viewer-actions">
+              <Button size="xs" variant="ghost" leftIcon={<Icon name="folder" />} onClick={() => void ctx.shell.revealInFileManager(selectedReport.path, 'project').catch(() => {})}>
+                Show in folder
+              </Button>
+              <button type="button" className="qf-snitch__iconbtn" aria-label="Close the report" title="Close" onClick={() => setSelected(null)}>
+                <Icon name="close" />
+              </button>
+            </div>
           </div>
-          {selectedReport.kind === 'other' ? (
-            <p className="qf-snitch__muted">Open this file in the editor or a viewer of your choice.</p>
-          ) : content === null ? (
-            <Spinner size="sm" />
-          ) : selectedReport.kind === 'sarif' ? (
-            <SarifView ctx={ctx} text={content} projectRoot={root} />
-          ) : (
-            <Markdown>{content}</Markdown>
-          )}
+          <div className="qf-snitch__viewer-body">
+            {selectedReport.kind === 'other' ? (
+              <Empty icon="file">Open this file in the editor or a viewer of your choice.</Empty>
+            ) : content === null ? (
+              <Spinner size="sm" />
+            ) : selectedReport.kind === 'sarif' ? (
+              <SarifView ctx={ctx} text={content} projectRoot={root} />
+            ) : (
+              <div className="qf-snitch__md">
+                <Markdown>{content}</Markdown>
+              </div>
+            )}
+          </div>
         </div>
       )}
-    </section>
+    </Section>
   )
+}
+
+/** `a/b/c.md` → name `c.md`, dir `a/b/`. */
+function splitPath(path: string): { name: string; dir: string } {
+  const i = path.lastIndexOf('/')
+  return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i + 1) }
 }

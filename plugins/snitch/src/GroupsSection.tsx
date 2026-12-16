@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react'
 import type { PluginAgentContextState, PluginContext } from '@quadflow/plugin-api'
-import { Button, Checkbox, Icon, Spinner, Switch } from '@quadflow/ui'
+import { Badge, Button, Checkbox, Icon, Skeleton, Spinner, Switch } from '@quadflow/ui'
 import { installedDescription } from './actions'
 import { CLOUD_MODULE, GROUPS, groupOnForProjectOnly, groupSkills, skillActive, skillOff, skillState } from './model'
 
@@ -42,55 +42,92 @@ export function GroupsSection({ ctx, state, busy, setGroup, setSkill, moveCloudT
     }
   }, [ctx, activeKey])
 
+  if (!state) {
+    return (
+      <ul className="qf-snitch__groups" aria-busy="true">
+        {GROUPS.map((g) => (
+          <li key={g.module} className="qf-snitch__group">
+            <div className="qf-snitch__group-head">
+              <Skeleton className="qf-snitch__sk qf-snitch__sk--switch" />
+              <div className="qf-snitch__group-text">
+                <Skeleton className="qf-snitch__sk qf-snitch__sk--title" />
+                <Skeleton className="qf-snitch__sk qf-snitch__sk--line" />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
   return (
     <ul className="qf-snitch__groups">
       {GROUPS.map((g) => {
-        const m = state?.modules.find((x) => x.id === g.module)
+        const m = state.modules.find((x) => x.id === g.module)
         const on = !!m && (m.enabled || m.global)
         const pending = busy?.startsWith(`${g.module}:`) ?? false
         const expanded = open[g.module] ?? on
+        const skills = groupSkills(g.module)
+        const activeCount = skills.filter((s) => skillActive(state, s.id)).length
+        const switchId = `qf-snitch-group-${g.module.replace(/\W/g, '-')}`
         return (
-          <li key={g.module} className="qf-snitch__group" data-group={g.module}>
-            <div className="qf-snitch__group-row">
-              <button
-                type="button"
-                className="qf-snitch__iconbtn"
-                aria-label={expanded ? `Hide ${g.title} skills` : `Show ${g.title} skills`}
-                title={expanded ? 'Hide skills' : 'Show skills'}
-                onClick={() => setOpen({ ...open, [g.module]: !expanded })}
-              >
-                <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
-              </button>
-              <Switch
-                checked={on}
-                disabled={!m || !!busy || m.global}
-                onChange={(v) => setGroup(g.module, v, false)}
-                label={g.title}
-                description={g.blurb}
-              />
-              <span className="qf-snitch__spacer" />
-              {pending && <Spinner size="sm" />}
-              <Checkbox checked={!!m?.global} disabled={!m || !!busy} onChange={(v) => setGroup(g.module, v, true)} label="All projects" />
+          <li key={g.module} className={`qf-snitch__group${on ? ' qf-snitch__group--on' : ''}`} data-group={g.module}>
+            <div className="qf-snitch__group-head">
+              <Switch id={switchId} checked={on} disabled={!m || !!busy || m.global} onChange={(v) => setGroup(g.module, v, false)} />
+              <div className="qf-snitch__group-text">
+                <label htmlFor={switchId} className="qf-snitch__group-title">
+                  {g.title}
+                </label>
+                <div className="qf-snitch__group-blurb" title={g.blurb}>
+                  {g.blurb}
+                </div>
+              </div>
+              <div className="qf-snitch__group-side">
+                {pending && <Spinner size="sm" />}
+                <span className="qf-snitch__group-scope" title="Install this group for every project">
+                  <Checkbox checked={!!m?.global} disabled={!m || !!busy} onChange={(v) => setGroup(g.module, v, true)} label="All projects" />
+                </span>
+                {on && (
+                  <Badge tone="primary" className="qf-snitch__nowrap" title={`${activeCount} of ${skills.length} skills available to the agents`}>
+                    {activeCount}/{skills.length}
+                  </Badge>
+                )}
+                <button
+                  type="button"
+                  className="qf-snitch__iconbtn"
+                  aria-expanded={expanded}
+                  aria-label={expanded ? `Hide ${g.title} skills` : `Show ${g.title} skills`}
+                  title={expanded ? 'Hide skills' : 'Show skills'}
+                  onClick={() => setOpen({ ...open, [g.module]: !expanded })}
+                >
+                  <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
+                </button>
+              </div>
             </div>
             {g.module === CLOUD_MODULE && groupOnForProjectOnly(state, CLOUD_MODULE) && (
-              <div className="qf-snitch__warning" role="alert" data-testid="snitch-cloud-warning">
+              <div className="qf-snitch__callout qf-snitch__callout--warning" role="alert" data-testid="snitch-cloud-warning">
                 <Icon name="warning" />
-                <span>
-                  The cloud skills look for their helper files under your user skills folder (~/.claude/skills), so they only work fully when
-                  installed for all projects.
-                </span>
-                <Button size="xs" variant="primary" disabled={!!busy} onClick={moveCloudToAllProjects}>
-                  Install for all projects instead
-                </Button>
+                <div className="qf-snitch__callout-body">
+                  <span>
+                    The cloud skills look for their helper files under your user skills folder (<code>~/.claude/skills</code>), so they only
+                    work fully when installed for all projects.
+                  </span>
+                  <div>
+                    <Button size="xs" variant="primary" disabled={!!busy} onClick={moveCloudToAllProjects}>
+                      Install for all projects instead
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
             {expanded && (
               <ul className="qf-snitch__skills">
-                {groupSkills(g.module).map((s) => {
+                {skills.map((s) => {
                   const st = skillState(state, s.id)
                   const active = skillActive(state, s.id)
                   const off = skillOff(state, s.id)
                   const skillBusy = busy === `skill:${s.id}`
+                  const description = desc[s.id] ?? s.description
                   return (
                     <li key={s.id} className={`qf-snitch__skill${active ? '' : ' qf-snitch__skill--off'}`} data-skill-row={s.id}>
                       {perSkill && on && st && (
@@ -101,15 +138,28 @@ export function GroupsSection({ ctx, state, busy, setGroup, setSkill, moveCloudT
                           className="qf-snitch__skill-switch"
                         />
                       )}
-                      <span className="qf-snitch__skill-text">
-                        <span className="qf-snitch__skill-name">
-                          {s.label} <code>/{s.id}</code>
-                        </span>
-                        <span className="qf-snitch__skill-desc">{desc[s.id] ?? s.description}</span>
-                      </span>
+                      <div className="qf-snitch__skill-text">
+                        <div className="qf-snitch__skill-name">
+                          <span className="qf-snitch__ellipsis">{s.label}</span>
+                          <code className="qf-snitch__ellipsis" title={`/${s.id}`}>
+                            /{s.id}
+                          </code>
+                        </div>
+                        <div className="qf-snitch__skill-desc" title={description}>
+                          {description}
+                        </div>
+                      </div>
                       {skillBusy && <Spinner size="sm" />}
                       {active && (
-                        <Button size="xs" variant={s.quick ? 'primary' : 'secondary'} leftIcon={<Icon name="play" />} onClick={() => run(s.id)} data-skill={s.id}>
+                        <Button
+                          size="xs"
+                          variant={s.quick ? 'primary' : 'outline'}
+                          leftIcon={<Icon name="play" />}
+                          onClick={() => run(s.id)}
+                          data-skill={s.id}
+                          title={`Run ${s.label} (/${s.id})`}
+                          className="qf-snitch__run-btn"
+                        >
                           Run
                         </Button>
                       )}

@@ -40,6 +40,7 @@ import {
 } from './model'
 import { ReportsSection } from './ReportsSection'
 import { RunsSection } from './RunsSection'
+import { Section } from './Section'
 import { SnitchLogo } from './SnitchLogo'
 import { suggestFor, type Suggestion } from './suggest'
 import { useSnitchState, useSnitchStore } from './useSnitch'
@@ -183,147 +184,196 @@ export default function SnitchTile({ ctx, visible }: TileProps) {
     }
   }, [ctx, root, visible, toIssues, verify])
 
-  if (!project || !root) return <EmptyState title="No project open" description="Open a project to use Snitch in it." />
+  if (!project || !root)
+    return (
+      <div className="qf-snitch" data-testid="snitch-tile">
+        <EmptyState icon={<SnitchLogo size={40} />} title="No project open" description="Open a project to use Snitch in it." />
+      </div>
+    )
 
   const groupTitle = (module: string) => GROUPS.find((g) => g.module === module)?.title ?? module
   const providerOptions = [
     { value: 'default', label: 'Default agent' },
     ...(providers ?? []).map((p) => ({ value: p.id, label: p.displayName + (p.isDefault ? ' (default)' : '') })),
   ]
+  const groupsOn = anyGroupOn(state)
 
   return (
     <div className="qf-snitch" data-testid="snitch-tile">
-      <div className="qf-snitch__header">
-        <SnitchLogo size={18} />
-        <h2 className="qf-snitch__title">Snitch</h2>
-        <span className="qf-snitch__spacer" />
-        <button type="button" className="qf-snitch__iconbtn" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
-          <Icon name="refresh" />
-        </button>
-        <button type="button" className="qf-snitch__iconbtn" title="Snitch settings" aria-label="Snitch settings" onClick={() => void ctx.ui.openSettings('snitch').catch(() => {})}>
-          <Icon name="settings" />
-        </button>
-      </div>
+      <header className="qf-snitch__header">
+        <span className="qf-snitch__logo">
+          <SnitchLogo size={16} />
+        </span>
+        <div className="qf-snitch__head-text">
+          <h2 className="qf-snitch__title">Snitch</h2>
+          <div className="qf-snitch__subtitle" title={root}>
+            {project.name}
+          </div>
+        </div>
+        {offer && (
+          <button
+            type="button"
+            className="qf-snitch__pill"
+            title={`Snitch ${shortSha(offer.sha)} is available`}
+            onClick={() => setShowChanges(true)}
+          >
+            Update
+          </button>
+        )}
+        <div className="qf-snitch__head-actions">
+          <button type="button" className="qf-snitch__iconbtn" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
+            <Icon name="refresh" />
+          </button>
+          <button
+            type="button"
+            className="qf-snitch__iconbtn"
+            title="Snitch settings"
+            aria-label="Snitch settings"
+            onClick={() => void ctx.ui.openSettings('snitch').catch(() => {})}
+          >
+            <Icon name="settings" />
+          </button>
+        </div>
+      </header>
       <div className="qf-snitch__body">
-        {offer && source && (
-          <div className="qf-snitch__notice qf-snitch__notice--col" data-testid="snitch-update">
-            <div className="qf-snitch__row">
-              <span>
-                Snitch update available ({shortSha(offer.sha)}
-                {offer.message ? `: ${offer.message}` : ''}).
-              </span>
-              <span className="qf-snitch__spacer" />
-              <Button size="xs" variant="ghost" onClick={() => setShowChanges(!showChanges)}>
-                {showChanges ? 'Hide changes' : 'What changed'}
-              </Button>
-              <Button size="xs" variant="primary" loading={updating} onClick={() => void update()}>
-                Update
-              </Button>
-            </div>
-            {showChanges && <Changelog ctx={ctx} source={source} to={offer.sha} />}
+        {(actionError || error) && (
+          <div className="qf-snitch__callout qf-snitch__callout--error" role="alert">
+            <Icon name="error" />
+            <div className="qf-snitch__callout-body">{actionError ?? error}</div>
           </div>
         )}
-        {(actionError || error) && (
-          <div className="qf-snitch__error" role="alert">
-            {actionError ?? error}
+
+        {offer && source && (
+          <div className="qf-snitch__callout qf-snitch__callout--primary" data-testid="snitch-update">
+            <Icon name="info" />
+            <div className="qf-snitch__callout-body">
+              <div className="qf-snitch__callout-title">Snitch update available</div>
+              <div className="qf-snitch__muted qf-snitch__wrap">
+                <code>{shortSha(offer.sha)}</code>
+                {offer.message ? ` ${offer.message}` : ''}
+              </div>
+              <div className="qf-snitch__actions">
+                <Button size="xs" variant="primary" loading={updating} onClick={() => void update()}>
+                  Update
+                </Button>
+                <Button size="xs" variant="ghost" rightIcon={<Icon name={showChanges ? 'chevron-up' : 'chevron-down'} />} onClick={() => setShowChanges(!showChanges)}>
+                  {showChanges ? 'Hide changes' : 'What changed'}
+                </Button>
+              </div>
+              {showChanges && <Changelog ctx={ctx} source={source} to={offer.sha} />}
+            </div>
           </div>
         )}
 
         {suggestions && suggestions.length > 0 && (
-          <div className="qf-snitch__notice qf-snitch__notice--col" data-testid="snitch-suggestions">
-            <div className="qf-snitch__row">
-              <Icon name="info" />
-              <strong>Suggested for this project</strong>
-              <span className="qf-snitch__spacer" />
-              <button type="button" className="qf-snitch__iconbtn" aria-label="Dismiss" title="Dismiss" onClick={dismiss}>
-                <Icon name="close" />
-              </button>
-            </div>
-            <ul className="qf-snitch__suggestions">
-              {suggestions.map((s) => (
-                <li key={s.module}>
-                  <strong>{groupTitle(s.module)}</strong>: {s.skills.map(skillLabel).join(', ')}{' '}
-                  <span className="qf-snitch__muted">({s.reasons.join(', ')})</span>{' '}
-                  <Button size="xs" variant="ghost" disabled={!!busy} onClick={() => acceptSuggestions([s])}>
-                    Turn on
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            {suggestions.length > 1 && (
-              <div>
-                <Button size="xs" variant="primary" disabled={!!busy} onClick={() => acceptSuggestions(suggestions)}>
-                  Turn all on
-                </Button>
+          <div className="qf-snitch__callout qf-snitch__callout--primary" data-testid="snitch-suggestions">
+            <Icon name="info" />
+            <div className="qf-snitch__callout-body">
+              <div className="qf-snitch__callout-title">
+                <span>Suggested for this project</span>
+                <button type="button" className="qf-snitch__iconbtn qf-snitch__callout-close" aria-label="Dismiss" title="Dismiss" onClick={dismiss}>
+                  <Icon name="close" />
+                </button>
               </div>
-            )}
+              <ul className="qf-snitch__suggestions">
+                {suggestions.map((s) => (
+                  <li key={s.module}>
+                    <div className="qf-snitch__suggestion-text">
+                      <strong>{groupTitle(s.module)}</strong>
+                      <span className="qf-snitch__wrap">{s.skills.map(skillLabel).join(', ')}</span>
+                      <span className="qf-snitch__muted qf-snitch__wrap">because of {s.reasons.join(', ')}</span>
+                    </div>
+                    <Button size="xs" variant="outline" disabled={!!busy} onClick={() => acceptSuggestions([s])}>
+                      Turn on
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {suggestions.length > 1 && (
+                <div className="qf-snitch__actions">
+                  <Button size="xs" variant="primary" disabled={!!busy} onClick={() => acceptSuggestions(suggestions)}>
+                    Turn all on
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        <section>
-          <h3 className="qf-snitch__h">Skill groups</h3>
-          {!anyGroupOn(state) && (
-            <p className="qf-snitch__muted">
-              Turn a group on to put its Snitch skills into this project's agent skills. They are downloaded from Snitch's repository the first
-              time a group is turned on; nothing is written before.
-            </p>
-          )}
-          <GroupsSection
-            ctx={ctx}
-            state={state}
-            busy={busy}
-            setGroup={setGroup}
-            setSkill={setSkill}
-            moveCloudToAllProjects={moveCloudToAllProjects}
-            run={run}
-          />
-        </section>
-
-        {anyGroupOn(state) && (
-          <section data-testid="snitch-run">
-            <h3 className="qf-snitch__h">Run</h3>
-            <div className="qf-snitch__run-options">
-              <Input
-                size="sm"
-                value={focus}
-                onChange={(e) => setFocus(e.target.value)}
-                placeholder="Focus on… (a path or an area, optional)"
-                aria-label="Focus on"
-                className="qf-snitch__focus"
+        <div className="qf-snitch__grid">
+          <div className="qf-snitch__col">
+            <Section title="Skill groups">
+              {state && !groupsOn && (
+                <p className="qf-snitch__muted qf-snitch__intro">
+                  Turn a group on to put its Snitch skills into this project's agent skills. They are downloaded from Snitch's repository the
+                  first time a group is turned on; nothing is written before.
+                </p>
+              )}
+              <GroupsSection
+                ctx={ctx}
+                state={state}
+                busy={busy}
+                setGroup={setGroup}
+                setSkill={setSkill}
+                moveCloudToAllProjects={moveCloudToAllProjects}
+                run={run}
               />
-              {providers && providers.length > 1 && (
-                <Select size="sm" value={providerId} onChange={setProviderId} options={providerOptions} aria-label="Agent" />
-              )}
-            </div>
-            <div className="qf-snitch__launches">
-              {skillActive(state, ROUTER_SKILL) && (
-                <Button size="sm" variant="primary" onClick={() => run(ROUTER_SKILL)} data-skill={ROUTER_SKILL}>
-                  {skillLabel(ROUTER_SKILL)}
-                </Button>
-              )}
-              {toIssues && (
-                <Button size="sm" variant="outline" leftIcon={<Icon name="issues" />} onClick={() => run(TO_ISSUES_SKILL)} data-testid="snitch-to-issues">
-                  Send findings to Issues
-                </Button>
-              )}
-              {verify && (
-                <Button size="sm" variant="outline" leftIcon={<Icon name="check" />} onClick={() => run(VERIFY_SKILL)} data-testid="snitch-verify-fixes">
-                  Verify fixes
-                </Button>
-              )}
-              {counts && (
-                <span className="qf-snitch__counts" data-testid="snitch-issue-counts" title="QuadFlow issues labelled snitch">
-                  <Badge tone={counts.open ? 'warning' : 'neutral'}>{counts.open} open</Badge> <Badge tone="success">{counts.done} done</Badge>
-                </span>
-              )}
-            </div>
-            <p className="qf-snitch__muted">The other skills have a Run button in their group above. The focus is added to the skill's prompt.</p>
-          </section>
-        )}
+            </Section>
+          </div>
 
-        <RunsSection ctx={ctx} root={root} />
+          <div className="qf-snitch__col">
+            {groupsOn && (
+              <Section title="Run" data-testid="snitch-run">
+                <div className="qf-snitch__card qf-snitch__card--pad qf-snitch__run">
+                  <div className="qf-snitch__run-options">
+                    <Input
+                      size="sm"
+                      value={focus}
+                      onChange={(e) => setFocus(e.target.value)}
+                      placeholder="Focus on… (a path or an area, optional)"
+                      aria-label="Focus on"
+                      className="qf-snitch__focus"
+                    />
+                    {providers && providers.length > 1 && (
+                      <div className="qf-snitch__agent">
+                        <Select size="sm" value={providerId} onChange={setProviderId} options={providerOptions} aria-label="Agent" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="qf-snitch__actions">
+                    {skillActive(state, ROUTER_SKILL) && (
+                      <Button size="sm" variant="primary" leftIcon={<Icon name="play" />} onClick={() => run(ROUTER_SKILL)} data-skill={ROUTER_SKILL}>
+                        {skillLabel(ROUTER_SKILL)}
+                      </Button>
+                    )}
+                    {toIssues && (
+                      <Button size="sm" variant="outline" leftIcon={<Icon name="issues" />} onClick={() => run(TO_ISSUES_SKILL)} data-testid="snitch-to-issues">
+                        Send findings to Issues
+                      </Button>
+                    )}
+                    {verify && (
+                      <Button size="sm" variant="outline" leftIcon={<Icon name="check" />} onClick={() => run(VERIFY_SKILL)} data-testid="snitch-verify-fixes">
+                        Verify fixes
+                      </Button>
+                    )}
+                  </div>
+                  {counts && (
+                    <div className="qf-snitch__counts" data-testid="snitch-issue-counts" title="QuadFlow issues labelled snitch">
+                      <span className="qf-snitch__muted">Snitch issues</span>
+                      <Badge tone={counts.open ? 'warning' : 'neutral'}>{counts.open} open</Badge>
+                      <Badge tone="success">{counts.done} done</Badge>
+                    </div>
+                  )}
+                  <p className="qf-snitch__hint">Every skill has its own Run button in its group. The focus is added to the skill's prompt.</p>
+                </div>
+              </Section>
+            )}
 
-        <ReportsSection ctx={ctx} root={root} visible={visible} state={state} run={run} />
+            <RunsSection ctx={ctx} root={root} />
+
+            <ReportsSection ctx={ctx} root={root} visible={visible} state={state} run={run} />
+          </div>
+        </div>
 
         <Credit ctx={ctx} source={source} />
       </div>
