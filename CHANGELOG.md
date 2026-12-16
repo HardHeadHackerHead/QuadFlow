@@ -2,6 +2,18 @@
 
 All notable changes to QuadFlow.
 
+## v2.4.0 — 2026-12-16
+
+- Agent Chat 0.3.3; lockfile: plugin-api 1.7.0, token-spend 0.3.0 (32fefcb)
+- Agent Chat: Resume session card in place of the composer; shell command timeout clock (a5cd31c)
+- Plugin API 1.7: terminal views can offer resuming the agent themselves (ebf5895)
+- Token Spend 0.3.0: saved git-reckon history and a fuller Output view (e2677e9)
+- Resume overlay covers a terminal's plugin view too (b5523b3)
+- Agent Chat: show each subagent's model (the one it ran on) as a badge (182d393)
+- Agent Chat: stopped commands and idle teammates no longer show as running (e606a4f)
+- Agent Chat: compaction summary folds into the "Conversation compacted" notice (fc36732)
+- Plugin index: agent-chat 0.3.2, claude-code 1.2.0, codex 1.1.0, token-spend 0.2.0 (bddb374)
+
 ## v2.3.0 — 2026-12-15
 
 - Agent Chat: show a ! command started with Run as running until its output arrives (282f8fb)
