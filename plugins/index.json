@@ -221,6 +221,26 @@
       "bundled": true,
       "versions": [
         {
+          "version": "1.5.0",
+          "apiVersion": "^1.13.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project",
+            "terminal:spawn",
+            "terminal:io"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-claude-code-v1.5.0/claude-code-1.5.0.zip",
+          "sha256": "dbf54f796bc2cc9fe45f959177a60ae29f8e5fe7cbe5845c15e882f6d6b6cc89",
+          "size": 17866,
+          "releasedAt": "2026-12-17T05:49:31Z"
+        },
+        {
           "version": "1.4.0",
           "apiVersion": "^1.12.0",
           "platforms": [
@@ -948,6 +968,27 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/rite",
       "bundled": false,
       "versions": [
+        {
+          "version": "0.3.0",
+          "apiVersion": "^1.13.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "terminal:env",
+            "agents:settings"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-rite-v0.3.0/rite-0.3.0-{os}-{arch}.zip",
+          "sha256": {
+            "windows-x86_64": "0df3e63c6b0745638c565d8afa1b48156e093a594e8f20baf91109bc7a7fab46"
+          },
+          "size": {
+            "windows-x86_64": 5789154
+          },
+          "releasedAt": "2026-12-17T05:49:31Z"
+        },
         {
           "version": "0.1.0",
           "apiVersion": "^1.12.0",
