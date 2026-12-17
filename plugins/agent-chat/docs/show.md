@@ -18,6 +18,9 @@ user's answer kept); to feed it while you work, `quadflow show data <id> data.js
 see `quadflow show kit live`). `--pin` floats a page over the chat; unpin a dashboard with
 `quadflow show unpin <id>` when your task is done.
 
+If you were given a page id (e.g. by a lead agent), push your progress to it with
+`quadflow show data <id> …` as you work — it works from any folder.
+
 **Before writing a page, run `quadflow show kit`**: the page rules (one file, no network, fluid
 width), ready-made themed components (`qf-bar-chart`, `qf-line-chart`, `qf-donut`, `qf-stats`,
 `qf-table`, `qf-options`, `qf-rank`, `qf-kanban`, `qf-slider`, `qf-rating`, `qf-tags`,

@@ -315,7 +315,7 @@ export const tellAgentText = (title: string, id: string): string => `I answered 
 
 export interface AnswerLocation {
   /** fs scope of the answer / waiting files (next to the render). */
-  scope: 'projectPluginLocal' | 'home'
+  scope: 'pluginData' | 'projectPluginLocal' | 'home'
   /** Their folder inside the scope. */
   dir: string
   /** `projectPluginLocal` of this project (API 1.11 `projectRoot`); null = the active project. */
@@ -341,6 +341,8 @@ export function answerLocation(
   env: { projectRoot: string | null },
   supportsProjectRoot: boolean,
 ): AnswerLocation {
+  // The app-wide page store (0.6): the same files from every project, no project needed.
+  if (loaded.scope === 'pluginData') return { scope: 'pluginData', dir: dirOf(loaded.rel) || RENDERS_DIR, projectRoot: null, guardRoot: null, readOnly: null }
   if (loaded.scope === 'home') {
     const m = file ? DATA_DIR_RE.exec(file) : null
     if (m && supportsProjectRoot) return { scope: 'projectPluginLocal', dir: m[2].replace(/\\/g, '/'), projectRoot: m[1], guardRoot: null, readOnly: null }

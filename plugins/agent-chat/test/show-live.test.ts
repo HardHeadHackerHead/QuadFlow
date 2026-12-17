@@ -32,10 +32,10 @@ test('parseUpdateArgs', () => {
 })
 
 test('parseDataArgs: a file, inline JSON, --replace, no stdin', () => {
-  assert.deepEqual(parseDataArgs(['x', 'd.json']), { ok: true, args: { id: 'x', file: 'd.json', json: null, replace: false } })
-  assert.deepEqual(parseDataArgs(['x', '{"a":1}', '--replace']), { ok: true, args: { id: 'x', file: null, json: '{"a":1}', replace: true } })
-  assert.deepEqual(parseDataArgs(['x', '[1,2]']), { ok: true, args: { id: 'x', file: null, json: '[1,2]', replace: false } })
-  assert.deepEqual(parseDataArgs(['x', '42']), { ok: true, args: { id: 'x', file: null, json: '42', replace: false } })
+  assert.deepEqual(parseDataArgs(['x', 'd.json']), { ok: true, args: { id: 'x', file: 'd.json', json: null, replace: false, append: [] } })
+  assert.deepEqual(parseDataArgs(['x', '{"a":1}', '--replace']), { ok: true, args: { id: 'x', file: null, json: '{"a":1}', replace: true, append: [] } })
+  assert.deepEqual(parseDataArgs(['x', '[1,2]']), { ok: true, args: { id: 'x', file: null, json: '[1,2]', replace: false, append: [] } })
+  assert.deepEqual(parseDataArgs(['x', '42']), { ok: true, args: { id: 'x', file: null, json: '42', replace: false, append: [] } })
   assert.match((parseDataArgs(['x', '-']) as { error: string }).error, /stdin/)
   assert.match((parseDataArgs(['x']) as { error: string }).error, /missing the data/)
   assert.match((parseDataArgs(['x', '{"a":1}', 'more']) as { error: string }).error, /quote inline JSON/)

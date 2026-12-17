@@ -1,0 +1,97 @@
+<title>Build progress</title>
+<meta name="description" content="Steps, counts and a log, updated while the job runs">
+<!--
+  A progress page for a long job: show it once, then push progress while you work (no reload):
+    quadflow show progress.html --pin                     (note the <id>; pinned it floats over the chat)
+    quadflow show data <id> '{"now": "Registering tools", "steps": [{"title": "Scaffold", "status": "done"}, {"title": "Tools", "status": "now"}, {"title": "Tests", "status": "next"}]}'
+    quadflow show data <id> '{"counts": {"tools": "12 / 30"}, "log": ["Registered 12 tools"]}' --append log
+  Every key is optional and merged into what was pushed before; --append log adds lines to the log
+  instead of replacing it. The commands work from any folder (a worktree, another project): give
+  the <id> to the agent doing the work. Unpin it with quadflow show unpin <id> when the job is done.
+
+    now      the line under the bar: what happens now
+    steps    [{"title", "desc", "status": "done|now|next|risk"}]: the timeline; the bar and the
+             step count follow it (or push "progress": 0–100 to set the bar yourself)
+    counts   {"tools": "12 / 30", "errors": 0}: the numbers next to the step count
+    log      lines (or {"time", "text", "level": "info|warn|error"}), newest last
+    status   "running" | "done" | "failed"
+-->
+<style>
+  .pg-head { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--qf-border); border-radius: 10px; background: var(--qf-surface); }
+  .pg-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .pg-title { font-weight: 600; }
+  .pg-pct { font-variant-numeric: tabular-nums; color: var(--qf-muted); }
+  .pg-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--qf-border) 70%, transparent); overflow: hidden; }
+  .pg-bar > i { display: block; height: 100%; width: 0; background: var(--qf-accent); border-radius: inherit; transition: width .4s ease; }
+  [data-status="done"] .pg-bar > i { background: var(--qf-good); }
+  [data-status="failed"] .pg-bar > i { background: var(--qf-bad); }
+  .pg-now { color: var(--qf-muted); min-height: 1.3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--qf-muted); margin: 18px 0 8px; }
+  .pg-log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-family: var(--qf-mono); font-size: 12px; border: 1px solid var(--qf-border); border-radius: 8px; }
+  .pg-log li { padding: 4px 10px; border-top: 1px solid var(--qf-border); display: flex; gap: 10px; }
+  .pg-log li:first-child { border-top: 0; }
+  .pg-log time { color: var(--qf-muted); flex: none; }
+  .pg-log .warn { color: var(--qf-warn); }
+  .pg-log .error { color: var(--qf-bad); }
+  .pg-empty { color: var(--qf-muted); padding: 8px 10px; }
+</style>
+
+<section class="pg-head" id="head" data-qf-pip data-status="running">
+  <div class="pg-row">
+    <span class="pg-title">Overall</span>
+    <span class="pg-pct" id="pct">0%</span>
+  </div>
+  <div class="pg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><i></i></div>
+  <div class="pg-now">Now: <b data-qf-text="now">starting…</b></div>
+  <qf-stats>
+    <qf-stat id="stepCount" label="Steps" value="0 / 0"></qf-stat>
+    <qf-stat data-from="counts.tools" label="Tools registered" value="–"></qf-stat>
+    <qf-stat data-from="counts.errors" label="Errors" value="0" good="down"></qf-stat>
+  </qf-stats>
+</section>
+
+<h2>Steps</h2>
+<qf-timeline data-from="steps" compact>
+  <script type="application/json">[{"title": "Waiting for the first step", "status": "next"}]</script>
+</qf-timeline>
+
+<h2>Log</h2>
+<ol class="pg-log" id="log"><li class="pg-empty">Nothing yet.</li></ol>
+
+<script>
+  // Derived parts: the bar and step count from `steps` (or `progress`), the log list, the status.
+  var head = document.getElementById('head')
+  function render(d) {
+    d = d || {}
+    var steps = Array.isArray(d.steps) ? d.steps : []
+    var done = steps.filter(function (s) { return s && s.status === 'done' }).length
+    var pct = typeof d.progress === 'number' ? d.progress : steps.length ? (done / steps.length) * 100 : 0
+    if (d.status === 'done') pct = 100
+    pct = Math.max(0, Math.min(100, Math.round(pct)))
+    document.querySelector('#bar > i').style.width = pct + '%'
+    document.getElementById('bar').setAttribute('aria-valuenow', String(pct))
+    document.getElementById('pct').textContent = pct + '%'
+    head.setAttribute('data-status', d.status || 'running')
+    var count = document.getElementById('stepCount')
+    if (count) count.setAttribute('value', steps.length ? done + ' / ' + steps.length : '0 / 0')
+    var log = Array.isArray(d.log) ? d.log : []
+    var ol = document.getElementById('log')
+    var atEnd = ol.scrollTop + ol.clientHeight >= ol.scrollHeight - 4
+    ol.textContent = ''
+    if (!log.length) {
+      var e = document.createElement('li'); e.className = 'pg-empty'; e.textContent = 'Nothing yet.'; ol.appendChild(e)
+    }
+    log.forEach(function (x) {
+      var li = document.createElement('li')
+      var item = typeof x === 'object' && x ? x : { text: String(x) }
+      if (item.time) { var t = document.createElement('time'); t.textContent = item.time; li.appendChild(t) }
+      var span = document.createElement('span'); span.textContent = item.text == null ? '' : String(item.text)
+      if (item.level === 'warn' || item.level === 'error') span.className = item.level
+      li.appendChild(span)
+      ol.appendChild(li)
+    })
+    if (atEnd) ol.scrollTop = ol.scrollHeight
+  }
+  addEventListener('qf:data', function (e) { render(e.detail) })
+  render(window.qf && window.qf.data)
+</script>

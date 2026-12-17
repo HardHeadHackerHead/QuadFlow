@@ -124,7 +124,11 @@ option's `value`, an array (multi), the text, or a number (scale).
 
 ## Live pages
 
-A shown page can change while you work, in place (same card, same id; also in a popped-out tile):
+A shown page can change while you work, in place (same card, same id; also in a popped-out tile).
+Every command that takes an `<id>` finds the page from any folder — another project, a git worktree,
+no project at all — so a lead agent can show a page and hand its id to the agents doing the work
+(`quadflow show` prints the ready-to-paste `answer` / `update` / `data` commands; `--json` has them
+as `commands`). A note `(page lives in <project>)` says when the page belongs to another project.
 
 - `quadflow show update <id> page.html [--title t]` replaces the page. The user's answer, draft,
   scroll position and step stay; the card shows "Live · updated 3s ago". Checked like `show`. The
@@ -133,6 +137,8 @@ A shown page can change while you work, in place (same card, same id; also in a 
 - `quadflow show data <id> data.json` (or inline: `'{"passed": 12}'`) pushes data **without a
   reload**: an object is merged into the current data (a key set to `null` is removed;
   `--replace` replaces all). Data is kept, so a reopened page starts with the latest.
+  `--append <key>` adds to the list at that key instead of replacing it (a log:
+  `'{"log": ["Built core"]}' --append log`; the newest 500 items stay).
 
 Bind components to it, one convention for all of them: `data-from="tests.passed"` (a dot path
 into the data; `data-from=""` = all of it), or no attribute and a key named like the element's
@@ -205,3 +211,5 @@ rules.
 - `options`: compare approaches and pick one (`qf-options`, `qf-rank`)
 - `dashboard`: headline numbers and charts (`qf-stats`, `qf-bar-chart`, `qf-line-chart`, `qf-table`)
 - `live`: a page that fills in while you work (`quadflow show data`, `data-from`, `data-qf-text`)
+- `progress`: progress of a long job — steps (done / now / next), a "now" line, counts, a log that
+  grows (`--append log`); pin it and hand the id to whoever does the work

@@ -73,13 +73,13 @@ export async function saveFeedback(ctx: PluginContext, t: FeedbackTarget, rating
   const opts = loc.projectRoot ? { projectRoot: loc.projectRoot } : undefined
   // Next to the render only where the chat can write (not a read-only worktree page, and on hosts
   // before API 1.11 only while that project is the active one).
-  const local = !loc.readOnly && (!loc.guardRoot || sameRoot(ctx.project.current()?.root, loc.guardRoot)) && loc.scope === 'projectPluginLocal'
+  const local = !loc.readOnly && (!loc.guardRoot || sameRoot(ctx.project.current()?.root, loc.guardRoot)) && (loc.scope === 'projectPluginLocal' || loc.scope === 'pluginData')
   const localPath = feedbackRelPath(loc.dir, t.id)
   if (rating === null) {
     s.entry = null
     notify(s)
     await ctx.fs.remove(indexRelPath(root, t.id), 'pluginData').catch(() => undefined)
-    if (local) await (opts ? ctx.fs.remove(localPath, 'projectPluginLocal', opts) : ctx.fs.remove(localPath, 'projectPluginLocal')).catch(() => undefined)
+    if (local) await (opts ? ctx.fs.remove(localPath, loc.scope, opts) : ctx.fs.remove(localPath, loc.scope)).catch(() => undefined)
     return
   }
   const entry = makeFeedback(s.entry, { id: t.id, title: t.title, rating, note: o.note, projectRoot: root, render: t.loaded, file: t.file, agent: t.agent, answer: o.answer })
@@ -87,5 +87,5 @@ export async function saveFeedback(ctx: PluginContext, t: FeedbackTarget, rating
   notify(s)
   const text = entryText(entry)
   await ctx.fs.writeText(indexRelPath(root, t.id), text, 'pluginData')
-  if (local) await (opts ? ctx.fs.writeText(localPath, text, 'projectPluginLocal', opts) : ctx.fs.writeText(localPath, text, 'projectPluginLocal')).catch(() => undefined)
+  if (local) await (opts ? ctx.fs.writeText(localPath, text, loc.scope, opts) : ctx.fs.writeText(localPath, text, loc.scope)).catch(() => undefined)
 }

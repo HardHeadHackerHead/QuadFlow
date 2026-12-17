@@ -6,7 +6,7 @@
 import type { Disposable, PluginContext } from '@quadflow/plugin-api'
 
 export interface WatchLoc {
-  scope: 'projectPluginLocal' | 'home'
+  scope: 'pluginData' | 'projectPluginLocal' | 'home'
   projectRoot: string | null
   dir: string
 }
@@ -25,13 +25,27 @@ export function watchRenders(ctx: PluginContext, loc: WatchLoc, cb: (name: strin
       const names = new Set(ev.paths.map((p) => p.split(/[\\/]/).pop() ?? ''))
       for (const n of names) if (n) for (const s of [...subs]) s(n)
     }
-    let off: Disposable = () => {}
-    try {
-      off = loc.projectRoot ? ctx.fs.watch(loc.dir, loc.scope, { projectRoot: loc.projectRoot }, onChange) : ctx.fs.watch(loc.dir, loc.scope, onChange)
-    } catch {
-      // No watcher (the folder may not exist yet): periodic re-checks and saves still work.
+    const entry: { off: Disposable; subs: Set<(name: string) => void> } = { off: () => {}, subs }
+    const start = () => {
+      try {
+        entry.off = loc.projectRoot ? ctx.fs.watch(loc.dir, loc.scope, { projectRoot: loc.projectRoot }, onChange) : ctx.fs.watch(loc.dir, loc.scope, onChange)
+      } catch {
+        // No watcher (the folder may not exist yet): periodic re-checks and saves still work.
+      }
     }
-    w = { off, subs }
+    if (loc.scope === 'pluginData') {
+      // The plugin's own app-wide folders may not exist yet (a fresh install): make them first, so
+      // the watch sees what the CLI writes there later.
+      let stopped = false
+      entry.off = () => void (stopped = true)
+      void ctx.fs
+        .mkdir(loc.dir, 'pluginData')
+        .catch(() => undefined)
+        .then(() => {
+          if (!stopped) start()
+        })
+    } else start()
+    w = entry
     watchers.set(key, w)
   }
   w.subs.add(cb)

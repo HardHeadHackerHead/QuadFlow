@@ -176,10 +176,18 @@ quadflow show report.html --title "Bundle size by package"   # --json for {"ok":
 ```
 
 The command (Node sidecar, `sidecar/index.ts` → `bin/sidecar.mjs`; needs `node` on PATH) checks
-the file (`.html` / `.htm`, at most 2 MB, text), copies it to
-`<project>/.quadflow/local/plugins/agent-chat/renders/<id>.html` (`.quadflow-dev` in dev builds;
-later edits to the source do not change the chat) and prints `Shown in Agent Chat: <title> (<id>)`
-and the copy's path. The chat recognizes the agent's Bash / PowerShell call (Claude Code and Codex)
+the file (`.html` / `.htm`, at most 2 MB, text), copies it to the plugin's app-wide data folder,
+`<app data>/plugins/agent-chat/renders/<id>.html` (the `pluginData` scope; later edits to the
+source do not change the chat), records the project it was shown from (and the folder it ran in,
+e.g. a git worktree) in `renders/<id>.meta.json`, and prints `Shown in Agent Chat: <title> (<id>)`,
+the copy's path and the ready-to-paste `answer` / `update` / `data` commands (`commands` with
+`--json`). Ids are globally unique (time, random, slug), so every subcommand that takes an `<id>`
+finds the page from any folder — another project, a worktree, no project — and notes `(page lives
+in <project>)` when it is another project's. Outside any project the page is kept with no project.
+Pages shown by 0.5 (in `<project>/.quadflow/local/plugins/agent-chat/renders/`) are still found
+there, in the project the command runs in, and shown and answered where they are. On QuadFlow
+2.7, whose CLI does not resolve a git worktree to its project, the sidecar does (it reads the
+worktree's `.git` file; `src/show/store.ts`). The chat recognizes the agent's Bash / PowerShell call (Claude Code and Codex)
 and shows the copy instead of the tool row: fitted to its content height (up to 1600 px), themed
 like the chat (light / dark follow live), with a fullscreen overlay and **Show file**. A failed
 call shows its error.
@@ -342,7 +350,9 @@ feedback on purpose: agents should not read it during normal work.)
   `renders/<id>.v<n>.html`). The card loads the new revision under the old one and swaps when it
   has measured, so nothing jumps; a draft typed a moment ago is saved first, the saved answer,
   scroll position and step-by-step position come back. `quadflow show data <id> <file.json |
-  json> [--replace]` writes `renders/<id>.data.json` (objects merge); every view of the page gets
+  json> [--replace | --append <key>]` writes `renders/<id>.data.json` (objects merge; `--append`
+  grows a list, e.g. a log) and records `dataRevision` / `dataUpdatedAt` / `updatedAt` in the
+  meta; every view of the page gets
   it without a reload (`qf.data`, `qf:data`, components with `data-from`, `data-qf-text`; see
   `docs/show-kit.md` "Live pages", `quadflow show kit live`). Both show "Live · updated 3s ago".
   Answers record the page revision they were given on (`pageRevision`).
@@ -365,7 +375,8 @@ feedback on purpose: agents should not read it during normal work.)
   amber (not while another one is open in the panel); other live changes flash softly when shown,
   else mark ‹ ›. Settings → Agent Chat → "Pinned pages shown at once" (1 / 2 / 3) stacks them in
   the same corner. Corner, size, collapsed and the current pin are kept per chat (`<provider>:
-  <session>`, plugin storage, the last 200 chats). Pins are per project, in `renders/pins.json`:
+  <session>`, plugin storage, the last 200 chats). Pins are per project, in `pins/<project>.json` of the plugin's
+  app-wide data (a project's 0.5 `renders/pins.json` is read until the first change moves it):
   `by: "agent"` for pins the CLI made (they unpin themselves 2.5 s after the user answers the
   page) and `allChats` for pins shown in every chat of the project; the user's own pins stay until
   unpinned. Pinned pages also come first in the galleries. Geometry, attention rules and the prefs

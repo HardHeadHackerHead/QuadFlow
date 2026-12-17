@@ -1,9 +1,10 @@
-// `quadflow show <file.html> [--title <t>] [--json]` and `quadflow show answer <id> [--wait <s>]
-// [--draft] [--json]` — served by Agent Chat's Node sidecar in CLI mode (docs/plugins/cli-commands.md). Copies the page into the project's
-// `<data dir>/local/plugins/agent-chat/renders/` (the plugin's `projectPluginLocal` fs scope, written
-// through the host so the data folder follows the profile) and prints where; Agent Chat then shows
-// the copy inline in the chat. `show answer` reads the answer the chat saved next to it
-// (src/show/answer.ts). Bundled to bin/sidecar.mjs by `npm run build`.
+// `quadflow show <file.html> [--title <t>] [--json]` and its subcommands (answer, update, data,
+// snapshot, pin, …) — served by Agent Chat's Node sidecar in CLI mode (docs/plugins/cli-commands.md).
+// Copies the page into the plugin's app-wide data (`pluginData` scope, `renders/<id>.html`, written
+// through the host) with the project it was shown from in its meta (src/show/store.ts), and prints
+// where; Agent Chat then shows the copy inline in the chat. Every subcommand finds a page by id from
+// any folder; pages shown by 0.5 (`projectPluginLocal` of the project) are found there as a
+// fallback. Bundled to bin/sidecar.mjs by `npm run build`.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -49,6 +50,7 @@ import {
   DATA_USAGE,
   dataRelPath,
   metaRelPath,
+  metaAfterData,
   metaText,
   newMeta,
   nextData,
@@ -62,6 +64,7 @@ import {
   versionRelPath,
 } from '../src/show/live.ts'
 import { parsePins, PINS_FILE, pinsText, setPinned } from '../src/show/pins.ts'
+import { elsewhereNote, linkedWorktree, worktreeAwareRoot, notFoundMessage, pageCommands, pinsRelPath, STORE_SCOPE, type PageLoc } from '../src/show/store.ts'
 
 const PLUGIN_ID = 'agent-chat'
 
@@ -74,7 +77,9 @@ interface RunParams {
 
 createServer()
   .onInitialize(() => ({ capabilities: { cli: true } }))
-  .onRequest('cli/run', async ({ argv = [], cwd = process.cwd(), json = false, projectRoot = null }: RunParams = {}, host) => {
+  .onRequest('cli/run', async ({ argv = [], cwd = process.cwd(), json = false, projectRoot: given = null }: RunParams = {}, host) => {
+    // QuadFlow 2.7 does not resolve a git worktree to its project: do it here (reads .git files only).
+    const projectRoot = worktreeProject(cwd, given)
     const write = (stream: 'stdout' | 'stderr', text: string) => host.notify('cli/output', { stream, text: text.endsWith('\n') ? text : `${text}\n` })
     const fail = (code: string, message: string, exitCode: number) => {
       if (json) write('stdout', JSON.stringify({ ok: false, error: { code, message } }))
@@ -82,13 +87,13 @@ createServer()
       return { exitCode }
     }
 
-    if (argv[0] === 'answer') return answer(argv.slice(1), { json, projectRoot, write, fail, host })
+    if (argv[0] === 'answer') return answer(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
     if (argv[0] === 'kit') return kit(argv.slice(1), { json, write, fail })
     if (argv[0] === 'snapshot') return snapshot(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
-    if (argv[0] === 'feedback') return feedback(argv.slice(1), { json, projectRoot, write, fail, host })
+    if (argv[0] === 'feedback') return feedback(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
     if (argv[0] === 'update') return update(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
     if (argv[0] === 'data') return pushData(argv.slice(1), { json, projectRoot, cwd, write, fail, host })
-    if (argv[0] === 'pin' || argv[0] === 'unpin') return pin(argv[0] === 'pin', argv.slice(1), { json, projectRoot, write, fail, host })
+    if (argv[0] === 'pin' || argv[0] === 'unpin') return pin(argv[0] === 'pin', argv.slice(1), { json, projectRoot, cwd, write, fail, host })
 
     const parsed = parseShowArgs(argv)
     if (!parsed.ok) {
@@ -99,8 +104,6 @@ createServer()
       if (!json) write('stderr', SHOW_USAGE)
       return fail('invalid_argument', parsed.error, 2)
     }
-    if (!projectRoot) return fail('not_in_project', 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>', 5)
-
     const source = isAbsolute(parsed.args.file) ? parsed.args.file : resolve(cwd, parsed.args.file)
     const badName = validatePage(parsed.args.file, new Uint8Array([32]))
     if (badName) return fail('invalid_argument', badName, 2)
@@ -119,25 +122,34 @@ createServer()
 
     const html = new TextDecoder('utf-8').decode(bytes)
     const title = parsed.args.title ?? htmlTitle(html) ?? fileStem(source)
-    const id = newRenderId(title)
+    // Ids are unique by construction (time + random); a clash with an existing page draws again.
+    let id = newRenderId(title)
+    for (let i = 0; i < 5 && (await statFile(host, STORE, renderRelPath(id))); i++) id = newRenderId(title)
     const rel = renderRelPath(id)
+    // The meta first: the chat finds the page by its .html, and then knows its project.
+    const meta = newMeta(id, title, new Date(), { projectRoot: projectRoot ?? null, cwd })
     try {
-      await host.call('fs.writeBytes', { path: rel, scope: 'projectPluginLocal', contentBase64: Buffer.from(bytes).toString('base64') })
+      await host.call('fs.writeText', { path: metaRelPath(id), scope: STORE_SCOPE, content: metaText(meta) })
+      await host.call('fs.writeBytes', { path: rel, scope: STORE_SCOPE, contentBase64: Buffer.from(bytes).toString('base64') })
     } catch (e) {
       return fail('io', `could not save the page: ${(e as Error).message}`, 1)
     }
-
-    // Live pages and pins (best effort: the page is shown either way).
-    await host.call('fs.writeText', { path: metaRelPath(id), scope: 'projectPluginLocal', content: metaText(newMeta(id, title)) }).catch(() => undefined)
-    if (parsed.args.pin) await setPin(host, id, title, true).catch(() => undefined)
-    const file = absPath(projectRoot, rel)
+    if (parsed.args.pin) await setPin(host, projectRoot, id, title, true).catch(() => undefined)
+    const file = join(pluginDataDir(), ...rel.split('/'))
+    const commands = pageCommands(id)
 
     // Checked, never refused: the agent fixes what it can and shows the page again.
     const warnings = lintPage(html, { title: parsed.args.title, bytes: bytes.length })
-    if (json) write('stdout', JSON.stringify({ ok: true, data: { id, title, file, source, bytes: bytes.length, warnings } }))
+    if (json) write('stdout', JSON.stringify({ ok: true, data: { id, title, file, source, bytes: bytes.length, projectRoot: projectRoot ?? null, commands, warnings } }))
     else {
       const extra = warnings.length ? `\n${formatWarnings(warnings)}` : ''
-      write('stdout', `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}  (its answer: quadflow show answer ${id}; update it: quadflow show update ${id} <file>)${parsed.args.pin ? '\nPinned.' : ''}${extra}`)
+      const where = projectRoot ? '' : '\nNote: not in a QuadFlow project; the page is kept app-wide (open the Gallery to see it).'
+      write(
+        'stdout',
+        `${SHOWN_PREFIX}${title} (${id})\nFile: ${file}\nId: ${id}\n` +
+          `  its answer:  ${commands.answer}\n  update it:   ${commands.update}\n  push data:   ${commands.data}\n` +
+          `  (these work from any folder)${parsed.args.pin ? '\nPinned.' : ''}${where}${extra}`,
+      )
     }
     return { exitCode: 0 }
   })
@@ -146,23 +158,95 @@ createServer()
 interface HostLike {
   call(method: string, params?: unknown): Promise<unknown>
 }
-interface AnswerCtx {
-  json: boolean
-  projectRoot: string | null
-  write: (stream: 'stdout' | 'stderr', text: string) => void
-  fail: (code: string, message: string, exitCode: number) => { exitCode: number }
-  host: HostLike
-}
+type AnswerCtx = Ctx
 
-async function readScoped(host: HostLike, path: string): Promise<string | null> {
+/** The app-wide page store. */
+const STORE: PageLoc = { scope: STORE_SCOPE, projectRoot: null }
+const at = (loc: PageLoc, path: string) => ({ path, scope: loc.scope, ...(loc.projectRoot ? { projectRoot: loc.projectRoot } : {}) })
+
+async function statFile(host: HostLike, loc: PageLoc, path: string): Promise<boolean> {
   try {
-    const st = (await host.call('fs.stat', { path, scope: 'projectPluginLocal' })) as { kind?: string } | null
-    if (!st || st.kind !== 'file') return null
-    return (await host.call('fs.readText', { path, scope: 'projectPluginLocal' })) as string
+    const st = (await host.call('fs.stat', at(loc, path))) as { kind?: string } | null
+    return !!st && st.kind === 'file'
+  } catch {
+    return false
+  }
+}
+async function readAt(host: HostLike, loc: PageLoc, path: string): Promise<string | null> {
+  try {
+    if (!(await statFile(host, loc, path))) return null
+    return (await host.call('fs.readText', at(loc, path))) as string
   } catch {
     return null
   }
 }
+const writeTextAt = (host: HostLike, loc: PageLoc, path: string, content: string) => host.call('fs.writeText', { ...at(loc, path), content })
+const writeBytesAt = (host: HostLike, loc: PageLoc, path: string, bytes: Uint8Array) => host.call('fs.writeBytes', { ...at(loc, path), contentBase64: Buffer.from(bytes).toString('base64') })
+const removeAt = (host: HostLike, loc: PageLoc, path: string) => host.call('fs.remove', at(loc, path))
+
+/** The plugin's app-wide data folder (the host sets it; the sidecar starts in it). */
+function pluginDataDir(): string {
+  return process.env.QUADFLOW_PLUGIN_DATA || process.cwd()
+}
+
+/** The project of the command: the CLI's, or the main tree's when `cwd` is in a linked git worktree (store.ts). */
+function worktreeProject(cwd: string, given: string | null): string | null {
+  try {
+    const wt = linkedWorktree(cwd, {
+      readFile: (p) => {
+        try {
+          return statSync(p).isFile() ? readFileSync(p, 'utf8') : null
+        } catch {
+          return null
+        }
+      },
+      isDir: (p) => {
+        try {
+          return statSync(p).isDirectory()
+        } catch {
+          return false
+        }
+      },
+    })
+    const isProject = !!wt && existsSync(join(wt.main, projectDataDirName(process.env.QUADFLOW_PROFILE), 'config.json'))
+    const root = worktreeAwareRoot(given, wt, isProject)
+    return root && root !== given ? resolve(root) : root
+  } catch {
+    return given
+  }
+}
+
+interface Found {
+  loc: PageLoc
+  html: string
+  meta: ReturnType<typeof parseMeta>
+  /** "(page lives in …)" when it belongs to another project, else null. */
+  note: string | null
+}
+
+/**
+ * A page by id, wherever it lives: the app-wide store first, then (pages shown by 0.5) the
+ * `projectPluginLocal` renders of the project the command runs in. Null with where it looked.
+ */
+async function findPage(host: HostLike, id: string, projectRoot: string | null): Promise<Found | { looked: string[] }> {
+  const html = await readAt(host, STORE, renderRelPath(id))
+  if (html !== null) {
+    const meta = parseMeta(await readAt(host, STORE, metaRelPath(id)))
+    return { loc: STORE, html, meta, note: elsewhereNote(meta?.projectRoot, projectRoot) }
+  }
+  const looked = [`Agent Chat's page store (${join(pluginDataDir(), 'renders')})`]
+  if (projectRoot) {
+    const legacy: PageLoc = { scope: 'projectPluginLocal', projectRoot }
+    const old = await readAt(host, legacy, renderRelPath(id))
+    if (old !== null) return { loc: legacy, html: old, meta: parseMeta(await readAt(host, legacy, metaRelPath(id))), note: null }
+    looked.push(`the pages of ${projectRoot} shown before Agent Chat 0.6`)
+  } else looked.push('no project (this folder is not in a QuadFlow project, so older per-project pages were not searched)')
+  return { looked }
+}
+const isFound = (f: Found | { looked: string[] }): f is Found => 'loc' in f
+
+/** The project a page's pins belong to. */
+const pinRoot = (f: Found, cliRoot: string | null): string | null => (f.loc.scope === 'projectPluginLocal' ? f.loc.projectRoot : f.meta?.projectRoot !== undefined ? f.meta.projectRoot : cliRoot)
 
 /** `quadflow show answer <id> [--wait <seconds>] [--draft]`. */
 async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number }> {
@@ -176,13 +260,14 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
     return c.fail('invalid_argument', parsed.error, 2)
   }
   const { id, wait, waitCapped, draft } = parsed.args
-  if (!isRenderId(id)) return c.fail('invalid_argument', `${id}: not a page id (the id \`quadflow show\` printed, e.g. 20261215-143012-k3f9-layout)`, 2)
-  if (!c.projectRoot) return c.fail('not_in_project', 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>', 5)
-  const html = await readScoped(c.host, renderRelPath(id))
-  if (html === null) return c.fail('not_found', `no page ${id} in this project (was it shown from another folder? run the command there, or pass --project)`, 3)
+  if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
+  const found = await findPage(c.host, id, c.projectRoot)
+  if (!isFound(found)) return c.fail('not_found', notFoundMessage(id, found.looked), 3)
+  const { loc, html, meta } = found
+  if (found.note && !c.json) c.write('stderr', found.note)
   const title = htmlTitle(html) ?? id
-  const meta = parseMeta(await readScoped(c.host, metaRelPath(id)))
-  const read = async (): Promise<AnswerFile | null> => parseAnswerFile(await readScoped(c.host, answerRelPath(id)))
+  const read = async (): Promise<AnswerFile | null> => parseAnswerFile(await readAt(c.host, loc, answerRelPath(id)))
+  const attentionRoot = loc.projectRoot ?? meta?.projectRoot ?? c.projectRoot
 
   let file = await read()
   let timedOut = false
@@ -199,6 +284,7 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
           expiresInMs: Math.ceil(wait * 1000) + 15_000,
           pid,
         },
+        ...(attentionRoot ? { projectRoot: attentionRoot } : {}),
       })
       attention = true
     } catch {
@@ -207,14 +293,14 @@ async function answer(argv: string[], c: AnswerCtx): Promise<{ exitCode: number 
     const marker = { ...waitingMarker(id, title, pid, wait), ...(attention ? { attention: true } : {}) }
     const clear = async () => {
       try {
-        await c.host.call('fs.remove', { path: waitingRelPath(id), scope: 'projectPluginLocal' })
+        await removeAt(c.host, loc, waitingRelPath(id))
       } catch {
         /* already gone */
       }
-      if (attention) await c.host.call('notifications.projectAttention', { id, item: null }).catch(() => undefined)
+      if (attention) await c.host.call('notifications.projectAttention', { id, item: null, ...(attentionRoot ? { projectRoot: attentionRoot } : {}) }).catch(() => undefined)
     }
     try {
-      await c.host.call('fs.writeText', { path: waitingRelPath(id), scope: 'projectPluginLocal', content: JSON.stringify(marker) })
+      await writeTextAt(c.host, loc, waitingRelPath(id), JSON.stringify(marker))
       const alive = await callerAlive()
       const r = await waitForAnswer({ read, timeoutMs: wait * 1000, alive })
       // The shell that ran the command was killed (the user stopped the agent's tool call): nobody
@@ -266,7 +352,7 @@ async function callerAlive(): Promise<(() => boolean) | undefined> {
 }
 
 /** Example pages `quadflow show kit <name>` prints (docs/examples/<name>.html). */
-const KIT_EXAMPLES = ['form', 'steps', 'question', 'options', 'dashboard', 'live'] as const
+const KIT_EXAMPLES = ['form', 'steps', 'question', 'options', 'dashboard', 'live', 'progress'] as const
 
 /**
  * `quadflow show kit [<example>]`: the page-writing reference (docs/show-kit.md) or an example
@@ -303,6 +389,7 @@ Without a name: how to write a page (rules, forms, components, theme). With a na
 interface Ctx {
   json: boolean
   projectRoot: string | null
+  cwd: string
   write: (stream: 'stdout' | 'stderr', text: string) => void
   fail: (code: string, message: string, exitCode: number) => { exitCode: number }
   host: HostLike
@@ -319,7 +406,7 @@ async function readScope(host: HostLike, path: string, scope: string): Promise<s
 }
 
 /** `quadflow show snapshot <id|file.html> [--out] [--width] [--theme] [--scale] [--full]`. */
-async function snapshot(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitCode: number }> {
+async function snapshot(argv: string[], c: Ctx): Promise<{ exitCode: number }> {
   const parsed = parseSnapshotArgs(argv)
   if (!parsed.ok) {
     if (parsed.help) {
@@ -334,11 +421,15 @@ async function snapshot(argv: string[], c: Ctx & { cwd: string }): Promise<{ exi
   let init: PageInit = { answer: null, editing: false, scrollY: 0, readOnly: null }
   let source: string
   if (a.isId) {
-    if (!c.projectRoot) return c.fail('not_in_project', 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>', 5)
-    html = await readScope(c.host, renderRelPath(a.target), 'projectPluginLocal')
-    if (html === null) return c.fail('not_found', `no page ${a.target} in this project (was it shown from another folder? run the command there, or pass --project)`, 3)
-    const f = parseAnswerFile(await readScope(c.host, answerRelPath(a.target), 'projectPluginLocal'))
+    const found = await findPage(c.host, a.target, c.projectRoot)
+    if (!isFound(found)) return c.fail('not_found', notFoundMessage(a.target, found.looked), 3)
+    if (found.note && !c.json) c.write('stderr', found.note)
+    html = found.html
+    const f = parseAnswerFile(await readAt(c.host, found.loc, answerRelPath(a.target)))
     if (f) init = { ...init, answer: { status: f.status, revision: f.revision, data: f.data }, editing: answerState(f) === 'editing' }
+    // A live page as it is now: with the data pushed to it.
+    const pushed = parseDataFile(await readAt(c.host, found.loc, dataRelPath(a.target)))
+    if (pushed) init = { ...init, data: pushed.data }
     source = a.target
   } else {
     source = isAbsolute(a.target) ? a.target : resolve(c.cwd, a.target)
@@ -439,23 +530,26 @@ function absPath(projectRoot: string, rel: string): string {
   const candidates = [process.env.QUADFLOW_PROFILE, 'release', 'dev'].map((p) => join(projectRoot, projectDataDirName(p), 'local', 'plugins', PLUGIN_ID, ...rel.split('/')))
   return candidates.find((c) => existsSync(c)) ?? candidates[0]
 }
+const fileOf = (loc: PageLoc, rel: string) => (loc.projectRoot ? absPath(loc.projectRoot, rel) : join(pluginDataDir(), ...rel.split('/')))
 
 /**
- * Pin or unpin a page in the project's pins.json (read, change, write). Pins made here are the
- * agent's: they unpin themselves once the user answers the page (a pin the user made stays theirs).
+ * Pin or unpin a page in its project's pin file (`pluginData pins/<project>.json`; a project
+ * without one yet starts from its 0.5 `renders/pins.json`). Pins made here are the agent's: they
+ * unpin themselves once the user answers the page (a pin the user made stays theirs).
  */
-async function setPin(host: HostLike, id: string, title: string, on: boolean): Promise<void> {
-  const pins = parsePins(await readScoped(host, PINS_FILE))
+async function setPin(host: HostLike, root: string | null, id: string, title: string, on: boolean): Promise<void> {
+  const rel = pinsRelPath(root)
+  let text = await readAt(host, STORE, rel)
+  if (text === null && root) text = await readAt(host, { scope: 'projectPluginLocal', projectRoot: root }, PINS_FILE)
+  const pins = parsePins(text)
   const mine = pins.find((p) => p.id === id)
-  await host.call('fs.writeText', { path: PINS_FILE, scope: 'projectPluginLocal', content: pinsText(setPinned(pins, id, on, title, new Date(), { by: mine && mine.by !== 'agent' ? 'user' : 'agent' })) })
+  await writeTextAt(host, STORE, rel, pinsText(setPinned(pins, id, on, title, new Date(), { by: mine && mine.by !== 'agent' ? 'user' : 'agent' })))
 }
 
-const NOT_IN_PROJECT = 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>'
-const noPage = (id: string) => `no page ${id} in this project (was it shown from another folder? run the command there, or pass --project)`
 const badId = (id: string) => `${id}: not a page id (the id \`quadflow show\` printed, e.g. 20261215-143012-k3f9-layout)`
 
 /** `quadflow show update <id> <file.html> [--title <t>]`: replace a shown page in place. */
-async function update(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitCode: number }> {
+async function update(argv: string[], c: Ctx): Promise<{ exitCode: number }> {
   const parsed = parseUpdateArgs(argv)
   if (!parsed.ok) {
     if (parsed.help) {
@@ -467,9 +561,9 @@ async function update(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitC
   }
   const { id } = parsed.args
   if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
-  if (!c.projectRoot) return c.fail('not_in_project', NOT_IN_PROJECT, 5)
-  const old = await readScoped(c.host, renderRelPath(id))
-  if (old === null) return c.fail('not_found', noPage(id), 3)
+  const found = await findPage(c.host, id, c.projectRoot)
+  if (!isFound(found)) return c.fail('not_found', notFoundMessage(id, found.looked), 3)
+  const { loc, html: old } = found
   const source = isAbsolute(parsed.args.file) ? parsed.args.file : resolve(c.cwd, parsed.args.file)
   let bytes: Uint8Array
   try {
@@ -481,29 +575,28 @@ async function update(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitC
   const invalid = validatePage(parsed.args.file, bytes)
   if (invalid) return c.fail('invalid_argument', invalid, 2)
   const html = new TextDecoder('utf-8').decode(bytes)
-  const prev = parseMeta(await readScoped(c.host, metaRelPath(id)))
+  const prev = found.meta
   const title = parsed.args.title ?? htmlTitle(html) ?? prev?.title ?? htmlTitle(old) ?? id
   const meta = nextMeta(prev, id, title)
-  const b64 = (t: string) => Buffer.from(t).toString('base64')
   try {
     // The previous version first (an answer may refer to it), then the page, then the meta (the
     // chat reloads the page when the meta's revision changes).
-    await c.host.call('fs.writeBytes', { path: versionRelPath(id, meta.revision - 1), scope: 'projectPluginLocal', contentBase64: b64(old) })
-    await c.host.call('fs.writeBytes', { path: renderRelPath(id), scope: 'projectPluginLocal', contentBase64: Buffer.from(bytes).toString('base64') })
-    await c.host.call('fs.writeText', { path: metaRelPath(id), scope: 'projectPluginLocal', content: metaText(meta) })
+    await writeBytesAt(c.host, loc, versionRelPath(id, meta.revision - 1), new TextEncoder().encode(old))
+    await writeBytesAt(c.host, loc, renderRelPath(id), bytes)
+    await writeTextAt(c.host, loc, metaRelPath(id), metaText(meta))
   } catch (e) {
     return c.fail('io', `could not save the page: ${(e as Error).message}`, 1)
   }
-  for (const r of prunableVersions(meta.revision)) await c.host.call('fs.remove', { path: versionRelPath(id, r), scope: 'projectPluginLocal' }).catch(() => undefined)
+  for (const r of prunableVersions(meta.revision)) await removeAt(c.host, loc, versionRelPath(id, r)).catch(() => undefined)
   const warnings = lintPage(html, { title: parsed.args.title, bytes: bytes.length })
-  const file = absPath(c.projectRoot, renderRelPath(id))
-  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, title, revision: meta.revision, file, source, bytes: bytes.length, warnings } }))
-  else c.write('stdout', `Updated in Agent Chat: ${title} (${id}), revision ${meta.revision}${warnings.length ? `\n${formatWarnings(warnings)}` : ''}`)
+  const file = fileOf(loc, renderRelPath(id))
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, title, revision: meta.revision, file, source, bytes: bytes.length, projectRoot: meta.projectRoot ?? loc.projectRoot, commands: pageCommands(id), warnings } }))
+  else c.write('stdout', `Updated in Agent Chat: ${title} (${id}), revision ${meta.revision}${found.note ? ` ${found.note}` : ''}${warnings.length ? `\n${formatWarnings(warnings)}` : ''}`)
   return { exitCode: 0 }
 }
 
 /** `quadflow show data <id> <file.json | json> [--replace]`: push data to a shown page. */
-async function pushData(argv: string[], c: Ctx & { cwd: string }): Promise<{ exitCode: number }> {
+async function pushData(argv: string[], c: Ctx): Promise<{ exitCode: number }> {
   const parsed = parseDataArgs(argv)
   if (!parsed.ok) {
     if (parsed.help) {
@@ -513,11 +606,11 @@ async function pushData(argv: string[], c: Ctx & { cwd: string }): Promise<{ exi
     if (!c.json) c.write('stderr', DATA_USAGE)
     return c.fail('invalid_argument', parsed.error, 2)
   }
-  const { id, file, json, replace } = parsed.args
+  const { id, file, json, replace, append } = parsed.args
   if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
-  if (!c.projectRoot) return c.fail('not_in_project', NOT_IN_PROJECT, 5)
-  const st = (await c.host.call('fs.stat', { path: renderRelPath(id), scope: 'projectPluginLocal' }).catch(() => null)) as { kind?: string } | null
-  if (!st || st.kind !== 'file') return c.fail('not_found', noPage(id), 3)
+  const found = await findPage(c.host, id, c.projectRoot)
+  if (!isFound(found)) return c.fail('not_found', notFoundMessage(id, found.looked), 3)
+  const { loc } = found
   let text = json
   if (file !== null) {
     try {
@@ -532,17 +625,20 @@ async function pushData(argv: string[], c: Ctx & { cwd: string }): Promise<{ exi
   } catch (e) {
     return c.fail('invalid_argument', `${file ?? 'the data'}: not valid JSON (${(e as Error).message})`, 2)
   }
-  const prev = parseDataFile(await readScoped(c.host, dataRelPath(id)))
-  const next = nextData(prev, data, { replace })
+  const prev = parseDataFile(await readAt(c.host, loc, dataRelPath(id)))
+  const next = nextData(prev, data, { replace, append })
   if (!next.ok) return c.fail('invalid_argument', next.error, 2)
   try {
-    await c.host.call('fs.writeText', { path: dataRelPath(id), scope: 'projectPluginLocal', content: next.text })
+    await writeTextAt(c.host, loc, dataRelPath(id), next.text)
   } catch (e) {
     return c.fail('io', `could not save the data: ${(e as Error).message}`, 1)
   }
+  // The meta follows (dataRevision, updatedAt): galleries, cards and agents reading metadata see it.
+  const meta = metaAfterData(found.meta, id, next.file, htmlTitle(found.html) ?? id)
+  await writeTextAt(c.host, loc, metaRelPath(id), metaText(meta)).catch(() => undefined)
   const keys = next.file.data && typeof next.file.data === 'object' && !Array.isArray(next.file.data) ? Object.keys(next.file.data) : []
-  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, revision: next.file.revision, keys } }))
-  else c.write('stdout', `Data sent to ${id} (revision ${next.file.revision}${keys.length ? `; keys: ${keys.slice(0, 12).join(', ')}` : ''})`)
+  if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, revision: next.file.revision, keys, projectRoot: meta.projectRoot ?? loc.projectRoot } }))
+  else c.write('stdout', `Data sent to ${id} (revision ${next.file.revision}${keys.length ? `; keys: ${keys.slice(0, 12).join(', ')}` : ''})${found.note ? ` ${found.note}` : ''}`)
   return { exitCode: 0 }
 }
 
@@ -559,16 +655,15 @@ async function pin(on: boolean, argv: string[], c: Ctx): Promise<{ exitCode: num
     return c.fail('invalid_argument', 'missing <id>', 2)
   }
   if (!isRenderId(id)) return c.fail('invalid_argument', badId(id), 2)
-  if (!c.projectRoot) return c.fail('not_in_project', NOT_IN_PROJECT, 5)
-  const html = await readScoped(c.host, renderRelPath(id))
-  if (html === null) return c.fail('not_found', noPage(id), 3)
-  const title = parseMeta(await readScoped(c.host, metaRelPath(id)))?.title ?? htmlTitle(html) ?? id
+  const found = await findPage(c.host, id, c.projectRoot)
+  if (!isFound(found)) return c.fail('not_found', notFoundMessage(id, found.looked), 3)
+  const title = found.meta?.title ?? htmlTitle(found.html) ?? id
   try {
-    await setPin(c.host, id, title, on)
+    await setPin(c.host, pinRoot(found, c.projectRoot), id, title, on)
   } catch (e) {
     return c.fail('io', `could not save the pins: ${(e as Error).message}`, 1)
   }
   if (c.json) c.write('stdout', JSON.stringify({ ok: true, data: { id, pinned: on } }))
-  else c.write('stdout', `${on ? 'Pinned' : 'Unpinned'}: ${title} (${id})`)
+  else c.write('stdout', `${on ? 'Pinned' : 'Unpinned'}: ${title} (${id})${found.note ? ` ${found.note}` : ''}`)
   return { exitCode: 0 }
 }

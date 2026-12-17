@@ -577,7 +577,7 @@ export function ShownCard({ page, variant = 'card', renderHead, pipView, onPip, 
   const reveal = () => {
     if (!ctx) return
     const where = loaded ?? renderCandidates(page, { projectRoot, home })[0]
-    ctx.shell.revealInFileManager(where.rel, where.scope as 'projectPluginLocal' | 'home').catch((e: unknown) =>
+    ctx.shell.revealInFileManager(where.rel, where.scope as 'pluginData' | 'projectPluginLocal' | 'home').catch((e: unknown) =>
       ctx.notifications.toast({ kind: 'error', title: 'Could not show the file', body: e instanceof Error ? e.message : String(e) }),
     )
   }

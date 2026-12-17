@@ -55,6 +55,8 @@ function set(e: Entry, patch: Partial<LiveSnapshot>) {
 async function readMeta(id: string, e: Entry) {
   const m = parseMeta(await read(e, `${e.loc.dir}/${id}.meta.json`))
   if (m && m.revision !== e.snap.revision) set(e, { revision: m.revision, updatedAt: m.revision > 1 ? m.updatedAt : '' })
+  // `show data` records its revision in the meta too (0.6): read data the watcher may have missed.
+  if (m && (m.dataRevision ?? 0) > e.snap.dataRevision) await readData(id, e)
 }
 
 async function readData(id: string, e: Entry) {

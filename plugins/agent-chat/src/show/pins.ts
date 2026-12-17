@@ -1,7 +1,8 @@
 /**
  * Pinned pages: pages the user (or the agent, `quadflow show page.html --pin`) keeps handy. Per
- * project, in `renders/pins.json` of the plugin's `projectPluginLocal` scope (machine state next to
- * the renders, so the CLI and every chat of the project share it). A pin shows in the chat that
+ * project, in `pins/<project>.json` of the plugin's app-wide `pluginData` scope (store.ts; 0.5 kept
+ * them in `renders/pins.json` of `projectPluginLocal`, still read as a fallback), so the CLI and
+ * every chat of the project share it. A pin shows in the chat that
  * showed the page (picture-in-picture, src/show/pip/), or in every chat of the project when
  * `allChats` is on. Pins made by an agent (`by: 'agent'`) unpin themselves once the user answers
  * the page (pip/model.ts `shouldAutoUnpin`); the user's own pins stay until unpinned. Pure
@@ -9,6 +10,7 @@
  */
 import { RENDERS_DIR } from './detect.ts'
 
+/** The 0.5 pin file (`projectPluginLocal`); 0.6 keeps pins in `pluginData` (store.ts `pinsRelPath`). */
 export const PINS_FILE = `${RENDERS_DIR}/pins.json`
 /** Most pins kept (the oldest go first). */
 export const MAX_PINS = 50

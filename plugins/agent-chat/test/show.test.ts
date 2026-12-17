@@ -125,23 +125,26 @@ test('parseShowOutput: human and --json output', () => {
   assert.deepEqual(parseShowOutput(`Id: ${id}  (its answer: quadflow show answer ${id})`), { id, title: id, file: null })
 })
 
-test('renderCandidates: project copy, worktree copy under home, id fallback', () => {
+test('renderCandidates: the app-wide store first, then (0.5 pages) project copy, worktree copy under home, id fallback', () => {
   const id = '20261215-143012-ab12'
+  const store = { scope: 'pluginData', rel: `renders/${id}.html` }
   const env = { projectRoot: 'C:\\Users\\me\\proj', home: 'C:\\Users\\me' }
   assert.deepEqual(renderCandidates({ id, title: '', file: `C:\\Users\\me\\proj\\.quadflow\\local\\plugins\\agent-chat\\renders\\${id}.html` }, env), [
+    store,
     { scope: 'projectPluginLocal', rel: `renders/${id}.html` },
     { scope: 'home', rel: `proj/.quadflow/local/plugins/agent-chat/renders/${id}.html` },
   ])
   // Dev profile folder, different case on Windows.
-  assert.equal(renderCandidates({ id, title: '', file: `c:/users/me/PROJ/.quadflow-dev/local/plugins/agent-chat/renders/${id}.html` }, env)[0].scope, 'projectPluginLocal')
+  assert.equal(renderCandidates({ id, title: '', file: `c:/users/me/PROJ/.quadflow-dev/local/plugins/agent-chat/renders/${id}.html` }, env)[1].scope, 'projectPluginLocal')
   // A worktree with its own data folder: home first, then the id in this project.
   const wt = `C:\\Users\\me\\proj\\.claude\\worktrees\\w1\\.quadflow\\local\\plugins\\agent-chat\\renders\\${id}.html`
   assert.deepEqual(renderCandidates({ id, title: '', file: wt }, env), [
+    store,
     { scope: 'home', rel: `proj/.claude/worktrees/w1/.quadflow/local/plugins/agent-chat/renders/${id}.html` },
     { scope: 'projectPluginLocal', rel: `renders/${id}.html` },
   ])
-  assert.deepEqual(renderCandidates({ id, title: '', file: null }, env), [{ scope: 'projectPluginLocal', rel: `renders/${id}.html` }])
-  assert.deepEqual(renderCandidates({ id, title: '', file: '/elsewhere/x.html' }, { projectRoot: '/p', home: '/home/me' }), [{ scope: 'projectPluginLocal', rel: `renders/${id}.html` }])
+  assert.deepEqual(renderCandidates({ id, title: '', file: null }, env), [store, { scope: 'projectPluginLocal', rel: `renders/${id}.html` }])
+  assert.deepEqual(renderCandidates({ id, title: '', file: '/elsewhere/x.html' }, { projectRoot: '/p', home: '/home/me' }), [store, { scope: 'projectPluginLocal', rel: `renders/${id}.html` }])
 })
 
 test('buildPageHtml: injection at the start of <head>, fragments wrapped', () => {

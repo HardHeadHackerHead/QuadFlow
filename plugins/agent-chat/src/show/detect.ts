@@ -244,17 +244,19 @@ function relUnder(abs: string, root: string): string | null {
   return rel.split('/').includes('..') ? null : rel
 }
 
-export type RenderScope = 'projectPluginLocal' | 'home'
+export type RenderScope = 'pluginData' | 'projectPluginLocal' | 'home'
 
 /**
- * Where the chat can read a render, best first: the plugin's `projectPluginLocal` scope when the
- * copy lies in this project (or its path is unknown), else the home scope (an agent running in a
- * worktree with its own `.quadflow/`), else the id in this project as a last try.
+ * Where the chat can read a render, best first: the plugin's app-wide store (`pluginData`, every
+ * page shown since 0.6, store.ts); then, for pages shown by 0.5, the `projectPluginLocal` scope
+ * when the copy lies in this project (or its path is unknown), else the home scope (an agent
+ * running in a worktree with its own `.quadflow/`), else the id in this project as a last try.
  */
 export function renderCandidates(page: ShownPage, env: { projectRoot: string | null; home: string | null }, pluginId = 'agent-chat'): { scope: RenderScope; rel: string }[] {
+  const store = { scope: 'pluginData' as const, rel: renderRelPath(page.id) }
   const own = { scope: 'projectPluginLocal' as const, rel: renderRelPath(page.id) }
-  if (!page.file) return [own]
-  const out: { scope: RenderScope; rel: string }[] = []
+  if (!page.file) return [store, own]
+  const out: { scope: RenderScope; rel: string }[] = [store]
   if (env.projectRoot) {
     const rel = relUnder(page.file, env.projectRoot)
     const m = rel ? new RegExp(`^\\.quadflow(?:-dev)?/local/plugins/${pluginId.replace(/[.]/g, '\\.')}/(.+)$`, 'i').exec(rel) : null
