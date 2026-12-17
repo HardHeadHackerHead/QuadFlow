@@ -90,12 +90,12 @@ test("the tile opens and offers to turn rite on for the project", async () => {
   await tile().waitFor({ timeout: 30_000 });
   await tile().locator('[data-testid="rite-offer"]').waitFor({ timeout: 30_000 });
   // The sidecar found the bundled rite.
-  await tile().getByText(/rite 0\.\d+\.\d+/).first().waitFor({ timeout: 30_000 });
+  await tile().locator('[title*="(bundled)"]').first().waitFor({ state: "attached", timeout: 30_000 });
   await shot("rite-offer");
 });
 
 test("turning it on switches the project's module on", async () => {
-  await tile().locator('[data-testid="rite-offer"] button').click();
+  await tile().locator('[data-testid="rite-turn-on"]').click();
   await tile().locator('[data-testid="rite-offer"]').waitFor({ state: "hidden", timeout: 30_000 });
   const config = path.join(s.projectDir, ".quadflow-dev", "config.json");
   await waitUntil(async () => {
@@ -115,6 +115,9 @@ test("a new terminal has rite on its PATH and a name of its own", async () => {
   await tile().locator('[data-testid="rite-messages"]', { hasText: `hello from ${name}` }).waitFor({ timeout: 30_000 });
 
   await inTerminal('rite claims stake "src/**" -m "e2e"', /Claimed 1 pattern/, "the claim to be confirmed");
+  // Medium and narrow tiles keep the agents and their claims behind the Agents toggle.
+  const toggle = tile().locator('[data-testid="rite-people-toggle"]');
+  if (await toggle.isVisible().catch(() => false)) await toggle.click();
   await tile().locator('[data-testid="rite-claim"]', { hasText: "src/**" }).waitFor({ timeout: 30_000 });
   await shot("rite-live");
 });

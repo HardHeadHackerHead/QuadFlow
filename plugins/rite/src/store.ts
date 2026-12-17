@@ -34,6 +34,8 @@ interface RiteStore {
   claims: RiteClaim[]
   /** Unread messages that mention you, newest last. */
   mentionsOfMe: RiteMessage[]
+  /** Unread messages per channel for you (DMs included). */
+  unread: Record<string, number>
   /** Loaded history per channel. */
   history: Record<string, RiteMessage[]>
   set(p: Partial<RiteStore>): void
@@ -49,6 +51,7 @@ export const useRite = create<RiteStore>((set) => ({
   statuses: [],
   claims: [],
   mentionsOfMe: [],
+  unread: {},
   history: {},
   set: (p) => set(p),
 }))
@@ -141,12 +144,13 @@ function listen(ctx: PluginContext): void {
 export async function refresh(ctx: PluginContext): Promise<void> {
   if (!useRite.getState().info?.rite) return
   try {
-    const [ch, ag, st, cl, inbox] = await Promise.all([
+    const [ch, ag, st, cl, inbox, all] = await Promise.all([
       rite<{ channels?: RiteChannel[] }>(ctx, ['channels', 'list']),
       rite<{ agents?: RiteAgent[] }>(ctx, ['agents']),
       rite<{ statuses?: RiteStatus[] }>(ctx, ['statuses', 'list']),
       rite<{ claims?: RiteClaim[] }>(ctx, ['claims', 'list']),
       rite<{ mentions?: { message: RiteMessage }[] }>(ctx, ['inbox', '--mentions'], { asMe: true }),
+      rite<{ channels?: { channel: string; unread_count?: number }[] }>(ctx, ['inbox', '--all', '--limit-per-channel', '1'], { asMe: true }),
     ])
     const count = (ch.channels ?? []).length
     if (watchedChannels >= 0 && count > watchedChannels) void watch(ctx, true).catch(() => undefined)
@@ -157,6 +161,7 @@ export async function refresh(ctx: PluginContext): Promise<void> {
       statuses: st.statuses ?? [],
       claims: (cl.claims ?? []).filter((c) => c.active !== false),
       mentionsOfMe: (inbox.mentions ?? []).map((x) => x.message),
+      unread: Object.fromEntries((all.channels ?? []).map((c) => [c.channel, c.unread_count ?? 0])),
       error: null,
     })
     await Promise.all([...openChannels].map((c) => loadHistory(ctx, c)))
@@ -188,5 +193,9 @@ export async function send(ctx: PluginContext, target: string, body: string, rep
 export async function markRead(ctx: PluginContext, name: string): Promise<void> {
   await rite(ctx, ['mark-read', name], { asMe: true })
   const me = useRite.getState().me
-  useRite.getState().set({ mentionsOfMe: useRite.getState().mentionsOfMe.filter((m) => m.channel !== name || m.agent === me) })
+  const st = useRite.getState()
+  st.set({
+    mentionsOfMe: st.mentionsOfMe.filter((m) => m.channel !== name || m.agent === me),
+    unread: { ...st.unread, [name]: 0 },
+  })
 }

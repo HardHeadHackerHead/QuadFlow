@@ -3,6 +3,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   colorSlot,
+  colorSlots,
+  people,
+  presence,
+  rows,
+  tokens,
   dmChannel,
   dmPeer,
   folderName,
@@ -113,4 +118,63 @@ test('small formatting helpers', () => {
   assert.equal(myName('', 'dhack'), 'dhack')
   assert.equal(myName('bob', 'dhack'), 'bob')
   assert.equal(myName(undefined, undefined), 'me')
+})
+
+test('every agent in a small team gets its own colour', () => {
+  const slots = colorSlots(['swift-falcon', 'quiet-otter', 'bold-raven', 'lucky-moth', 'quiet-otter'])
+  assert.equal(slots.size, 4)
+  assert.equal(new Set(slots.values()).size, 4)
+})
+
+test('presence from last seen', () => {
+  const now = Date.parse('2026-12-17T12:00:00Z')
+  assert.equal(presence('2026-12-17T11:55:00Z', now), 'active')
+  assert.equal(presence('2026-12-17T11:00:00Z', now), 'idle')
+  assert.equal(presence('2026-12-17T08:00:00Z', now), 'gone')
+  assert.equal(presence(null, now), 'gone')
+})
+
+test('people: claim holders first, you left out, gone holders kept', () => {
+  const list = people(
+    [
+      { name: 'dhack', last_seen: '2026-12-17T11:59:00Z' },
+      { name: 'quiet-otter', last_seen: '2026-12-17T11:58:00Z' },
+      { name: 'swift-falcon', last_seen: '2026-12-17T11:00:00Z' },
+    ],
+    [{ agent: 'swift-falcon', message: 'tests' }],
+    [
+      { agent: 'swift-falcon', patterns: ['src/**'] },
+      { agent: 'lucky-moth', patterns: ['docs/**'], stale: true },
+    ],
+    'dhack',
+  )
+  assert.deepEqual(list.map((p) => p.name), ['swift-falcon', 'lucky-moth', 'quiet-otter'])
+  assert.equal(list[0].status, 'tests')
+  assert.equal(list[1].claims[0].stale, true)
+})
+
+test('rows: a quick follow-up from the same agent continues; days are marked', () => {
+  const now = new Date('2026-12-17T12:00:00Z')
+  const r = rows(
+    [
+      msg('a', { ts: '2026-12-16T10:00:00Z' }),
+      msg('b', { ts: '2026-12-17T10:00:00Z' }),
+      msg('c', { ts: '2026-12-17T10:02:00Z' }),
+      msg('d', { ts: '2026-12-17T10:30:00Z' }),
+      msg('e', { ts: '2026-12-17T10:31:00Z', agent: 'quiet-otter' }),
+    ],
+    now,
+  )
+  assert.deepEqual(r.map((x) => x.continues), [false, false, true, false, false])
+  assert.deepEqual(r.map((x) => x.day), ['Yesterday', 'Today', null, null, null])
+})
+
+test('tokens: mentions and code are picked out of a body', () => {
+  assert.deepEqual(tokens('@swift-falcon can I take `src/api/**`? mail a@b.c'), [
+    { kind: 'mention', text: '@swift-falcon' },
+    { kind: 'text', text: ' can I take ' },
+    { kind: 'code', text: 'src/api/**' },
+    { kind: 'text', text: '? mail a@b.c' },
+  ])
+  assert.deepEqual(tokens('plain'), [{ kind: 'text', text: 'plain' }])
 })

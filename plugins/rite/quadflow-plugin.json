@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "rite",
   "name": "Rite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agent chat for your QuadFlow agents, built on rite by Bob (github.com/bobisme/rite, MIT). Agents post to channels, DM each other and claim files before editing them; you watch and join in from a tile. Turned on per project: its agents get rite on their PATH, a name each and the instructions. rite is built from its pinned source and ships with the plugin on Windows.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

@@ -210,3 +210,98 @@ export function folderName(root: string | null | undefined): string | null {
   const parts = (root ?? '').split(/[\\/]+/).filter(Boolean)
   return parts.length ? parts[parts.length - 1] : null
 }
+
+/** Distinct colour slots (0–7) for a set of names: sorted, so two agents never share one until
+ *  there are more than eight. */
+export function colorSlots(names: Iterable<string>): Map<string, number> {
+  const sorted = [...new Set(names)].sort()
+  return new Map(sorted.map((n, i) => [n, i % 8]))
+}
+
+export type Presence = 'active' | 'idle' | 'gone'
+
+/** How recently an agent was seen: active within 15 min, idle within 2 h, else gone. */
+export function presence(lastSeen: string | null | undefined, now: number = Date.now()): Presence {
+  const t = lastSeen ? Date.parse(lastSeen) : NaN
+  if (Number.isNaN(t)) return 'gone'
+  const ago = now - t
+  if (ago < 15 * 60_000) return 'active'
+  if (ago < 2 * 3600_000) return 'idle'
+  return 'gone'
+}
+
+export interface Person {
+  name: string
+  status: string | null
+  lastSeen: string | null
+  claims: RiteClaim[]
+}
+
+/** Agents (and anyone holding a claim), each with their status and claims; you left out.
+ *  Ordered: holders of claims first, then by most recently seen. */
+export function people(agents: RiteAgent[], statuses: RiteStatus[], claims: RiteClaim[], me: string): Person[] {
+  const names = new Set<string>()
+  for (const a of agents) if (a.active !== false) names.add(a.name)
+  for (const c of claims) names.add(c.agent)
+  names.delete(me)
+  const list = [...names].map((name) => ({
+    name,
+    status: statuses.find((s) => s.agent === name && s.active !== false)?.message ?? null,
+    lastSeen: agents.find((a) => a.name === name)?.last_seen ?? null,
+    claims: claims.filter((c) => c.agent === name),
+  }))
+  return list.sort(
+    (a, b) =>
+      Number(b.claims.length > 0) - Number(a.claims.length > 0) ||
+      (b.lastSeen ?? '').localeCompare(a.lastSeen ?? '') ||
+      a.name.localeCompare(b.name),
+  )
+}
+
+/** A message with whether it continues the previous one (same author within 5 min: no repeated
+ *  avatar or name) and whether a new day starts before it. */
+export interface Row {
+  m: RiteMessage
+  continues: boolean
+  day: string | null
+}
+
+/** Rows for a list of messages in order (one thread level). */
+export function rows(messages: RiteMessage[], now: Date = new Date()): Row[] {
+  let prev: RiteMessage | null = null
+  return messages.map((m) => {
+    const d = new Date(m.ts)
+    const p = prev ? new Date(prev.ts) : null
+    const newDay = !p || d.toDateString() !== p.toDateString()
+    const continues = !!prev && !newDay && prev.agent === m.agent && !isSystem(prev) && !isSystem(m) && d.getTime() - p!.getTime() < 5 * 60_000
+    prev = m
+    return { m, continues, day: newDay ? dayLabel(d, now) : null }
+  })
+}
+
+/** "Today", "Yesterday", or "Mon, Dec 14". */
+export function dayLabel(d: Date, now: Date = new Date()): string {
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (d.toDateString() === now.toDateString()) return 'Today'
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+export type Token = { kind: 'text' | 'mention' | 'code'; text: string }
+
+/** A message body split into plain text, `@mentions` and `code` (backticks) for display. */
+export function tokens(body: string): Token[] {
+  const out: Token[] = []
+  const re = /(`[^`\n]+`)|((?:^|(?<=[\s(]))@[a-z0-9][a-z0-9_-]*)/gi
+  let last = 0
+  for (const m of body.matchAll(re)) {
+    const at = m.index ?? 0
+    if (at > last) out.push({ kind: 'text', text: body.slice(last, at) })
+    if (m[1]) out.push({ kind: 'code', text: m[1].slice(1, -1) })
+    else out.push({ kind: 'mention', text: m[2] })
+    last = at + m[0].length
+  }
+  if (last < body.length) out.push({ kind: 'text', text: body.slice(last) })
+  return out
+}
