@@ -128,3 +128,41 @@ test("the tile posts as you", async () => {
   await tile().locator('[data-testid="rite-messages"]', { hasText: "hi agents, from the tile" }).waitFor({ timeout: 30_000 });
   await shot("rite-posted");
 });
+
+// Plugin API 1.13: `contributes.agentLaunch` and `ui.decorate`. Starts the default agent
+// (Claude Code when installed); skipped when no agent CLI is installed. Nothing is typed into it.
+test("an agent started here gets rite's hooks in its own settings file, and a badge", async (t) => {
+  const before = await s.page.locator(".xterm").count();
+  const agentButton = s.page.locator('button[title^="AI Agent"]').first();
+  if (!(await agentButton.isVisible().catch(() => false))) return t.skip("no AI Agent button");
+  await agentButton.click();
+  // The launch dialog: start the CLI without a prompt (Claude Code is preselected when installed).
+  const start = s.page.locator('button[title="Launch the CLI without sending an initial prompt"]');
+  if (await start.waitFor({ timeout: 10_000 }).then(() => true, () => false)) await start.click();
+  const appeared = await waitUntil(async () => (await s.page.locator(".xterm").count()) > before, { timeout: 30_000, msg: "an agent terminal" }).catch(() => false);
+  if (!appeared) return t.skip("no agent provider is installed");
+
+  // The settings file: in the app data, never in the project.
+  const dir = path.join(s.runDir, "data", "agent-launch");
+  const file = await waitUntil(async () => fs.readdirSync(dir).find((f) => f.startsWith("claude-code-")), { timeout: 30_000, msg: "a settings file" })
+    .catch(() => null);
+  if (!file) return t.skip("the default agent is not Claude Code");
+  const settings = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+  assert.match(settings.env.RITE_AGENT, /^[a-z]+-[a-z]+$/);
+  for (const [event, arg] of [["UserPromptSubmit", "prompt"], ["PostToolUse", "tool"], ["Stop", "stop"], ["SessionEnd", "end"]]) {
+    const cmd = settings.hooks[event][0].hooks[0].command;
+    assert.ok(cmd.endsWith(`hook ${arg}`), cmd);
+    const exe = cmd.match(/^"([^"]+)"/)[1];
+    assert.ok(exe.includes("/plugin-programs/rite/"), `a stable copy: ${exe}`);
+    assert.ok(fs.existsSync(exe), exe);
+  }
+  assert.ok(!fs.existsSync(path.join(s.projectDir, ".claude", "settings.json")), "nothing written into the project");
+  const local = path.join(s.projectDir, ".claude", "settings.local.json");
+  if (fs.existsSync(local)) assert.ok(!fs.readFileSync(local, "utf8").includes("hook"), "no hooks in the project's settings");
+
+  // The badge: the agent's rite name in its tile header (in the tooltip; a narrow header shows
+  // only the dot).
+  const badge = s.page.locator(`[data-testid="tile-decorations"] [data-plugin="rite"][title*="${settings.env.RITE_AGENT}"]`);
+  await badge.first().waitFor({ timeout: 40_000 });
+  await shot("rite-agent-badge");
+});
