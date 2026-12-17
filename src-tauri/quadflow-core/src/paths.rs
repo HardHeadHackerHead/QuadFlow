@@ -279,8 +279,116 @@ pub fn find_project_root_with(start: &Path, profile: Profile) -> Option<ProjectR
         .and_then(|dir| ProjectRoot::at(dir, profile).ok())
 }
 
+/// A linked git worktree and the main working tree of its repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitWorktree {
+    /// Root of the linked worktree (the directory holding the `.git` file), canonical.
+    pub root: PathBuf,
+    /// The repository's main working tree, canonical.
+    pub main_root: PathBuf,
+}
+
+/// If `start` lies inside a *linked* git worktree, its root and the repository's main
+/// working tree — read from the files git keeps, without running git:
+///
+/// 1. walk up from `start` to the first `.git`; a `.git` **directory** means a main
+///    working tree (or a plain repo) → `None`;
+/// 2. a `.git` **file** holds `gitdir: <path>` (relative to the worktree root when not
+///    absolute); that gitdir must contain `commondir` (absent for submodules → `None`);
+/// 3. `commondir` (relative to the gitdir) names the shared `.git` dir; the main tree is
+///    its parent — only when the common dir is named `.git`, its parent has that `.git`
+///    as a directory, and the repo config sets no `core.worktree` and isn't bare.
+///
+/// Anything else (unreadable files, bare repos, unusual layouts) gives `None`.
+pub fn git_linked_worktree(start: &Path) -> Option<GitWorktree> {
+    let start = dunce::canonicalize(start).ok()?;
+    let (root, dot_git) = start.ancestors().find_map(|d| {
+        let g = d.join(".git");
+        g.symlink_metadata().ok().map(|_| (d.to_path_buf(), g))
+    })?;
+    if !dot_git.is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(&dot_git).ok()?;
+    let gitdir = text.lines().find_map(|l| l.trim().strip_prefix("gitdir:")).map(str::trim).filter(|s| !s.is_empty())?;
+    let gitdir = dunce::canonicalize(root.join(gitdir)).ok()?;
+    let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
+    let common = common.lines().next().map(str::trim).filter(|s| !s.is_empty())?;
+    let common = dunce::canonicalize(gitdir.join(common)).ok()?;
+    if common.file_name()? != ".git" || git_config_blocks_redirect(&common.join("config")) {
+        return None;
+    }
+    let main_root = common.parent()?.to_path_buf();
+    if !main_root.join(".git").is_dir() || main_root == root {
+        return None;
+    }
+    Some(GitWorktree { root, main_root })
+}
+
+/// True when the repo config makes "parent of the common dir" unreliable:
+/// `core.bare = true` or any `core.worktree`. An unreadable config is not a blocker.
+fn git_config_blocks_redirect(config: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(config) else { return false };
+    let mut in_core = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_core = line.trim_start_matches('[').trim_end_matches(']').trim().eq_ignore_ascii_case("core");
+            continue;
+        }
+        if !in_core {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase());
+        if k == "worktree" || (k == "bare" && matches!(v.as_str(), "true" | "yes" | "on" | "1")) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Project discovery for a working directory that may be a linked git worktree
+/// (data-layer.md §3.2.1). First match wins:
+///
+/// 1. a project at or below the worktree root (walking up from `start`) — or, outside
+///    any linked worktree, the plain [`find_project_root_with`] result;
+/// 2. a project in the main working tree: the walk starts at the same relative subfolder
+///    `start` has in its worktree (its nearest existing ancestor inside the main tree)
+///    and goes up to the main tree root;
+/// 3. a project above the worktree root (the plain walk-up result);
+/// 4. a project above the main tree root.
+///
+/// Step 2 coming before 3 keeps a project that merely contains the worktree folder (a
+/// home directory that is a project, say) from swallowing it. A worktree nested inside
+/// its main project gives the same answer either way.
+///
+/// Returns the project and, when it was found through the main tree, the worktree root.
+pub fn discover_project_root_with(start: &Path, profile: Profile) -> Option<(ProjectRoot, Option<PathBuf>)> {
+    let plain = find_project_root_with(start, profile);
+    let Some(wt) = git_linked_worktree(start) else { return plain.map(|r| (r, None)) };
+    if let Some(r) = plain.as_ref().filter(|r| r.path.starts_with(&wt.root)) {
+        return Some((r.clone(), None));
+    }
+    let start = dunce::canonicalize(start).ok()?;
+    let rel = start.strip_prefix(&wt.root).ok()?;
+    let mut from = wt.main_root.join(rel);
+    while !from.is_dir() && from != wt.main_root {
+        from = from.parent()?.to_path_buf();
+    }
+    let main = find_project_root_with(&from, profile);
+    if let Some(r) = main.as_ref().filter(|r| r.path.starts_with(&wt.main_root)) {
+        return Some((r.clone(), Some(wt.root)));
+    }
+    if let Some(r) = plain {
+        return Some((r, None));
+    }
+    main.map(|r| (r, Some(wt.root)))
+}
+
 /// CLI resolution order (§3.2): `--project` flag → `QUADFLOW_PROJECT_DIR` → walk up
-/// from `cwd` → `project_not_found`. Flag and env name the project root exactly.
+/// from `cwd` → the main working tree's project when `cwd` is in a linked git worktree
+/// → `project_not_found`. Flag and env name the project root exactly.
 pub fn resolve_cli_project(
     flag: Option<&Path>,
     env_project_dir: Option<&str>,
@@ -293,7 +401,7 @@ pub fn resolve_cli_project(
     if let Some(dir) = env_project_dir.filter(|d| !d.trim().is_empty()) {
         return ProjectRoot::open_with(Path::new(dir), profile);
     }
-    find_project_root_with(cwd, profile).ok_or_else(|| {
+    discover_project_root_with(cwd, profile).map(|(root, _)| root).ok_or_else(|| {
         CoreError::project_not_found(format!(
             "no QuadFlow project found in {} or any parent directory",
             cwd.display()
@@ -464,5 +572,177 @@ mod tests {
         }
         let e = resolve_cli_project(Some(tmp.path()), None, &a, Profile::Release).unwrap_err();
         assert_eq!(e.code, crate::error::ErrorCode::ProjectNotFound);
+    }
+
+    /// Hand-written git layout: `<tmp>/main` with a `.git/` dir and a linked worktree
+    /// registered as `w1` whose checkout lives at `wt_dir`.
+    fn fake_worktree(main: &Path, wt_dir: &Path, relative_gitdir: bool) {
+        let admin = main.join(".git").join("worktrees").join("w1");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(main.join(".git").join("config"), "[core]\n\trepositoryformatversion = 0\n\tbare = false\n").unwrap();
+        std::fs::write(admin.join("commondir"), "../..\n").unwrap();
+        std::fs::write(admin.join("gitdir"), format!("{}\n", wt_dir.join(".git").display())).unwrap();
+        std::fs::create_dir_all(wt_dir.join("src").join("deep")).unwrap();
+        let gitdir = if relative_gitdir {
+            pathdiff(wt_dir, &admin)
+        } else {
+            admin.display().to_string()
+        };
+        std::fs::write(wt_dir.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+    }
+
+    /// `to` relative to `from` (both under one temp dir) using `..` segments.
+    fn pathdiff(from: &Path, to: &Path) -> String {
+        let from: Vec<_> = from.components().collect();
+        let to: Vec<_> = to.components().collect();
+        let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+        let mut parts: Vec<String> = vec!["..".into(); from.len() - common];
+        parts.extend(to[common..].iter().map(|c| c.as_os_str().to_string_lossy().to_string()));
+        parts.join("/")
+    }
+
+    fn canon(p: &Path) -> PathBuf {
+        dunce::canonicalize(p).unwrap()
+    }
+
+    #[test]
+    fn worktree_outside_project_resolves_to_main_project() {
+        for relative in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let main = tmp.path().join("proj");
+            let wt = tmp.path().join("proj.slots").join("slot-1");
+            fake_worktree(&main, &wt, relative);
+
+            let info = git_linked_worktree(&wt.join("src").join("deep")).unwrap();
+            assert_eq!(info, GitWorktree { root: canon(&wt), main_root: canon(&main) });
+            // The main tree itself is not a linked worktree.
+            assert_eq!(git_linked_worktree(&main), None);
+
+            // Main tree without config.json: no project inside tmp.
+            let canon_tmp = canon(tmp.path());
+            match resolve_cli_project(None, None, &wt, Profile::Release) {
+                Err(e) => assert_eq!(e.code, crate::error::ErrorCode::ProjectNotFound),
+                Ok(r) => assert!(!r.path.starts_with(&canon_tmp), "{}", r.path.display()),
+            }
+
+            make_project(&main, Profile::Release);
+            for cwd in [wt.clone(), wt.join("src").join("deep")] {
+                let r = resolve_cli_project(None, None, &cwd, Profile::Release).unwrap();
+                assert_eq!(r.path, canon(&main));
+                assert_eq!(r.data_dir(), canon(&main).join(".quadflow"));
+                let (r, via) = discover_project_root_with(&cwd, Profile::Release).unwrap();
+                assert_eq!(r.path, canon(&main));
+                assert_eq!(via, Some(canon(&wt)));
+            }
+            // Profiles stay apart through the redirect too.
+            assert!(discover_project_root_with(&wt, Profile::Dev).is_none_or(|(r, _)| !r.path.starts_with(&canon_tmp)));
+
+            // A project in the main tree's matching subfolder wins over the main root.
+            std::fs::create_dir_all(main.join("src")).unwrap();
+            make_project(&main.join("src"), Profile::Release);
+            let r = resolve_cli_project(None, None, &wt.join("src").join("deep"), Profile::Release).unwrap();
+            assert_eq!(r.path, canon(&main.join("src")));
+
+            // The worktree's own config.json wins over the redirect.
+            make_project(&wt, Profile::Release);
+            let (r, via) = discover_project_root_with(&wt.join("src"), Profile::Release).unwrap();
+            assert_eq!((r.path, via), (canon(&wt), None));
+        }
+    }
+
+    #[test]
+    fn main_tree_project_beats_a_project_around_the_worktree() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outer = tmp.path().join("home");
+        let main = tmp.path().join("repo");
+        let wt = outer.join("work").join("slot");
+        fake_worktree(&main, &wt, false);
+        make_project(&outer, Profile::Release);
+        // Main tree not a project: the enclosing project is still found.
+        assert_eq!(resolve_cli_project(None, None, &wt, Profile::Release).unwrap().path, canon(&outer));
+        make_project(&main, Profile::Release);
+        assert_eq!(resolve_cli_project(None, None, &wt, Profile::Release).unwrap().path, canon(&main));
+    }
+
+    #[test]
+    fn nested_worktree_and_non_git_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let main = tmp.path().join("proj");
+        let wt = main.join(".agent").join("worktrees").join("x");
+        fake_worktree(&main, &wt, true);
+        make_project(&main, Profile::Release);
+        assert_eq!(resolve_cli_project(None, None, &wt, Profile::Release).unwrap().path, canon(&main));
+
+        // Plain folder / plain repo: no redirect.
+        let plain = tmp.path().join("plain");
+        std::fs::create_dir_all(plain.join(".git")).unwrap();
+        assert_eq!(git_linked_worktree(&plain), None);
+        assert_eq!(git_linked_worktree(tmp.path()), None);
+        let canon_tmp = canon(tmp.path());
+        assert!(discover_project_root_with(&plain, Profile::Release).is_none_or(|(r, _)| !r.path.starts_with(&canon_tmp)));
+
+        // Flag and env keep priority over the redirect.
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        make_project(&other, Profile::Release);
+        let r = resolve_cli_project(Some(&other), None, &wt, Profile::Release).unwrap();
+        assert_eq!(r.path, canon(&other));
+        let r = resolve_cli_project(None, Some(other.to_str().unwrap()), &wt, Profile::Release).unwrap();
+        assert_eq!(r.path, canon(&other));
+    }
+
+    #[test]
+    fn unusual_git_layouts_give_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Submodule-style gitdir (no commondir).
+        let sub = tmp.path().join("sub");
+        let modules = tmp.path().join("super").join(".git").join("modules").join("sub");
+        std::fs::create_dir_all(&modules).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join(".git"), format!("gitdir: {}\n", modules.display())).unwrap();
+        assert_eq!(git_linked_worktree(&sub), None);
+        // core.worktree set: not determinable.
+        let main = tmp.path().join("m");
+        let wt = tmp.path().join("w");
+        fake_worktree(&main, &wt, false);
+        assert!(git_linked_worktree(&wt).is_some());
+        std::fs::write(main.join(".git").join("config"), "[core]\n\tworktree = ../elsewhere\n").unwrap();
+        assert_eq!(git_linked_worktree(&wt), None);
+        std::fs::write(main.join(".git").join("config"), "[core]\n\tbare = true\n").unwrap();
+        assert_eq!(git_linked_worktree(&wt), None);
+        // Garbage `.git` file.
+        std::fs::write(wt.join(".git"), "nonsense").unwrap();
+        assert_eq!(git_linked_worktree(&wt), None);
+    }
+
+    /// A real `git worktree add`; skipped when git is unavailable or fails.
+    #[test]
+    fn real_git_worktree_resolves_to_main_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let main = tmp.path().join("repo");
+        std::fs::create_dir_all(&main).unwrap();
+        let git = |args: &[&str], cwd: &Path| {
+            std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(cwd)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        let wt = tmp.path().join("repo.slots").join("slot-1");
+        let ok = git(&["init", "-q"], &main)
+            && git(&["commit", "-q", "--allow-empty", "-m", "init"], &main)
+            && git(&["worktree", "add", "-q", "-b", "slot-1", wt.to_str().unwrap()], &main);
+        if !ok {
+            eprintln!("skipping: git unavailable or `git worktree add` failed");
+            return;
+        }
+        let info = git_linked_worktree(&wt).expect("linked worktree");
+        assert_eq!(info.main_root, canon(&main));
+        make_project(&main, Profile::Release);
+        let (r, via) = discover_project_root_with(&wt, Profile::Release).unwrap();
+        assert_eq!(r.path, canon(&main));
+        assert_eq!(via, Some(canon(&wt)));
     }
 }

@@ -226,6 +226,39 @@ pub fn find_project_root(start: &Path) -> Option<ProjectRoot>;
 - **GUI:** every project-scoped command receives `projectRoot: string`; core resolves it with
   `ProjectRoot::open(path)` which requires `.quadflow/config.json` (else `project_not_found`).
 
+#### 3.2.1 Git worktrees
+
+A linked git worktree (an agent slot like `C:\work\proj.slots\slot-1`, or `.<agent>/worktrees/x`
+inside the project) belongs to the project of its repository's **main working tree**. The CLI's
+walk-up step uses `discover_project_root_with(cwd)` (`paths.rs`), which reads git's own files —
+no `git` process:
+
+1. Walk up from `cwd` to the first `.git`. A `.git` **directory** is a main tree or plain repo: no
+   redirect, ordinary walk-up only. A `.git` **file** (`gitdir: <path>`, relative to the worktree
+   root unless absolute) marks a linked worktree.
+2. The gitdir's `commondir` file (relative to the gitdir) names the shared `.git` dir; the main tree
+   is its parent. Given up (no redirect) when there is no `commondir` (submodules), the common dir
+   isn't named `.git`, its parent has no `.git` directory, or the repo config sets `core.worktree` or
+   `core.bare = true`.
+
+Precedence, first match wins:
+
+1. `--project` flag, then `QUADFLOW_PROJECT_DIR` (unchanged; the GUI sets the env for its PTYs);
+2. a project at or below the worktree root (a worktree with its own `.quadflow/config.json` is its
+   own project) — outside a linked worktree simply the ordinary walk-up;
+3. a project in the main tree: from the same relative subfolder `cwd` has in the worktree (nearest
+   existing ancestor) up to the main tree root;
+4. a project above the worktree root (ordinary walk-up), then one above the main tree root.
+
+Step 3 before 4 keeps a project that merely *contains* the worktree folder (e.g. a home directory
+that is a project) from claiming it. A worktree nested inside its main project resolves to that
+project either way. Only `config.json` presence counts — the app's project registry is not consulted.
+
+**Data is shared, not per worktree:** commands run in a worktree read and write the main project's
+`.quadflow/` (one set of ideas, issues, plans, …). Plugin CLI commands get the same resolved root
+(`QUADFLOW_PROJECT_DIR` for their handler). `quadflow init` still initializes the folder it runs in,
+which makes that worktree its own project.
+
 ### 3.3 Ids
 
 ```rust
