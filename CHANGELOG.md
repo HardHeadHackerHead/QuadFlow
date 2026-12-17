@@ -2,6 +2,19 @@
 
 All notable changes to QuadFlow.
 
+## v2.8.0 — 2026-12-17
+
+- Rite plugin: a signing build signs an already-built rite instead of skipping it (fc5f3a8)
+- Rite plugin: agent chat on Bob's rite (optional) (501725f)
+- Plugins can put their programs on terminals' PATH (plugin API 1.12) (ce2fe94)
+- Agent Chat: find a shown page from its follow-up command lines alone (f326311)
+- Agent Chat: one scrollbar, no stray strip, tables that fit don't scroll (631060a)
+- Agent Chat: pinned pages and composer drafts survive a project switch (219cf0a)
+- GUI tests: Agent Chat's app-wide page store; show from a worktree and outside any project (7eba9ad)
+- Agent Chat 0.6.0: one app-wide page store; show commands work from any folder (a778ddf)
+- CLI: a git worktree of a project resolves to that project (1d1f391)
+- Plugin index: Agent Chat 0.5.0 (dc9bb8c)
+
 ## v2.7.0 — 2026-12-17
 
 - GUI tests: Agent Chat picture-in-picture pins (5cc5f51)
