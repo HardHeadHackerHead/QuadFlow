@@ -5,7 +5,8 @@
 //  2. `quadflow show data <id>` feeds a dashboard (stats + line chart + table + timeline) without a
 //     reload; a kanban gets a new card while the user's own moves stay.
 //  3. Pop out: the page opens in its own tile; an answer submitted there shows answered in the chat.
-//  4. Pins: pinning shows the Pinned strip; the pin persists across a project switch; unpin.
+//  4. Pins: a pinned page floats over the chat (picture-in-picture; agent-chat-pip.test.mjs covers
+//     it in depth); the pin persists across a project switch; unpin from its panel.
 //  5. The Artifacts panel lists the pages as a gallery (pinned first) and the images; "All
 //     sessions" opens the project Gallery with the same pages and images.
 //
@@ -273,27 +274,34 @@ test("pop out: the page in its own tile; an answer submitted there shows in the 
   await shot("live-06-answered-from-tile.png");
 });
 
-test("pins: the Pinned strip, kept across a project switch, unpin", async () => {
+test("pins: the pinned page floats over the chat, kept across a project switch, unpin", async () => {
   const id = ids.dash;
   const c = await revealCard(s, id);
   await c.locator('[data-testid="show-pin"]').click();
-  const chip = s.page.locator(`[data-testid="pinned-chip"][data-page="${id}"]`);
-  await chip.waitFor({ state: "visible", timeout: 10_000 });
-  await waitUntil(async () => (readJson(path.join(renders(), "pins.json"))?.pins ?? []).some((p) => p.id === id), { msg: "pins.json" });
-  await shot("live-07-pinned-strip.png", chatTile());
-  // The CLI pins too.
+  const pip = (pid) => s.page.locator(`[data-testid="agent-chat-pip-card"][data-page="${pid}"]`);
+  await pip(id).waitFor({ state: "visible", timeout: 10_000 });
+  await waitUntil(async () => (readJson(path.join(renders(), "pins.json"))?.pins ?? []).some((p) => p.id === id && !p.by), { msg: "pins.json (a user pin)" });
+  await sleep(600);
+  await shot("live-07-pinned.png", chatTile());
+  // The CLI pins too (an agent pin): the newest pin shows.
   qf(s, ["show", "pin", ids.board], project);
-  await s.page.locator(`[data-testid="pinned-chip"][data-page="${ids.board}"]`).waitFor({ state: "visible", timeout: 10_000 });
+  await pip(ids.board).waitFor({ state: "visible", timeout: 10_000 });
+  assert.equal((readJson(path.join(renders(), "pins.json")).pins.find((p) => p.id === ids.board) ?? {}).by, "agent");
+  assert.equal(await s.page.locator('[data-testid="agent-chat-pip-count"]').first().innerText(), "1/2");
 
   await switchProject(projectB);
   await switchProject(project);
   if (!(await s.page.locator('[data-testid="agent-chat-scroll"]').count())) await openSession();
-  await s.page.locator(`[data-testid="pinned-chip"][data-page="${id}"]`).waitFor({ state: "visible", timeout: 30_000 });
+  await pip(ids.board).waitFor({ state: "visible", timeout: 30_000 });
   await revealCard(s, id);
   assert.equal(await card(s, id).getAttribute("data-pinned"), "1", "the card shows it pinned");
 
-  await s.page.locator(`[data-testid="pinned-chip"][data-page="${ids.board}"] [data-testid="pinned-unpin"]`).click();
-  await waitUntil(async () => (await s.page.locator(`[data-testid="pinned-chip"][data-page="${ids.board}"]`).count()) === 0, { msg: "unpinned" });
+  // Expand the board's card and unpin it there.
+  await pip(ids.board).locator(".qf-ac__pipview").click({ position: { x: 20, y: 20 }, force: true });
+  await waitUntil(async () => (await pip(ids.board).getAttribute("data-big")) === "1", { msg: "expanded" });
+  await pip(ids.board).locator('[data-testid="agent-chat-pip-unpin"]').click();
+  await waitUntil(async () => (await pip(ids.board).count()) === 0, { msg: "unpinned" });
+  await pip(id).waitFor({ state: "visible", timeout: 10_000 });
   assert.deepEqual(readJson(path.join(renders(), "pins.json")).pins.map((p) => p.id), [id]);
 });
 
@@ -358,7 +366,7 @@ async function setTheme(label) {
   await sleep(800);
 }
 
-test("light theme, narrow and wide: the gallery, the panel, live cards and the pinned strip", { timeout: 5 * 60_000 }, async () => {
+test("light theme, narrow and wide: the gallery, the panel, live cards and the pinned page", { timeout: 5 * 60_000 }, async () => {
   const gal = s.page.locator('[data-testid="agent-chat-gallery"]').first();
   for (const theme of ["Light", "Dark"]) {
     await setTheme(theme);
@@ -376,7 +384,7 @@ test("light theme, narrow and wide: the gallery, the panel, live cards and the p
     }
   }
   await s.page.setViewportSize({ width: 1280, height: 900 });
-  // The full window once: chat with the pinned strip, the gallery and the popped-out page.
+  // The full window once: chat with the pinned page, the gallery and the popped-out page.
   await shot("live-22-window.png");
 });
 

@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { launch, REPO_ROOT } from "./harness.mjs";
 import { useFirstPartyPlugins } from "./dev-plugins.mjs";
-import { card, revealCard, makeSessionsRoot, openAgentChat, pageFrame, plainDefaultWorkspace, qf, runFromPalette, shownId, sleep, waitUntil, writeTranscript } from "./agent-chat-fixture.mjs";
+import { card, revealCard, makeSessionsRoot, openAgentChat, pageFrame, paletteInput, plainDefaultWorkspace, qf, shownId, sleep, waitUntil, writeTranscript } from "./agent-chat-fixture.mjs";
 
 const PLUGIN = path.join(REPO_ROOT, "plugins", "agent-chat");
 const PAGES = path.join(PLUGIN, "test", "pages");
@@ -113,7 +113,17 @@ async function checkCard(name) {
 }
 
 async function setTheme(label) {
-  await runFromPalette(s, "Open Settings");
+  // The palette runs the highlighted row: wait until it is "Open Settings" (other providers may
+  // still be filling the list), from the host document rather than a page's frame.
+  await s.eval(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await waitUntil(async () => {
+    if (!(await paletteInput(s).isVisible().catch(() => false))) await s.press("Control+k");
+    if ((await paletteInput(s).inputValue().catch(() => "")) !== "Open Settings") await paletteInput(s).fill("Open Settings");
+    await sleep(250);
+    return s.page.evaluate(() => [...document.querySelectorAll("div.cursor-pointer")].some((r) => r.className.includes("border-vibe-primary") && r.textContent.trim().startsWith("Open Settings")));
+  }, { timeout: 20_000, interval: 300, msg: "'Open Settings' selected" });
+  await s.press("Enter");
+  await paletteInput(s).waitFor({ state: "hidden", timeout: 10_000 });
   const modal = s.page.locator(".max-w-2xl", { has: s.page.locator('h2:has-text("Settings")') });
   await modal.waitFor({ timeout: 10_000 });
   await modal.locator(`button:has-text("${label}")`).first().click();
