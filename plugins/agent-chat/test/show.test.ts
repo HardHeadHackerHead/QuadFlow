@@ -123,6 +123,11 @@ test('parseShowOutput: human and --json output', () => {
   assert.equal(parseShowOutput('error: x.html: no such file'), null)
   // Output cut to the Id line (piped through tail).
   assert.deepEqual(parseShowOutput(`Id: ${id}  (its answer: quadflow show answer ${id})`), { id, title: id, file: null })
+  // Only the follow-up command lines (output cut with tail).
+  assert.deepEqual(parseShowOutput(`  its answer:  quadflow show answer ${id}
+  update it:   quadflow show update ${id} page.html
+  push data:   quadflow show data ${id} data.json
+  (these work from any folder)`), { id, title: id, file: null })
 })
 
 test('renderCandidates: the app-wide store first, then (0.5 pages) project copy, worktree copy under home, id fallback', () => {

@@ -228,6 +228,11 @@ export function parseShowOutput(text: string): ShownPage | null {
     const m = /^Id:\s+(\S+)/.exec(line.trim())
     if (m && isRenderId(m[1])) return { id: m[1], title: m[1], file: null }
   }
+  // Only the printed follow-up commands survived (`… | tail -4`): `quadflow show answer|update|data <id>`.
+  for (const line of lines) {
+    const m = /quadflow\s+show\s+(?:answer|update|data|snapshot|pin|unpin)\s+(\S+)/.exec(line)
+    if (m && isRenderId(m[1])) return { id: m[1], title: m[1], file: null }
+  }
   return null
 }
 
