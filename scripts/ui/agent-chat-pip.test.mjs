@@ -521,6 +521,39 @@ test("prefs per chat: corner, size and pin survive a project switch; a narrow ch
   await pipCard().waitFor({ state: "visible", timeout: 30_000 });
 });
 
+test("expanded at large: the panel and the size come back after a project switch, without a flash", async () => {
+  await pipCard().focus();
+  for (let i = 0; i < 3 && (await s.page.locator('[data-testid="agent-chat-pip"]').getAttribute("data-size")) !== "l"; i++) {
+    await s.press("+");
+    await sleep(200);
+  }
+  await waitUntil(async () => (await s.page.locator('[data-testid="agent-chat-pip"]').getAttribute("data-size")) === "l", { msg: "large" });
+  await expand();
+  const page = await pipCard().getAttribute("data-page");
+  const before = await pipCard().boundingBox();
+  await sleep(700); // prefs are written 400 ms after the last change
+  await switchProject(projectB);
+  await switchProject(project);
+  await openSession();
+  await pipCard().waitFor({ state: "visible", timeout: 30_000 });
+  // It appears in place: no slide or grow animation while it restores.
+  const anim = await pipCard().evaluate((el) => ({ restoring: el.closest('[data-testid="agent-chat-pip"]')?.getAttribute("data-restoring"), animation: getComputedStyle(el).animationName, transition: getComputedStyle(el).transitionDuration }));
+  if (anim.restoring === "1") assert.deepEqual([anim.animation, anim.transition.split(",").every((x) => parseFloat(x) === 0)], ["none", true], JSON.stringify(anim));
+  await waitUntil(async () => (await pipCard().getAttribute("data-big")) === "1", { msg: "still expanded" });
+  assert.equal(await pipCard().getAttribute("data-page"), page, "the same pin");
+  assert.equal(await s.page.locator('[data-testid="agent-chat-pip"]').getAttribute("data-size"), "l", "still large");
+  await settled(pipCard());
+  const after = await pipCard().boundingBox();
+  assert.ok(Math.abs(after.width - before.width) < 4 && Math.abs(after.x - before.x) < 4, `same panel: ${JSON.stringify({ before, after })}`);
+  await shot("pip-62-restored-expanded.png", reader());
+  // Shrink again: that is remembered too.
+  await pipCard().locator('[data-testid="agent-chat-pip-shrink"]').click();
+  await waitUntil(async () => (await pipCard().getAttribute("data-big")) === null, { msg: "shrunk" });
+  await pipCard().focus();
+  await s.press("-");
+  await sleep(700);
+});
+
 async function setTheme(label) {
   await s.eval(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
   await runFromPalette(s, "Open Settings");

@@ -31,6 +31,7 @@ import { NOT_BROWSING, caretAtEdge, promptHistory, stepHistory, type HistoryCurs
 import { contextWindowFor, placeholderFor, sendAction } from '../composer/footer'
 import { Menu, useDismiss, type MenuItem } from '../composer/Menu'
 import { ContextRing, ModePill, ModelPill } from '../composer/Pills'
+import { draftHolds, loadDrafts, peekDraft, saveDraft } from '../composer/drafts'
 import { IconArrowUp, IconAt, IconFile, IconFolder, IconPaperclip, IconPlus, IconQueue, IconSlash, IconSpark, IconStop, IconX } from '../composer/icons'
 
 /** A message that went out: for the optimistic bubble (or the "Queuing…" dock row). */
@@ -131,10 +132,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const { ctx, terminalId, providerId, cwd, transcript, watch, termState, working, notify } = p
   const transcriptRef = useRef(transcript)
   transcriptRef.current = transcript
-  const [text, setText] = useState('')
-  const [caret, setCaret] = useState(0)
-  const [images, setImages] = useState<PendingImage[]>([])
-  const [files, setFiles] = useState<FileChip[]>([])
+  // The unsent draft of this chat comes back after a remount (a project switch; composer/drafts.ts).
+  const [initial] = useState(() => peekDraft<PendingImage>(terminalId))
+  const [text, setText] = useState(() => initial?.text ?? '')
+  const [caret, setCaret] = useState(() => initial?.caret ?? 0)
+  const [images, setImages] = useState<PendingImage[]>(() => initial?.images ?? [])
+  const [files, setFiles] = useState<FileChip[]>(() => initial?.files ?? [])
+  /** The stored draft was looked at: from now on every change is remembered. */
+  const [draftReady, setDraftReady] = useState(() => !!initial)
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [menuOff, setMenuOff] = useState<string | null>(null)
@@ -190,8 +195,40 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     cleanedUp = true
     void cleanupImages(ctx)
   }, [ctx])
-  // Revoke thumbnails on unmount.
-  useEffect(() => () => imagesRef.current.forEach((i) => URL.revokeObjectURL(i.url)), [])
+  // Revoke thumbnails on unmount (not those the remembered draft keeps for the next mount).
+  useEffect(() => () => imagesRef.current.forEach((i) => draftHolds(terminalId, i.id) || URL.revokeObjectURL(i.url)), [])
+
+  // The draft: restored (from storage, after an app restart) and remembered as it changes.
+  useEffect(() => {
+    if (draftReady) return
+    let alive = true
+    void loadDrafts(ctx).then(() => {
+      if (!alive) return
+      const d = peekDraft<PendingImage>(terminalId)
+      const el = area.current
+      if (d && (el?.value ?? '') === '') {
+        setText(d.text)
+        setFiles(d.files)
+        if (d.images.length) setImages(d.images)
+        setCaret(d.caret)
+        requestAnimationFrame(() => area.current?.setSelectionRange(d.caret, d.caret))
+      }
+      setDraftReady(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [ctx, terminalId, draftReady])
+  // The caret where it was (without taking the focus), once the text box is there.
+  const caretPlaced = useRef(!initial)
+  useLayoutEffect(() => {
+    if (caretPlaced.current || !initial || !area.current) return
+    caretPlaced.current = true
+    area.current.setSelectionRange(initial.caret, initial.caret)
+  })
+  useEffect(() => {
+    if (draftReady) saveDraft(ctx, terminalId, { text, caret, files, images, at: Date.now() })
+  }, [ctx, terminalId, draftReady, text, caret, files, images])
   useEffect(() => {
     let alive = true
     ctx.agents

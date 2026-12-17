@@ -60,6 +60,10 @@ typed it there, so the CLI does the work:
 - **Up** in the empty composer takes Claude Code's queued messages back for editing, like Up in the
   CLI (Enter queues them again, **Put back** / Esc restores them); without a queue, Up / Down browse
   your earlier prompts.
+- What you typed and did not send is kept per chat (its terminal): switching projects and back,
+  or closing and reopening the chat view, gives back the text, the caret, the @file chips and the
+  attached images (`src/composer/drafts.ts`; text and chips also survive a restart, in plugin
+  storage). Sending clears it.
 
 Every message shows at once, greyed out, until the agent has it. The dock above the composer holds:
 
@@ -374,7 +378,8 @@ feedback on purpose: agents should not read it during normal work.)
   that way. A pinned page that starts waiting for an answer comes forward by itself and pulses
   amber (not while another one is open in the panel); other live changes flash softly when shown,
   else mark ‹ ›. Settings → Agent Chat → "Pinned pages shown at once" (1 / 2 / 3) stacks them in
-  the same corner. Corner, size, collapsed and the current pin are kept per chat (`<provider>:
+  the same corner. Corner, size, collapsed, the current pin and the pin open in the panel are kept per chat
+  (a project switch and back restores the dock exactly, without animating into place) (`<provider>:
   <session>`, plugin storage, the last 200 chats). Pins are per project, in `pins/<project>.json` of the plugin's
   app-wide data (a project's 0.5 `renders/pins.json` is read until the first change moves it):
   `by: "agent"` for pins the CLI made (they unpin themselves 2.5 s after the user answers the

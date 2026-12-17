@@ -57,7 +57,7 @@ import {
   type PipPrefs,
   type Size2,
 } from './model.ts'
-import { loadPipStore, savePipPrefs } from './prefs.ts'
+import { loadPipStore, pipStore, savePipPrefs } from './prefs.ts'
 
 /** Pins followed for their status at most (the rest show their status once current). */
 const MAX_WATCHED = 12
@@ -91,16 +91,31 @@ export function PipDock(p: PipDockProps) {
   const area = useArea(root)
   const obstacles = useObstacles(root, list.length > 0)
 
-  // Prefs: read once, then per chat.
-  const [prefs, setPrefsState] = useState<PipPrefs | null>(null)
+  // Prefs: read once, then per chat (a chat that changes its key reads the new key's prefs). They
+  // hold everything the dock shows — corner, size, collapsed, the current pin and the pin open in
+  // the panel — so a remount (a project switch and back) restores it exactly.
+  const [held, setHeld] = useState<{ key: string; prefs: PipPrefs } | null>(() => {
+    const st = pipStore()
+    return st && st.chats[key] ? { key, prefs: st.chats[key] } : null
+  })
+  const prefs = held && held.key === key ? held.prefs : null
   useEffect(() => {
     let on = true
     if (!area.w) return
-    void loadPipStore(ctx).then((st) => on && setPrefsState((cur) => cur ?? prefsFor(st, key, area.w)))
+    void loadPipStore(ctx).then((st) => on && setHeld((cur) => (cur && cur.key === key ? cur : { key, prefs: prefsFor(st, key, area.w) })))
     return () => {
       on = false
     }
   }, [ctx, key, area.w > 0])
+  const setPrefsState = useCallback(
+    (f: (cur: PipPrefs | null) => PipPrefs | null) =>
+      setHeld((h) => {
+        const cur = h && h.key === key ? h.prefs : null
+        const next = f(cur)
+        return next ? { key, prefs: next } : h
+      }),
+    [key],
+  )
   const setPrefs = useCallback(
     (patch: Partial<PipPrefs>) =>
       setPrefsState((cur) => {
@@ -109,10 +124,15 @@ export function PipDock(p: PipDockProps) {
         savePipPrefs(ctx, key, next)
         return next
       }),
-    [ctx, key],
+    [ctx, key, setPrefsState],
   )
-
-  const [expanded, setExpanded] = useState<string | null>(null)
+  // A restored dock appears where it was, without sliding or growing into place: no transitions
+  // until its pages measured (or 2.5 s at most).
+  const [restoring, setRestoring] = useState(true)
+  useEffect(() => {
+    const t = window.setTimeout(() => setRestoring(false), 2500)
+    return () => window.clearTimeout(t)
+  }, [])
   const [reports, setReports] = useState<ReadonlyMap<string, PipReport>>(new Map())
   const [seen, setSeen] = useState<ReadonlyMap<string, PinSeen & { answer: { status: string; updatedAt: string } | null }>>(new Map())
   const [badges, setBadges] = useState<ReadonlySet<string>>(new Set())
@@ -120,12 +140,13 @@ export function PipDock(p: PipDockProps) {
   const [pulse, setPulse] = useState<string | null>(null)
   const [liveW, setLiveW] = useState<number | null>(null)
 
+  // The pin open in the panel: kept in the prefs; one that is no longer pinned shows as not open
+  // (not cleared: right after a remount the pins and pages are still loading).
+  const expanded = prefs?.expanded && !prefs.collapsed && list.some((x) => x.id === prefs.expanded) ? prefs.expanded : null
+  const setExpanded = useCallback((id: string | null) => setPrefs({ expanded: id }), [setPrefs])
   const idx = indexOfPin(list, prefs?.current ?? null)
   const shown = useMemo(() => (expanded ? list.filter((x) => x.id === expanded) : visiblePins(list, idx, perView)), [list, idx, perView, expanded])
   const shownIds = useMemo(() => new Set(shown.map((x) => x.id)), [shown])
-  useEffect(() => {
-    if (expanded && !list.some((x) => x.id === expanded)) setExpanded(null)
-  }, [list, expanded])
   // Looking at a pin clears its badge.
   useEffect(() => {
     if (prefs?.collapsed) return
@@ -204,10 +225,9 @@ export function PipDock(p: PipDockProps) {
         if (root.current && getComputedStyle(root.current).visibility === 'hidden') return
         e.preventDefault()
         e.stopPropagation()
-        setExpanded(null)
         setPrefsState((cur) => {
           if (!cur) return cur
-          const next = { ...cur, collapsed: !cur.collapsed }
+          const next = { ...cur, collapsed: !cur.collapsed, expanded: null }
           savePipPrefs(ctx, key, next)
           return next
         })
@@ -215,7 +235,7 @@ export function PipDock(p: PipDockProps) {
     }
     chat.addEventListener('keydown', onKey)
     return () => chat.removeEventListener('keydown', onKey)
-  }, [list.length > 0, ctx, key])
+  }, [list.length > 0, ctx, key, setPrefsState])
 
   const statusOf = (id: string): PinStatus => seen.get(id)?.status ?? 'idle'
   const pageOf = useCallback((pin: Pin): ShownPage => {
@@ -233,6 +253,12 @@ export function PipDock(p: PipDockProps) {
     return (r?.height ?? 360) + (barHeights.current.get(id) || BIG_HEAD) + 2
   }
   const barHeights = useRef(new Map<string, number>())
+  const measured = !!prefs && !!area.w && (list.length === 0 || shown.every((x) => reports.has(x.id)))
+  useEffect(() => {
+    if (!restoring || !measured) return
+    const t = window.setTimeout(() => setRestoring(false), 300)
+    return () => window.clearTimeout(t)
+  }, [restoring, measured])
   const [, bump] = useState(0)
   const panel = expanded ? panelSize(area, panelContent(expanded), obstacles) : null
   const layoutW = panelSize(area, 0, obstacles).w - 2
@@ -340,8 +366,7 @@ export function PipDock(p: PipDockProps) {
   }
 
   const expand = (id: string) => {
-    setPrefs({ current: id })
-    setExpanded(id)
+    setPrefs({ current: id, expanded: id })
     setBadges((b) => (b.has(id) ? new Set([...b].filter((x) => x !== id)) : b))
     window.setTimeout(() => cards.current.get(id)?.focus({ preventScroll: true }), 30)
   }
@@ -353,13 +378,9 @@ export function PipDock(p: PipDockProps) {
   const cycle = (d: 1 | -1) => {
     if (list.length < 2) return
     const next = list[(idx + d + list.length) % list.length]
-    setPrefs({ current: next.id })
-    if (expanded) setExpanded(next.id)
+    setPrefs(expanded ? { current: next.id, expanded: next.id } : { current: next.id })
   }
-  const collapse = () => {
-    setExpanded(null)
-    setPrefs({ collapsed: true })
-  }
+  const collapse = () => setPrefs({ collapsed: true, expanded: null })
   const restore = () => setPrefs({ collapsed: false })
 
   const onCardKey = (id: string, e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -406,7 +427,7 @@ export function PipDock(p: PipDockProps) {
   const watched = list.slice(0, MAX_WATCHED)
   const watchers = watched.map((pin) => <PinWatcher key={pin.id} ctx={ctx} page={pageOf(pin)} env={{ projectRoot, home: p.home }} onSeen={onSeen} />)
   const dock = (children: ReactNode, attrs: Record<string, string | undefined> = {}) => (
-    <div ref={root} className="qf-ac__pipdock" data-testid="agent-chat-pip" data-corner={prefs?.corner} data-size={prefs?.size} {...attrs}>
+    <div ref={root} className="qf-ac__pipdock" data-testid="agent-chat-pip" data-corner={prefs?.corner} data-size={prefs?.size} data-restoring={restoring ? '1' : undefined} {...attrs}>
       {watchers}
       {children}
     </div>

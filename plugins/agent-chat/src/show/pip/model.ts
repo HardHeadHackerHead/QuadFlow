@@ -284,6 +284,8 @@ export interface PipPrefs {
   collapsed: boolean
   /** The pin shown (its id), or null for the first. */
   current: string | null
+  /** The pin open in the panel (its id), or null: kept so a remount (a project switch) restores it. */
+  expanded?: string | null
 }
 
 /** Remembered chats at most (the least recently used go first). */
@@ -309,7 +311,9 @@ export function parsePrefs(v: unknown): PipPrefs | null {
   const corner = asCorner(v.corner)
   const size = asSize(v.size)
   if (!corner || !size) return null
-  return { corner, size, collapsed: v.collapsed === true, current: typeof v.current === 'string' ? v.current : null }
+  const p: PipPrefs = { corner, size, collapsed: v.collapsed === true, current: typeof v.current === 'string' ? v.current : null }
+  if (typeof v.expanded === 'string' && !p.collapsed) p.expanded = v.expanded
+  return p
 }
 
 export function parseStore(v: unknown): PipStore {

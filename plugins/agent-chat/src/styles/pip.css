@@ -440,3 +440,11 @@
     animation: none;
   }
 }
+
+/* A dock restored after a remount (a project switch) appears in place: no slide, grow or fade. */
+.qf-ac__pipdock[data-restoring] .qf-ac__pip,
+.qf-ac__pipdock[data-restoring] .qf-ac__pip *,
+.qf-ac__pipdock[data-restoring] .qf-ac__pippill {
+  transition: none !important;
+  animation: none !important;
+}
