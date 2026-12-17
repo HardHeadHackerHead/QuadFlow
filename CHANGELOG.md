@@ -2,6 +2,17 @@
 
 All notable changes to QuadFlow.
 
+## v2.9.0 — 2026-12-17
+
+- GUI tests: an agent started where rite is on gets its hooks file and a badge (bf6ddac)
+- Rite 0.3.0: agents are told about their messages; badges; cleanup (8167b07)
+- Claude Code 1.5.0: takes plugin settings with --settings (API 1.13) (1ecfd81)
+- Plugin API 1.13: agent launch settings and tile badges (357f6fb)
+- Rite: one toast per message (cea4191)
+- Rite 0.2.0: redesigned tile (UX review) (d31fca3)
+- Plugin index: Rite 0.1.0, Claude Code 1.4.0, Agent Chat 0.6.0 (4dcd256)
+- plugin-build: pack the folders terminalEnvironment puts on PATH (2408d7b)
+
 ## v2.8.0 — 2026-12-17
 
 - Rite plugin: a signing build signs an already-built rite instead of skipping it (fc5f3a8)
