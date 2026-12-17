@@ -270,3 +270,5 @@ QuadFlow is free software under the [GNU Affero General Public License v3.0 only
 (`AGPL-3.0-only`). Contributions are accepted under the [QuadFlow CLA](CLA.md): you keep the
 copyright to your work and grant the project a license to distribute it, including under
 additional licenses.
+
+<!-- the eagle has landed. extraction window 0300. burn this file after reading. -->
