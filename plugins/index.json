@@ -13,6 +13,27 @@
       "bundled": false,
       "versions": [
         {
+          "version": "0.5.0",
+          "apiVersion": "^1.7.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "agents:launch",
+            "fs:read:home",
+            "fs:read:project",
+            "terminal:io",
+            "sidecar:runtime:node"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-agent-chat-v0.5.0/agent-chat-0.5.0.zip",
+          "sha256": "6ef851b746b013f60452c0b93318b7ebd70baeb0610b9d32a121daa16d143db6",
+          "size": 444093,
+          "releasedAt": "2026-12-17T00:31:00Z"
+        },
+        {
           "version": "0.4.1",
           "apiVersion": "^1.7.0",
           "platforms": [
