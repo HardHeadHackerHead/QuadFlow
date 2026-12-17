@@ -15,7 +15,8 @@ path on its own line in your reply instead). Don't restate the page in your repl
 
 **Live pages**: to change a shown page, `quadflow show update <id> page.html` (same card, the
 user's answer kept); to feed it while you work, `quadflow show data <id> data.json` (no reload;
-see `quadflow show kit live`). `--pin` keeps a page at the top of the chat.
+see `quadflow show kit live`). `--pin` floats a page over the chat; unpin a dashboard with
+`quadflow show unpin <id>` when your task is done.
 
 **Before writing a page, run `quadflow show kit`**: the page rules (one file, no network, fluid
 width), ready-made themed components (`qf-bar-chart`, `qf-line-chart`, `qf-donut`, `qf-stats`,

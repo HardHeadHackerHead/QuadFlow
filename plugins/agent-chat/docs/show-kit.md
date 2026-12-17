@@ -161,6 +161,21 @@ a value as text. Your own script: `qf.data` (the merged data) and the `qf:data` 
 
 `quadflow show data <id> '{"passed": 41, "progress": {"labels": ["0s", "10s"], "values": [0, 41]}, "status": "running"}'`
 
+### Pinned pages
+
+`quadflow show page.html --pin` (or `quadflow show pin <id>`) floats the page over the chat that
+showed it: a small live card in a corner (picture-in-picture) that the user keeps in view while
+the chat scrolls on, and opens to answer. The card shows the top of the page; put `data-qf-pip` on
+the one element that matters (a `qf-stats` row, a progress bar, a status line) and it shows just
+that, scaled to fit:
+
+```html
+<qf-stats data-qf-pip>…</qf-stats>
+```
+
+A pin you made unpins itself once the user answers its page. Unpin a dashboard yourself with
+`quadflow show unpin <id>` when the task it followed is done; never unpin the user's own pins.
+
 ## Theme
 
 The page is styled like the chat in light and dark. For your own CSS use these variables (on

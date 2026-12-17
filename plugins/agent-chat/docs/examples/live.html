@@ -7,8 +7,9 @@
     quadflow show data <id> results.json                  (a file works too; objects are merged)
   Each component takes the data key named in data-from, or the key named like its id / name.
   To change the page itself, edit the file and run: quadflow show update <id> live.html
+  Pinned (--pin), the floating card shows the element marked data-qf-pip: the headline numbers.
 -->
-<qf-stats>
+<qf-stats data-qf-pip>
   <qf-stat data-from="passed" label="Passed" value="0" good="up"></qf-stat>
   <qf-stat data-from="failed" label="Failed" value="0" good="down"></qf-stat>
   <qf-stat id="duration" label="Duration" value="–"></qf-stat>

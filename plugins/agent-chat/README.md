@@ -350,9 +350,26 @@ feedback on purpose: agents should not read it during normal work.)
   (`page`, state `{ page: { id, title, file, projectRoot } }`), next to the terminals, or in the
   flyout. The same page in several places shares one answer, feedback, pin and live state. Opened
   from the Tools menu, the tile offers the project's pinned and recent pages.
-- **Pins.** The pin on a card (or `quadflow show <file> --pin`, `quadflow show pin|unpin <id>`)
-  keeps a page handy: a **Pinned** strip at the top of the chat that showed it (jump, pop out,
-  unpin) and first in the galleries. Pins are per project, in `renders/pins.json`.
+- **Pins: picture-in-picture.** The pin on a card (or `quadflow show <file> --pin`, `quadflow show
+  pin|unpin <id>`) floats the page over the chat that showed it as a small live card in a corner
+  (the real page in its frame, scaled; it updates with `show update` / `show data`). It shows the
+  top of the page, or the element marked `data-qf-pip`. Drag it anywhere: it snaps to the nearest
+  corner and steps around what floats over the chat (Jump to latest, a page's sticky answer bar,
+  the find bar, the minimap; it lives above the composer and the approval dock, so never covers
+  them); arrow keys move it too. Resize with the grip on its inner corner or + / − (small, medium,
+  large). ‹ › cycle the chat's pins; click the page to grow it in place into a panel where it is
+  fully interactive (answers, forms, kit inputs, feedback) with shrink (Esc), pop out, fullscreen,
+  show it in the chat, "Show in all chats" and unpin. "–" (or Alt+P anywhere in the chat) collapses
+  it to a pill ("● 3 pinned", the dot shows the most urgent pin); chats narrower than 520 px start
+  that way. A pinned page that starts waiting for an answer comes forward by itself and pulses
+  amber (not while another one is open in the panel); other live changes flash softly when shown,
+  else mark ‹ ›. Settings → Agent Chat → "Pinned pages shown at once" (1 / 2 / 3) stacks them in
+  the same corner. Corner, size, collapsed and the current pin are kept per chat (`<provider>:
+  <session>`, plugin storage, the last 200 chats). Pins are per project, in `renders/pins.json`:
+  `by: "agent"` for pins the CLI made (they unpin themselves 2.5 s after the user answers the
+  page) and `allChats` for pins shown in every chat of the project; the user's own pins stay until
+  unpinned. Pinned pages also come first in the galleries. Geometry, attention rules and the prefs
+  model are pure (`src/show/pip/model.ts`, `test/pip.test.ts`).
 - **Artifacts panel** (the header's box button): this session's **Pages** as a gallery of live
   thumbnails (pinned first, answered / waiting / draft / live / 👍👎 badges, search and filters;
   click to jump to it, pop out, pin), **Images** (pasted, returned by tools, image files the agent
