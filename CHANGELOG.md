@@ -2,6 +2,35 @@
 
 All notable changes to QuadFlow.
 
+## v2.7.0 — 2026-12-17
+
+- GUI tests: Agent Chat picture-in-picture pins (5cc5f51)
+- Agent Chat docs: pinned pages float over the chat; data-qf-pip; agents unpin dashboards (4a78e64)
+- Agent Chat: pinned pages as picture-in-picture over the chat (64f7c45)
+- Agent Chat: pins know who pinned them and where they show (7605993)
+- GUI tests: Agent Chat live pages, pop-out, pins and galleries (d1b1b2c)
+- Agent Chat: pop out and pin pages; a gallery of pages, images and links (72ae54a)
+- Agent Chat: live pages (`show update`, `show data`) and one live-data convention for the kit (e796456)
+- Agent Chat: a step-by-step page with no saved answer starts at step 1 (eebfc06)
+- Agent Chat docs: warnings, snapshots, steps and qf-question (00db4c1)
+- Agent Chat: a standing test set of messy agent pages, checked in the real chat (9733682)
+- Agent Chat: 👍 / 👎 and a note on shown pages, kept by QuadFlow for review (9aea472)
+- Agent Chat: check every shown page; `show snapshot` renders it like the chat; `show feedback` (f6ee613)
+- Agent Chat pages: a header, step-by-step forms and qf-question by default (657c1c4)
+- Agent Chat: page forms look right with long options, inline code and after submit (cc04996)
+- Agent Chat: short show docs in the agent context; `quadflow show kit` prints the reference and example pages (9f1be13)
+- Agent Chat: `show answer --wait` stops when the shell that ran it is gone (5c83625)
+- Agent Chat docs: styled forms and the page components (cf75f2d)
+- Agent Chat: clear post-submit confirmation; "Tell the agent" after a stopped wait (ce9135b)
+- Agent Chat: styled forms and a component kit for `quadflow show` pages (961059f)
+- Agent Chat: `show answer` is not a page; find a page by its Id line alone (a203391)
+- GUI harness: Agent Chat page answers end to end (e60f1a5)
+- Shell: attention announcements end with their item (77596e9)
+- Agent Chat 0.5.0: answers to `quadflow show` pages (750e901)
+- Shell: project attention badge in the sidebar and a "Go there" toast (2674349)
+- Project attention items and fs projectRoot (plugin API 1.11) (0ba8a82)
+- Plugin index: Snitch 1.1.0 (1c963b8)
+
 ## v2.6.0 — 2026-12-16
 
 - Snitch: HTML reports (styled view in a sandboxed frame, paired with the Markdown twin) (ebaf948)
