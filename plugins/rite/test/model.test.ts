@@ -9,6 +9,7 @@ import {
   rows,
   tokens,
   dmChannel,
+  dmPair,
   dmPeer,
   folderName,
   initials,
@@ -42,6 +43,12 @@ test('DM channels are named like rite names them and read from either side', () 
   assert.ok(!isMyDm('_dm_bold-raven_quiet-otter', 'dhack'))
   assert.equal(sendTarget('_dm_dhack_quiet-otter', 'dhack'), '@quiet-otter')
   assert.equal(sendTarget('quadcode', 'dhack'), 'quadcode')
+})
+
+test('a DM channel names its two agents', () => {
+  assert.deepEqual(dmPair('_dm_bold-raven_quiet-otter'), ['bold-raven', 'quiet-otter'])
+  assert.equal(dmPair('general'), null)
+  assert.equal(dmPair('_dm_x'), null)
 })
 
 test('the project channel is a valid rite channel name, from the folder', () => {
@@ -80,6 +87,7 @@ test('channels: project first, then general, then by activity; only my DMs; no c
   )
   assert.deepEqual(sorted.channels.map((c) => c.name), ['quadcode', 'general', 'other', 'older'])
   assert.deepEqual(sorted.dms.map((c) => c.name), ['_dm_dhack_quiet-otter'])
+  assert.deepEqual(sorted.others.map((c) => c.name), ['_dm_bold-raven_quiet-otter'])
 })
 
 test('replies are grouped under the message they answer, even nested', () => {

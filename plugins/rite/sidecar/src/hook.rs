@@ -113,8 +113,13 @@ fn waiting_for(rite: &PathBuf, agent: &str) -> Option<Vec<Waiting>> {
 fn addressed_to(inbox: &Value, agent: &str) -> Vec<Waiting> {
     let mut out = Vec::new();
     for ch in inbox.get("channels").and_then(Value::as_array).into_iter().flatten() {
-        let is_dm = ch.get("is_dm").and_then(Value::as_bool).unwrap_or(false);
         let name = ch.get("channel").and_then(Value::as_str).unwrap_or_default();
+        // rite lists every DM channel, other agents' too (`is_dm` is true for them): only a DM the
+        // agent is part of is for it.
+        let is_dm = name.starts_with("_dm_");
+        if is_dm && !(name.starts_with(&format!("_dm_{agent}_")) || name.ends_with(&format!("_{agent}"))) {
+            continue;
+        }
         for m in ch.get("messages").and_then(Value::as_array).into_iter().flatten() {
             let from = m.get("agent").and_then(Value::as_str).unwrap_or_default();
             let Some(id) = m.get("id").and_then(Value::as_str) else { continue };
@@ -251,6 +256,9 @@ mod tests {
             { "channel": "_dm_a_swift-falcon", "is_dm": true, "messages": [
                 { "id": "01A", "agent": "a", "body": "hi" },
                 { "id": "01B", "agent": "swift-falcon", "body": "my own" }
+            ]},
+            { "channel": "_dm_a_b", "is_dm": true, "messages": [
+                { "id": "01X", "agent": "a", "body": "between others" }
             ]},
             { "channel": "app", "is_dm": false, "messages": [
                 { "id": "01C", "agent": "b", "body": "@swift-falcon look", "mentions": ["swift-falcon"] },

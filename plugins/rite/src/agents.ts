@@ -9,7 +9,7 @@
  * is an agent to watch.
  */
 import type { AgentLaunchedWith, PluginContext } from '@quadflow/plugin-api'
-import { dmChannel, isSystem, mentions, type RiteMessage } from './model'
+import { dmChannel, isMyDm, isSystem, mentions, type RiteMessage } from './model'
 import { rite, start, useRite } from './store'
 
 const POLL_MS = 10_000
@@ -84,7 +84,7 @@ async function sync(ctx: PluginContext): Promise<void> {
 /** Unread direct messages and mentions for `agent`. */
 async function unreadFor(ctx: PluginContext, agent: string): Promise<number> {
   try {
-    const inbox = await rite<{ channels?: { is_dm?: boolean; messages?: RiteMessage[] }[] }>(
+    const inbox = await rite<{ channels?: { channel: string; messages?: RiteMessage[] }[] }>(
       ctx,
       ['inbox', '--all', '--limit-per-channel', '50'],
       { as: agent },
@@ -93,7 +93,8 @@ async function unreadFor(ctx: PluginContext, agent: string): Promise<number> {
     for (const ch of inbox.channels ?? []) {
       for (const m of ch.messages ?? []) {
         if (m.agent === agent || isSystem(m)) continue
-        if (ch.is_dm || mentions(m, agent)) n++
+        // rite lists every DM channel, other agents' too: only the agent's own count.
+        if (isMyDm(ch.channel, agent) || (!ch.channel.startsWith('_dm_') && mentions(m, agent))) n++
       }
     }
     return n

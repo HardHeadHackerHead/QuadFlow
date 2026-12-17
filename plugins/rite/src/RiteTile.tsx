@@ -18,8 +18,10 @@ import {
   MODULE,
   colorSlots,
   dmChannel,
+  dmPair,
   dmPeer,
   folderName,
+  isMyDm,
   initials,
   isSystem,
   mentions,
@@ -279,6 +281,26 @@ export default function RiteTile({ ctx, instance, setState }: TileProps) {
                 })}
               </NavGroup>
             )}
+            {listed.others.length > 0 && (
+              <NavGroup label="Between agents" narrow={layout === 'narrow'}>
+                {listed.others.map((c) => {
+                  const [a, b] = dmPair(c.name) ?? [c.name, '']
+                  return (
+                    <ChannelRow
+                      key={c.name}
+                      name={c.name}
+                      label={b ? `${a} ↔ ${b}` : a}
+                      avatar={<PairAvatar a={a} b={b} color={color} />}
+                      active={selected === c.name}
+                      onClick={() => select(c.name)}
+                      unread={unread[c.name] ?? 0}
+                      mentions={0}
+                      title={b ? `Direct messages between ${a} and ${b} (read only)` : undefined}
+                    />
+                  )
+                })}
+              </NavGroup>
+            )}
           </nav>
 
           <Stream ctx={ctx} channel={selected} me={me} messages={history[selected]} color={color} />
@@ -329,6 +351,7 @@ function ChannelRow(p: {
   avatar?: ReactNode
   hint?: string
   strong?: boolean
+  title?: string
 }) {
   const unreadAny = p.unread > 0 || p.mentions > 0
   return (
@@ -336,7 +359,7 @@ function ChannelRow(p: {
       className={`qf-rite__ch${p.active ? ' is-active' : ''}${unreadAny ? ' is-unread' : ''}`}
       onClick={p.onClick}
       data-channel={p.name}
-      title={p.hash ? `#${p.label}` : `Direct messages with ${p.label}`}
+      title={p.title ?? (p.hash ? `#${p.label}` : `Direct messages with ${p.label}`)}
     >
       {p.avatar ?? <span className="qf-rite__hash">#</span>}
       <span className="qf-rite__ch-label">{p.label}</span>
@@ -351,6 +374,15 @@ function ChannelRow(p: {
         </span>
       ) : null}
     </button>
+  )
+}
+
+function PairAvatar({ a, b, color }: { a: string; b: string; color: (n: string) => number }) {
+  return (
+    <span className="qf-rite__pair" aria-hidden="true">
+      <Avatar name={a} slot={color(a)} size="xs" />
+      {b && <Avatar name={b} slot={color(b)} size="xs" />}
+    </span>
   )
 }
 
@@ -417,8 +449,10 @@ function Stream(p: { ctx: PluginContext; channel: string; me: string; messages: 
   const box = useRef<HTMLTextAreaElement>(null)
   const grouped = useMemo(() => threads(messages ?? []), [messages])
   const roots = useMemo(() => rows(grouped.map((t) => t.root)), [grouped])
-  const peer = dmPeer(channel, me)
-  const title = peer ? `@${peer}` : `#${channel}`
+  // A DM between two other agents: readable, but not yours to post in.
+  const pair = isMyDm(channel, me) ? null : dmPair(channel)
+  const peer = pair ? null : dmPeer(channel, me)
+  const title = pair ? `${pair[0]} ↔ ${pair[1]}` : peer ? `@${peer}` : `#${channel}`
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -466,9 +500,17 @@ function Stream(p: { ctx: PluginContext; channel: string; me: string; messages: 
   return (
     <section className="qf-rite__stream" aria-label={title}>
       <div className="qf-rite__chead">
-        {peer ? <Avatar name={peer} slot={color(peer)} size="xs" /> : <span className="qf-rite__hash">#</span>}
-        <b>{peer ?? channel}</b>
-        <span className="qf-rite__muted qf-rite__chead-sub">{peer ? 'direct messages' : `${grouped.length} ${grouped.length === 1 ? 'thread' : 'threads'}`}</span>
+        {pair ? (
+          <PairAvatar a={pair[0]} b={pair[1]} color={color} />
+        ) : peer ? (
+          <Avatar name={peer} slot={color(peer)} size="xs" />
+        ) : (
+          <span className="qf-rite__hash">#</span>
+        )}
+        <b>{pair ? title : peer ?? channel}</b>
+        <span className="qf-rite__muted qf-rite__chead-sub">
+          {pair ? 'between agents · read only' : peer ? 'direct messages' : `${grouped.length} ${grouped.length === 1 ? 'thread' : 'threads'}`}
+        </span>
       </div>
       <div className="qf-rite__msgs" data-testid="rite-messages">
         {!messages && (
@@ -491,11 +533,11 @@ function Stream(p: { ctx: PluginContext; channel: string; me: string; messages: 
                   <span>{r.day}</span>
                 </div>
               )}
-              <Message m={t.root} me={me} continues={r.continues} slot={color(t.root.agent)} onReply={() => reply(t.root)} />
+              <Message m={t.root} me={me} continues={r.continues} slot={color(t.root.agent)} onReply={pair ? undefined : () => reply(t.root)} />
               {t.replies.length > 0 && (
                 <div className="qf-rite__replies">
                   {rows(t.replies).map((rr) => (
-                    <Message key={rr.m.id} m={rr.m} me={me} continues={rr.continues} slot={color(rr.m.agent)} onReply={() => reply(t.root)} small />
+                    <Message key={rr.m.id} m={rr.m} me={me} continues={rr.continues} slot={color(rr.m.agent)} onReply={pair ? undefined : () => reply(t.root)} small />
                   ))}
                 </div>
               )}
@@ -505,6 +547,12 @@ function Stream(p: { ctx: PluginContext; channel: string; me: string; messages: 
         <div ref={end} />
       </div>
       {error && <div className="qf-rite__error">{error}</div>}
+      {pair ? (
+        <div className="qf-rite__observer" data-testid="rite-observer">
+          A private conversation between <b>{pair[0]}</b> and <b>{pair[1]}</b>. You can read it; to join in, message
+          either of them directly or post in the project channel.
+        </div>
+      ) : (
       <div className="qf-rite__composer">
         {replyTo && (
           <div className="qf-rite__replying">
@@ -535,11 +583,12 @@ function Stream(p: { ctx: PluginContext; channel: string; me: string; messages: 
           as <b>{me}</b> · Enter to send · Shift+Enter for a new line
         </div>
       </div>
+      )}
     </section>
   )
 }
 
-function Message({ m, me, continues, slot, onReply, small }: { m: RiteMessage; me: string; continues: boolean; slot: number; onReply: () => void; small?: boolean }) {
+function Message({ m, me, continues, slot, onReply, small }: { m: RiteMessage; me: string; continues: boolean; slot: number; onReply?: () => void; small?: boolean }) {
   if (isSystem(m)) {
     return (
       <div className="qf-rite__sys" title={new Date(m.ts).toLocaleString()}>
@@ -586,9 +635,11 @@ function Message({ m, me, continues, slot, onReply, small }: { m: RiteMessage; m
           )}
         </div>
       </div>
-      <button className="qf-rite__reply" onClick={onReply} title="Reply in thread" aria-label={`Reply to ${m.agent}`}>
+      {onReply && (
+        <button className="qf-rite__reply" onClick={onReply} title="Reply in thread" aria-label={`Reply to ${m.agent}`}>
         <ReplyIcon />
       </button>
+      )}
     </div>
   )
 }

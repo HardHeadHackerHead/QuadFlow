@@ -63,6 +63,13 @@ export function dmPeer(name: string, me: string): string | null {
   return rest.replace('_', ' ↔ ')
 }
 
+/** The two agents of DM channel `name` (`_dm_<a>_<b>`), `null` for a regular channel. */
+export function dmPair(name: string): [string, string] | null {
+  if (!name.startsWith('_dm_')) return null
+  const parts = name.slice(4).split('_')
+  return parts.length === 2 && parts[0] && parts[1] ? [parts[0], parts[1]] : null
+}
+
 /** Is `name` a DM that `me` takes part in? */
 export function isMyDm(name: string, me: string): boolean {
   return name.startsWith('_dm_') && (name.startsWith(`_dm_${me}_`) || name.endsWith(`_${me}`))
@@ -102,21 +109,23 @@ export function isSystem(m: RiteMessage): boolean {
 
 /**
  * The channels to list, in order: the project's channel, `general`, other channels by recent
- * activity; then `me`'s DMs by activity. Other agents' DMs and rite's own `claims` log are left
- * out (the claims panel shows claims).
+ * activity; then `me`'s DMs by activity; then the DMs between other agents (`others`), which the
+ * person running QuadFlow can read but not post in. rite's own `claims` log is left out (the
+ * people panel shows claims).
  */
 export function sortChannels(
   channels: RiteChannel[],
   me: string,
   project: string | null,
-): { channels: RiteChannel[]; dms: RiteChannel[] } {
+): { channels: RiteChannel[]; dms: RiteChannel[]; others: RiteChannel[] } {
   const recent = (a: RiteChannel, b: RiteChannel) => (b.last_activity ?? '').localeCompare(a.last_activity ?? '')
   const rank = (c: RiteChannel) => (c.name === project ? 0 : c.name === 'general' ? 1 : 2)
   const regular = channels
     .filter((c) => !c.name.startsWith('_dm_') && c.name !== 'claims')
     .sort((a, b) => rank(a) - rank(b) || recent(a, b))
   const dms = channels.filter((c) => isMyDm(c.name, me)).sort(recent)
-  return { channels: regular, dms }
+  const others = channels.filter((c) => c.name.startsWith('_dm_') && !isMyDm(c.name, me)).sort(recent)
+  return { channels: regular, dms, others }
 }
 
 export interface Thread {

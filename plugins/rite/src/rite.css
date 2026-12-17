@@ -835,3 +835,24 @@
   color: #fff;
   background: rgb(var(--qf-error));
 }
+
+/* DMs between other agents: two stacked avatars, and a read-only note instead of the composer. */
+.qf-rite__pair {
+  display: inline-flex;
+  flex: none;
+}
+.qf-rite__pair .qf-rite__avatar + .qf-rite__avatar {
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px rgb(var(--qf-bg));
+}
+.qf-rite__observer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--rite-line);
+  font-size: 12px;
+  color: rgb(var(--qf-text-muted));
+  background: var(--rite-softer);
+}
+.qf-rite__observer b {
+  color: rgb(var(--qf-text));
+  font-weight: 600;
+}
