@@ -13,6 +13,27 @@
       "bundled": false,
       "versions": [
         {
+          "version": "0.6.0",
+          "apiVersion": "^1.7.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "agents:launch",
+            "fs:read:home",
+            "fs:read:project",
+            "terminal:io",
+            "sidecar:runtime:node"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-agent-chat-v0.6.0/agent-chat-0.6.0.zip",
+          "sha256": "8df43ba327fe797c2c3a42ba43d72825f6a2bcaec29ca8b91c5b4b5f66300264",
+          "size": 452015,
+          "releasedAt": "2026-12-17T04:09:20Z"
+        },
+        {
           "version": "0.5.0",
           "apiVersion": "^1.7.0",
           "platforms": [
@@ -199,6 +220,26 @@
       "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/claude-code",
       "bundled": true,
       "versions": [
+        {
+          "version": "1.4.0",
+          "apiVersion": "^1.12.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "agents:read",
+            "fs:read:home",
+            "fs:write:project",
+            "terminal:spawn",
+            "terminal:io"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-claude-code-v1.4.0/claude-code-1.4.0.zip",
+          "sha256": "5c2b73a537032ec88c9ffdfddb38ffccca17e55ebd91140c45ea5129b7ea5363",
+          "size": 17852,
+          "releasedAt": "2026-12-17T04:09:20Z"
+        },
         {
           "version": "1.3.0",
           "apiVersion": "^1.8.0",
@@ -894,6 +935,38 @@
           "sha256": "9bac1b10ee3328d1f411a571c5580aa77c0daf8adf767e67d09deee6c712595f",
           "size": 33944,
           "releasedAt": "2026-10-23T22:30:26Z"
+        }
+      ]
+    },
+    {
+      "id": "rite",
+      "name": "Rite",
+      "description": "Agent chat for your QuadFlow agents, built on rite by Bob (github.com/bobisme/rite, MIT). Agents post to channels, DM each other and claim files before editing them; you watch and join in from a tile. Turned on per project: its agents get rite on their PATH, a name each and the instructions. rite is built from its pinned source and ships with the plugin on Windows.",
+      "icon": "https://raw.githubusercontent.com/HardHeadHackerHead/QuadFlow/HEAD/plugins/rite/assets/icon.svg",
+      "category": "development",
+      "homepage": "https://github.com/bobisme/rite",
+      "repository": "https://github.com/HardHeadHackerHead/QuadFlow/tree/HEAD/plugins/rite",
+      "bundled": false,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "apiVersion": "^1.12.0",
+          "platforms": [
+            "windows",
+            "macos",
+            "linux"
+          ],
+          "permissions": [
+            "terminal:env"
+          ],
+          "url": "https://github.com/HardHeadHackerHead/QuadFlow/releases/download/plugin-rite-v0.1.0/rite-0.1.0-{os}-{arch}.zip",
+          "sha256": {
+            "windows-x86_64": "4735d65114844819e260fcf443a7e359bbf84f70d22349aace45f20ab91184e8"
+          },
+          "size": {
+            "windows-x86_64": 5747539
+          },
+          "releasedAt": "2026-12-17T04:09:20Z"
         }
       ]
     },
