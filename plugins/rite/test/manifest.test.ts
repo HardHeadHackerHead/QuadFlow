@@ -45,3 +45,23 @@ test('no rite source in the plugin', () => {
   const files = walk(root).map((f) => f.slice(root.length + 1).replace(/\\/g, '/'))
   assert.ok(!files.some((f) => f.endsWith('.rs') && !f.startsWith('sidecar/')), files.join('\n'))
 })
+
+test('agent hooks: same switch, every hook runs the staged sidecar quietly', () => {
+  const al = c.agentLaunch
+  assert.equal(al.requires, c.terminalEnvironment.requires)
+  assert.ok(manifest.permissions.includes('agents:settings'))
+  assert.deepEqual(al.programs, ['bin/rite-sidecar', 'bin/rite/rite'])
+  const s = al.providers['claude-code'].settings
+  assert.equal(s.env.RITE_AGENT, '{agentName}')
+  assert.equal(s.env.RITE_HOOK_RITE, '{program:bin/rite/rite}')
+  assert.equal(s.env.RITE_HOOK_HOLD, '{setting:holdForMessages}')
+  assert.ok(c.settings.properties.holdForMessages.default === false)
+  const events: Record<string, string> = { UserPromptSubmit: 'prompt', PostToolUse: 'tool', Stop: 'stop', SessionEnd: 'end' }
+  assert.deepEqual(Object.keys(s.hooks).sort(), Object.keys(events).sort())
+  for (const [event, arg] of Object.entries(events)) {
+    const [h] = s.hooks[event][0].hooks
+    assert.equal(h.type, 'command')
+    assert.equal(h.command, `"{program:bin/rite-sidecar}" hook ${arg}`)
+    assert.ok(h.timeout > 0 && h.timeout <= 10)
+  }
+})

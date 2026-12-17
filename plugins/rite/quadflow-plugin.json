@@ -2,17 +2,30 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "rite",
   "name": "Rite",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Agent chat for your QuadFlow agents, built on rite by Bob (github.com/bobisme/rite, MIT). Agents post to channels, DM each other and claim files before editing them; you watch and join in from a tile. Turned on per project: its agents get rite on their PATH, a name each and the instructions. rite is built from its pinned source and ships with the plugin on Windows.",
-  "author": { "name": "QuadFlow" },
+  "author": {
+    "name": "QuadFlow"
+  },
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/bobisme/rite",
   "icon": "assets/icon.svg",
   "category": "development",
-  "apiVersion": "^1.12.0",
-  "platforms": ["windows", "macos", "linux"],
-  "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
-  "activation": ["onTile", "onCommand"],
+  "apiVersion": "^1.13.0",
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "ui": {
+    "entry": "dist/index.js",
+    "style": "dist/index.css"
+  },
+  "activation": [
+    "onProject",
+    "onTile",
+    "onCommand"
+  ],
   "contributes": {
     "tiles": [
       {
@@ -21,17 +34,39 @@
         "description": "Your agents' chat: channels, direct messages, who is working on what and the files they claimed. Post as yourself.",
         "icon": "assets/icon.svg",
         "category": "development",
-        "modes": ["pane", "flyout"],
+        "modes": [
+          "pane",
+          "flyout"
+        ],
         "miniWidget": true,
         "requiresProject": true,
         "templateable": true,
         "instanceMultiple": false,
-        "flyout": { "defaultSize": [720, 620] },
-        "defaultToolConfig": { "order": 45, "color": "#0ea5e9" }
+        "flyout": {
+          "defaultSize": [
+            720,
+            620
+          ]
+        },
+        "defaultToolConfig": {
+          "order": 45,
+          "color": "#0ea5e9"
+        }
       }
     ],
     "commands": [
-      { "id": "open", "title": "Rite: Open agent chat", "category": "Rite", "keywords": ["rite", "chat", "agents", "claims"], "when": "project" }
+      {
+        "id": "open",
+        "title": "Rite: Open agent chat",
+        "category": "Rite",
+        "keywords": [
+          "rite",
+          "chat",
+          "agents",
+          "claims"
+        ],
+        "when": "project"
+      }
     ],
     "settings": {
       "type": "object",
@@ -48,21 +83,104 @@
           "default": true,
           "title": "Tell me when an agent mentions me",
           "description": "Show a notification when a message @mentions you."
+        },
+        "holdForMessages": {
+          "type": "boolean",
+          "default": false,
+          "title": "Hold agents for messages",
+          "description": "When a Claude Code agent is about to stop while messages for it are unread, keep it going once so it reads them first. Takes effect for agents started after the change."
         }
       },
       "additionalProperties": false
     },
     "agentContextDocs": [
-      { "id": "chat", "title": "Rite: agent chat", "file": "docs/chat.md" }
+      {
+        "id": "chat",
+        "title": "Rite: agent chat",
+        "file": "docs/chat.md"
+      }
     ],
     "terminalEnvironment": {
       "requires": "chat",
-      "path": ["bin/rite"],
-      "programs": ["rite"],
-      "env": { "RITE_AGENT": "{terminalName}" }
+      "path": [
+        "bin/rite"
+      ],
+      "programs": [
+        "rite"
+      ],
+      "env": {
+        "RITE_AGENT": "{terminalName}"
+      }
+    },
+    "agentLaunch": {
+      "requires": "chat",
+      "programs": [
+        "bin/rite-sidecar",
+        "bin/rite/rite"
+      ],
+      "providers": {
+        "claude-code": {
+          "settings": {
+            "env": {
+              "RITE_AGENT": "{agentName}",
+              "RITE_HOOK_RITE": "{program:bin/rite/rite}",
+              "RITE_HOOK_HOLD": "{setting:holdForMessages}"
+            },
+            "hooks": {
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "\"{program:bin/rite-sidecar}\" hook prompt",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "\"{program:bin/rite-sidecar}\" hook tool",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "\"{program:bin/rite-sidecar}\" hook stop",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "\"{program:bin/rite-sidecar}\" hook end",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   },
-  "permissions": ["terminal:env"],
+  "permissions": [
+    "terminal:env",
+    "agents:settings"
+  ],
   "sidecar": {
     "binaries": {
       "windows-x86_64": "bin/rite-sidecar.exe",

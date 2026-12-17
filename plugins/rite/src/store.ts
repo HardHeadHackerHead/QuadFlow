@@ -39,6 +39,8 @@ interface RiteStore {
   unread: Record<string, number>
   /** Loaded history per channel. */
   history: Record<string, RiteMessage[]>
+  /** A channel something outside the tile asked it to show (a click on an agent's badge). */
+  focus: string | null
   set(p: Partial<RiteStore>): void
 }
 
@@ -54,6 +56,7 @@ export const useRite = create<RiteStore>((set) => ({
   mentionsOfMe: [],
   unread: {},
   history: {},
+  focus: null,
   set: (p) => set(p),
 }))
 
@@ -63,9 +66,10 @@ export function errorText(e: unknown): string {
 }
 
 /** `rite [--agent me] --format json <args>` through the sidecar. */
-export function rite<T = JsonValue>(ctx: PluginContext, args: string[], o: { asMe?: boolean; cwd?: string } = {}): Promise<T> {
+export function rite<T = JsonValue>(ctx: PluginContext, args: string[], o: { asMe?: boolean; as?: string; cwd?: string } = {}): Promise<T> {
   const params: Record<string, JsonValue> = { args }
-  if (o.asMe) params.agent = useRite.getState().me
+  if (o.as) params.agent = o.as
+  else if (o.asMe) params.agent = useRite.getState().me
   if (o.cwd) params.cwd = o.cwd
   return ctx.sidecar.request<T>('run', params, { timeoutMs: 20_000 })
 }

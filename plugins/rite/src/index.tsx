@@ -13,12 +13,25 @@
 import { definePlugin } from '@quadflow/plugin-api'
 import RiteTile from './RiteTile'
 import RiteMiniWidget from './MiniWidget'
+import { focusAgent, trackAgents } from './agents'
 import './rite.css'
+
+let stopTracking: (() => void) | null = null
 
 export default definePlugin({
   tiles: { rite: RiteTile },
   miniWidgets: { rite: RiteMiniWidget },
   commands: {
-    open: (ctx) => ctx.ui.openTile('rite'),
+    open: (ctx, args) => {
+      focusAgent((args as { tileId?: unknown } | undefined)?.tileId)
+      return ctx.ui.openTile('rite')
+    },
+  },
+  activate: (ctx) => {
+    stopTracking = trackAgents(ctx)
+  },
+  deactivate: () => {
+    stopTracking?.()
+    stopTracking = null
   },
 })

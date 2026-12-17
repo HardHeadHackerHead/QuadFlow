@@ -14,11 +14,16 @@
 //!   `ui/watchEnded`.
 //!
 //! stdout is the protocol channel: log with `eprintln!` or `host.log`.
+//!
+//! `rite-sidecar hook <event>` is not the sidecar: it is the agent hook QuadFlow runs from the
+//! settings of agents it starts where rite is on (`hook.rs`).
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
+
+mod hook;
 
 use quadflow_sidecar::{Host, RpcError, Server, Value};
 use serde_json::json;
@@ -175,6 +180,11 @@ fn watch(host: &Host, state: &Arc<Mutex<Watch>>, params: &Value) -> Result<Value
 }
 
 fn main() -> std::io::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("hook") {
+        hook::main(args.get(1).map(String::as_str).unwrap_or_default());
+        return Ok(());
+    }
     eprintln!("rite-sidecar {} starting (pid {})", env!("CARGO_PKG_VERSION"), std::process::id());
     let watch_state = Arc::new(Mutex::new(Watch::default()));
     let for_watch = Arc::clone(&watch_state);

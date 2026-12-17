@@ -113,6 +113,15 @@ export default function RiteTile({ ctx, instance, setState }: TileProps) {
     if (selectedUnread > 0) void markRead(ctx, selected).catch(() => undefined)
   }, [ctx, selected, selectedUnread])
 
+  // A click on an agent's badge asks for its direct messages.
+  const focus = useRite((s) => s.focus)
+  useEffect(() => {
+    if (!focus) return
+    setSelected(focus)
+    setBrowseAnyway(true)
+    useRite.getState().set({ focus: null })
+  }, [focus])
+
   const select = (name: string) => {
     setSelected(name)
     if (layout !== 'wide') setPeopleOpen(false)
