@@ -38,10 +38,27 @@ function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
+/** Authenticode-sign `file` with `QUADFLOW_SIGN_COMMAND` (Windows only); exits on failure. */
+function signBinary(file) {
+  const cmd = process.env.QUADFLOW_SIGN_COMMAND.replaceAll('{file}', `"${file}"`)
+  console.log(`build-rite: signing ${file}`)
+  const r = spawnSync(cmd, { stdio: 'inherit', shell: true })
+  if (r.status !== 0) {
+    console.error('build-rite: signing failed')
+    process.exit(r.status ?? 1)
+  }
+}
+const wantSigned = Boolean(process.env.QUADFLOW_SIGN_COMMAND && process.platform === 'win32')
+
 if (!force && existsSync(join(OUT, EXE)) && existsSync(stampFile)) {
   const had = JSON.parse(readFileSync(stampFile, 'utf8'))
   if (same(had.pin, stamp)) {
-    console.log(`build-rite: ${had.reports ?? "rite"} already built for this pin (--force rebuilds)`)
+    // Built for this pin; a release that signs gets an unsigned copy signed, not rebuilt.
+    if (wantSigned && !had.signed) {
+      signBinary(join(OUT, EXE))
+      writeFileSync(stampFile, JSON.stringify({ ...had, signed: true }, null, 2) + '\n')
+    }
+    console.log(`build-rite: ${had.reports ?? 'rite'} already built for this pin (--force rebuilds)`)
     process.exit(0)
   }
 }
@@ -77,17 +94,7 @@ if (!res.ok) {
 }
 writeFileSync(join(OUT, 'LICENSE-rite.txt'), await res.text())
 
-const sign = process.env.QUADFLOW_SIGN_COMMAND
-if (sign && process.platform === 'win32') {
-  const file = join(OUT, EXE)
-  const cmd = sign.replaceAll('{file}', `"${file}"`)
-  console.log(`build-rite: signing ${file}`)
-  const r = spawnSync(cmd, { stdio: 'inherit', shell: true })
-  if (r.status !== 0) {
-    console.error('build-rite: signing failed')
-    process.exit(r.status ?? 1)
-  }
-}
+if (wantSigned) signBinary(join(OUT, EXE))
 
 const reports = execFileSync(join(OUT, EXE), ['--version'], { encoding: 'utf8' }).trim()
 writeFileSync(
@@ -98,7 +105,7 @@ writeFileSync(
       reports,
       source: `https://github.com/${source.repo}/tree/${source.ref}`,
       license: 'MIT (LICENSE-rite.txt)',
-      signed: Boolean(sign && process.platform === 'win32'),
+      signed: wantSigned,
     },
     null,
     2,
