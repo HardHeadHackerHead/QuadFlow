@@ -274,42 +274,38 @@
 }
 
 /* ---- minimap ---- */
+/* The prompt ticks lie on the transcript's scrollbar (base.css .qf-ac__scroll, --ac-sb wide):
+   one scrollbar, annotated, instead of a rail and a band beside it that looked like a second
+   scrollbar. The rail spans the scroller's height, like the scrollbar's track. */
 .qf-ac__minimap {
   position: absolute;
-  top: 14px;
-  bottom: 18px;
-  right: 15px;
-  width: 12px;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 10px;
   z-index: 2;
+  pointer-events: none;
 }
 .qf-ac__mmtrack {
   position: absolute;
-  inset: 0;
-}
-.qf-ac__mmband {
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  border-radius: 3px;
-  background: rgb(var(--qf-text) / 0.07);
-  pointer-events: none;
-  transition: top 0.08s linear;
+  inset: 3px 0;
 }
 .qf-ac__mmtick {
   position: absolute;
   right: 0;
-  width: 8px;
+  width: 10px;
   height: 7px;
   margin-top: -3px;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
+  pointer-events: auto;
 }
 .qf-ac__mmtick::before {
   content: '';
   position: absolute;
-  right: 1px;
+  right: 2px;
   top: 2px;
   width: 6px;
   height: 2px;
@@ -317,15 +313,18 @@
   background: rgb(var(--qf-text-muted) / 0.7);
   transition:
     width 0.12s ease,
+    right 0.12s ease,
     background 0.12s ease;
 }
 .qf-ac__mmtick:hover::before,
 .qf-ac__mmtick:focus-visible::before {
-  width: 11px;
+  right: 0;
+  width: 10px;
   background: rgb(var(--qf-text));
 }
 .qf-ac__mmtick--cur::before {
-  width: 10px;
+  right: 1px;
+  width: 8px;
   background: rgb(var(--qf-primary));
 }
 .qf-ac__mmtick--running::before {

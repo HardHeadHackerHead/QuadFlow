@@ -110,9 +110,9 @@ returns to the bottom.
 - **Find** (**Ctrl+F** anywhere in the chat): searches every message, tool call and output, opens
   the fold or group that hides a match, scrolls to it and highlights it; **Enter** / **Shift+Enter**
   next / previous, **Esc** closes. **Search older** loads the rest of the session first.
-- **Minimap** on the right edge (wide tiles, three prompts or more): a tick per prompt, the visible
-  part as a band, the turn you read highlighted. Hover a tick for the prompt and the start of its
-  answer; click to jump.
+- **Minimap** on the chat's scrollbar (wide tiles, three prompts or more): a tick per prompt where
+  it is in the conversation (the scrollbar's thumb shows the visible part), the turn you read
+  highlighted. Hover a tick for the prompt and the start of its answer; click to jump.
 - **Task lists:** Claude Code's task tools (TaskCreate / TaskUpdate / TaskList, which replace
   TodoWrite on most models) show as one live card with the latest state; earlier calls are one-line
   rows ("Added task #3 · …", "Task #3 → done"). Earlier TodoWrite updates are compact the same way.

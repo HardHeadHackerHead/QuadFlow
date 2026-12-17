@@ -1,7 +1,9 @@
 /**
- * A thin rail on the right edge of the timeline: one tick per prompt, placed where it is in the
- * list, the visible part as a band, the turn you are reading highlighted. Hover a tick for the
- * prompt and the start of its reply; click to jump. Hidden in narrow tiles and short sessions.
+ * Prompt ticks on the timeline's scrollbar: one tick per prompt, placed where its row is in the
+ * scrolled content (so it lines up with the scrollbar's thumb, which shows the visible part), the
+ * turn you are reading highlighted. Hover a tick for the prompt and the start of its reply; click
+ * to jump. It draws no track or band of its own: next to the scrollbar that read as a second
+ * scrollbar. Hidden in narrow tiles and short sessions.
  */
 import { memo, useEffect, useReducer, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import type { ChatListApi } from '../rows/ChatList'
@@ -52,22 +54,26 @@ export const Minimap = memo(function Minimap(p: {
   const api = p.api.current
   const shown = p.entries.map((e, i) => ({ e, row: p.rowIndex[i] })).filter((x) => x.row >= 0)
   if (!wide || !api || shown.length < MIN_TICKS) return null
-  const { offs, total } = api.layout()
+  const { offs } = api.layout()
   const vp = api.viewport()
   const tops = shown.map((x) => offs[x.row] ?? 0)
   const cur = currentEntry(tops, vp.top + vp.height * 0.33)
-  const band = { top: fraction(vp.top, total), height: Math.max(0.02, fraction(vp.height, total)) }
+  // Where the list starts in the scrolled content, and the content's height: a tick sits where the
+  // thumb is when its row is at the top of the view.
+  const sc = p.scroller.current
+  const listTop = sc ? sc.scrollTop - vp.top : 0
+  const total = sc ? sc.scrollHeight : api.layout().total
+  const at = (top: number) => fraction(listTop + top, total)
   const h = hover !== null ? shown[hover] : null
 
   return (
     <div className="qf-ac__minimap" ref={rail} aria-label="Prompts in this session" data-testid="agent-chat-minimap">
       <div className="qf-ac__mmtrack">
-        <div className="qf-ac__mmband" style={{ top: `${band.top * 100}%`, height: `${band.height * 100}%` }} aria-hidden />
         {shown.map((x, i) => (
           <button
             key={x.e.turnId}
             className={`qf-ac__mmtick${i === cur ? ' qf-ac__mmtick--cur' : ''}${x.e.state === 'running' ? ' qf-ac__mmtick--running' : ''}`}
-            style={{ top: `${fraction(tops[i], total) * 100}%` }}
+            style={{ top: `${at(tops[i]) * 100}%` }}
             aria-label={`Prompt ${i + 1}: ${x.e.prompt}`}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover((v) => (v === i ? null : v))}
@@ -78,7 +84,7 @@ export const Minimap = memo(function Minimap(p: {
         ))}
       </div>
       {h && hover !== null && (
-        <div className="qf-ac__mmcard" style={{ top: `clamp(0px, calc(${fraction(tops[hover], total) * 100}% - 24px), calc(100% - 140px))` }} role="tooltip">
+        <div className="qf-ac__mmcard" style={{ top: `clamp(0px, calc(${at(tops[hover]) * 100}% - 24px), calc(100% - 140px))` }} role="tooltip">
           <div className="qf-ac__mmhead">
             <span>Prompt {hover + 1} of {shown.length}</span>
             {h.e.at && <time>{relativeTime(h.e.at)}</time>}

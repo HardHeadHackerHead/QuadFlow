@@ -3,7 +3,7 @@
  * externally), but fenced code goes through `Code` (syntax highlighting, copy, collapse). Styled
  * by `.qf-ac__md` in rows.css.
  */
-import { memo } from 'react'
+import { memo, useRef, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Code } from './Code'
@@ -12,6 +12,7 @@ import { bangCommand } from '../nav/actions'
 import { PathImage } from '../paths/PathImage'
 import { PathLink } from '../paths/PathLink'
 import { remarkPaths } from '../paths/remark'
+import { useClipTinyOverflow } from './clipTiny'
 
 const remarkPlugins = [remarkGfm, remarkPaths]
 
@@ -30,12 +31,19 @@ const components: Components = {
     return <code className="qf-ac__icode">{children}</code>
   },
   pre: ({ children }) => <>{children}</>,
-  table: ({ children }) => (
-    <div className="qf-ac__tablewrap">
+  table: ({ children }) => <Table>{children}</Table>,
+  input: ({ checked, type }) => (type === 'checkbox' ? <input type="checkbox" checked={!!checked} readOnly /> : null),
+}
+
+/** A table in its own sideways-scrolling box (only when it cannot fit the column; rows.css). */
+function Table({ children }: { children?: ReactNode }) {
+  const wrap = useRef<HTMLDivElement>(null)
+  useClipTinyOverflow(wrap)
+  return (
+    <div className="qf-ac__tablewrap" ref={wrap}>
       <table>{children}</table>
     </div>
-  ),
-  input: ({ checked, type }) => (type === 'checkbox' ? <input type="checkbox" checked={!!checked} readOnly /> : null),
+  )
 }
 
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {

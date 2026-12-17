@@ -297,16 +297,23 @@
 .qf-ac__md :is(h1, h2, h3, h4) .qf-ac__icode {
   font-size: 0.9em;
 }
-/* tables */
+/* tables: a table takes the column's width and wraps its cells (at spaces; inline code such as a
+   path breaks anywhere, as in prose) to fit. Only a table that cannot fit — a word or a column
+   set wider than the column — scrolls sideways, in its own box. A table sized to its content
+   (max-content) instead scrolled by a few pixels whenever its unwrapped text was a little wider
+   than the column. Rounding overflow of a pixel or two is clipped, not scrolled
+   (rows/Markdown.tsx useClipTinyOverflow). */
 .qf-ac__tablewrap {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid rgb(var(--qf-border));
   border-radius: 8px;
 }
+.qf-ac__tablewrap[data-clipx] {
+  overflow-x: hidden;
+}
 .qf-ac__md table {
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
   border-collapse: collapse;
   border-spacing: 0;
   font-size: 0.93em;
@@ -318,12 +325,8 @@
   padding: 0.4em 0.8em;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
   word-break: normal;
-}
-.qf-ac__md td {
-  max-width: 420px;
-  overflow-wrap: anywhere;
 }
 .qf-ac__md th + th,
 .qf-ac__md td + td {
@@ -335,7 +338,6 @@
 .qf-ac__md th {
   background: rgb(var(--qf-surface));
   font-weight: 600;
-  white-space: nowrap;
 }
 .qf-ac__md tbody tr:nth-child(even) {
   background: rgb(var(--qf-text) / 0.025);
@@ -968,6 +970,10 @@ summary.qf-ac__evhead:hover {
   line-height: 1.5;
   white-space: pre;
   tab-size: 4;
+}
+/* A line a pixel or two too long is clipped, not scrolled (rows/clipTiny.ts). */
+.qf-ac__pre[data-clipx] {
+  overflow-x: hidden;
 }
 .qf-ac__code--muted .qf-ac__pre {
   white-space: pre-wrap;

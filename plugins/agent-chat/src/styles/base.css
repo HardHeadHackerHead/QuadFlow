@@ -27,27 +27,42 @@
   text-align: center;
 }
 .qf-ac__scroll {
+  /* The width of the transcript's scrollbar. The gutter is always reserved (stable), so the
+     column never jumps when the transcript starts to scroll, and the right padding gives that
+     width back: the reading column stays centered in the chat and lines up with the composer
+     (composer.css .qf-ac__bottom), with no extra strip on the right. The minimap's prompt ticks
+     sit on this scrollbar (timeline.css .qf-ac__minimap). */
+  --ac-sb: 10px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   /* A centered reading column (content width setting): side padding grows on wide tiles. */
-  padding: 14px max(var(--ac-pad, 14px), calc((100% - var(--ac-max-width, 100%)) / 2)) 24px;
+  --ac-side: max(var(--ac-pad, 14px), calc((100% - var(--ac-max-width, 100%)) / 2));
+  padding: 14px max(0px, calc(var(--ac-side) - var(--ac-sb))) 24px var(--ac-side);
   display: flex;
   flex-direction: column;
   gap: var(--ac-gap, 8px);
 }
 .qf-ac__scroll::-webkit-scrollbar {
-  width: 10px;
+  width: var(--ac-sb);
+}
+/* Scrollbars inside the chat: a slim thumb in the chat's own text color (it follows the chat's
+   color theme) on a track that is not painted — the host's global track color would draw a strip
+   of its own along the chat's edge, next to the thumb, which reads as a second scrollbar. */
+.qf-ac ::-webkit-scrollbar-track,
+.qf-ac ::-webkit-scrollbar-corner {
+  background: transparent;
 }
 .qf-ac__scroll::-webkit-scrollbar-thumb {
-  background: rgb(var(--qf-text) / 0.14);
+  background: rgb(var(--qf-text) / 0.18);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 999px;
 }
 .qf-ac__scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(var(--qf-text) / 0.26);
+  background-color: rgb(var(--qf-text) / 0.3);
 }
 .qf-ac__status {
   color: rgb(var(--qf-text-muted));

@@ -1,6 +1,7 @@
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react'
 import { escapeHtml, highlight, highlightLines, resolveLanguage } from './highlight'
 import { CopyButton } from './CopyButton'
+import { useClipTinyOverflow } from './clipTiny'
 
 export interface CodeProps {
   code: string
@@ -31,6 +32,8 @@ export const Code = memo(function Code({ code, language, label, startLine, maxLi
   }, [shown, lang, startLine])
   const lines = useMemo(() => (startLine !== undefined ? highlightLines(shown, lang) : null), [shown, lang, startLine])
   const head = label ?? language ?? ''
+  const pre = useRef<HTMLPreElement>(null)
+  useClipTinyOverflow(pre, [html, lines, shown])
   return (
     <div className={`qf-ac__code qf-ac__code--${tone}`}>
       {(head || copyable || actions) && (
@@ -41,7 +44,7 @@ export const Code = memo(function Code({ code, language, label, startLine, maxLi
         </div>
       )}
       {lines ? (
-        <pre className="qf-ac__pre qf-ac__pre--numbered">
+        <pre className="qf-ac__pre qf-ac__pre--numbered" ref={pre}>
           <code className="hljs">
             {lines.map((l, i) => (
               <span key={i} className="qf-ac__cl">
@@ -52,7 +55,7 @@ export const Code = memo(function Code({ code, language, label, startLine, maxLi
           </code>
         </pre>
       ) : (
-        <pre className="qf-ac__pre">
+        <pre className="qf-ac__pre" ref={pre}>
           <code className="hljs" dangerouslySetInnerHTML={{ __html: html ?? escapeHtml(shown) }} />
         </pre>
       )}
