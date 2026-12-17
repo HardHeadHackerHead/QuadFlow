@@ -2,13 +2,13 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "claude-code",
   "name": "Claude Code",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Claude Code agent provider: launch, resume, plan and bypass modes, models from the catalog, usage limits, context-window meter, session titles, Missions worktree scoping, the skills of the turned-on QuadFlow features, project config and permissions.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
   "icon": "assets/icon.svg",
   "category": "ai-agents",
-  "apiVersion": "^1.12.0",
+  "apiVersion": "^1.13.0",
   "platforms": ["windows", "macos", "linux"],
   "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
   "activation": ["onAgentProvider"],
@@ -47,6 +47,7 @@
           "auto": ["--permission-mode", "auto"],
           "bypass": ["--dangerously-skip-permissions"]
         },
+        "settingsFile": ["--settings", "{settingsFile}"],
         "exitCommand": "/exit",
         "oneShot": { "args": ["-p"], "promptVia": "stdin" }
       },
