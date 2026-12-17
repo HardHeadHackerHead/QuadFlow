@@ -183,3 +183,19 @@ export async function plainDefaultWorkspace(sx) {
     await inv("settings_set", { namespace: "shell", key: "defaultWorkspace.layoutTree", value: JSON.stringify("p1") });
   });
 }
+
+/** Agent Chat's app-wide page store of the launched app (`pluginData renders/`, src/show/store.ts). */
+export const storeRenders = (s) => path.join(s.runDir, "data", "plugin-data", "agent-chat", "renders");
+
+/** The pin file of a project in the app-wide store (same key as src/show/store.ts `pinsRelPath`). */
+export function pinsFile(s, root) {
+  let n = root.replace(/^\\\\\?\\/, "").replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^[a-z]:(\/|$)/i.test(n)) n = n.toLowerCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < n.length; i++) {
+    h ^= n.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  const base = (n.split("/").pop() ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+  return path.join(s.runDir, "data", "plugin-data", "agent-chat", "pins", `${base ? `${base}-` : ""}${h.toString(16).padStart(8, "0")}.json`);
+}

@@ -203,7 +203,8 @@ async function pageFrame(id) {
   }, { timeout: 30_000, msg: `the page of ${id}` });
 }
 
-const answerFile = (project, id) => path.join(project, ".quadflow-dev", "local", "plugins", "agent-chat", "renders", `${id}.answer.json`);
+// Pages live in Agent Chat's app-wide store (pluginData, since 0.6), whatever the project.
+const answerFile = (_project, id) => path.join(s.runDir, "data", "plugin-data", "agent-chat", "renders", `${id}.answer.json`);
 const readAnswer = (project, id) => (fs.existsSync(answerFile(project, id)) ? JSON.parse(fs.readFileSync(answerFile(project, id), "utf8")) : null);
 
 before(async () => {

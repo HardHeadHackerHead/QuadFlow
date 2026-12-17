@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { launch, REPO_ROOT } from "./harness.mjs";
 import { useFirstPartyPlugins } from "./dev-plugins.mjs";
-import { card, revealCard, makeSessionsRoot, openAgentChat, pageFrame, paletteInput, plainDefaultWorkspace, qf, shownId, sleep, waitUntil, writeTranscript } from "./agent-chat-fixture.mjs";
+import { card, revealCard, makeSessionsRoot, openAgentChat, pageFrame, paletteInput, plainDefaultWorkspace, qf, shownId, sleep, storeRenders, waitUntil, writeTranscript } from "./agent-chat-fixture.mjs";
 
 const PLUGIN = path.join(REPO_ROOT, "plugins", "agent-chat");
 const PAGES = path.join(PLUGIN, "test", "pages");
@@ -158,6 +158,24 @@ test("every page of the set renders in the chat without overflow or errors (narr
   assert.deepEqual(s.pageErrors.filter((e) => !/render-frame\.html/.test(e.stack ?? "")).map((e) => e.message), [], "no uncaught errors in the app");
 });
 
+/**
+ * Wait until the card's page stops moving. A step change scrolls the chat smoothly to the step
+ * (the page's `reveal`), and Playwright's click inside an iframe does not wait for the iframe
+ * itself to stop moving: a click sent mid-scroll lands outside the page (the root cause of the
+ * old intermittent "Review ›" failure).
+ */
+async function still(c) {
+  const frame = c.locator("iframe").first();
+  let last = null;
+  await waitUntil(async () => {
+    const b = await frame.boundingBox();
+    const k = b && `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)},${Math.round(b.height)}`;
+    const same = k !== null && k === last;
+    last = k;
+    return same;
+  }, { interval: 120, timeout: 10_000, msg: "the page stopped moving" });
+}
+
 test("step by step: header, progress, required Next, review with Edit, submit, answered review", async () => {
   const id = ids["ex-question"];
   const c = await revealCard(s, id);
@@ -166,6 +184,7 @@ test("step by step: header, progress, required Next, review with Edit, submit, a
   assert.match(await f.locator(".qf-steps-count").innerText(), /Step 1 of 4/i);
   await shot("steps-01-first.png", c);
   // Required: Next does not move on without a pick.
+  await still(c);
   await f.locator(".qf-steps-next").click();
   await waitUntil(() => f.locator(".qf-err").first().isVisible(), { msg: "required error" }).catch(async (e) => {
     await shot("steps-01-required-missing.png", c);
@@ -175,10 +194,12 @@ test("step by step: header, progress, required Next, review with Edit, submit, a
   // Hover previews, pick previews.
   await f.locator("qf-question[name=style] .qf-q-opt").nth(2).hover();
   await waitUntil(async () => /High contrast/.test(await f.locator(".qf-q-preview-cap").innerText()), { msg: "hover preview" });
+  await still(c);
   await f.locator("qf-question[name=style] .qf-q-opt").nth(1).click();
   await s.page.mouse.move(5, 5);
   await waitUntil(async () => /Your pick · Neutral/.test(await f.locator(".qf-q-preview-cap").innerText()), { msg: "picked preview" });
   await shot("steps-02-preview.png", c);
+  await still(c);
   await f.locator(".qf-steps-next").click();
   // Keyboard: arrows move between options, Space picks (multi).
   await f.locator("qf-question[name=widgets] .qf-q-opt").first().focus();
@@ -188,10 +209,14 @@ test("step by step: header, progress, required Next, review with Edit, submit, a
   await f.page().keyboard.press("Space");
   await waitUntil(async () => (await f.locator("qf-question[name=widgets] .qf-q-on").count()) === 2, { msg: "two widgets" });
   await shot("steps-03-tiles.png", c);
+  await still(c);
   await f.locator(".qf-steps-next").click();
+  await still(c);
   await f.locator("qf-question[name=density] .qf-q-pt").nth(3).click();
+  await still(c);
   await f.locator(".qf-steps-next").click();
   await f.locator("qf-question[name=notes] textarea").fill("Use the brand font");
+  await still(c);
   await f.locator(".qf-steps-next").click();
   await waitUntil(async () => (await f.locator("form").getAttribute("data-qf-step")) === "review", { msg: "the review" }).catch(async (e) => {
     await shot("steps-04-review-missing.png", c);
@@ -203,11 +228,15 @@ test("step by step: header, progress, required Next, review with Edit, submit, a
   assert.match(review, /4 of 5/);
   await shot("steps-04-review.png", c);
   // Edit goes back to that step; "Back to review" returns.
+  await still(c);
   await f.locator(".qf-review-edit").first().click();
   assert.match(await f.locator(".qf-steps-next").innerText(), /Back to review/);
+  await still(c);
   await f.locator("qf-question[name=style] .qf-q-opt").nth(0).click();
+  await still(c);
   await f.locator(".qf-steps-next").click();
   assert.match(await f.locator(".qf-review").innerText(), /Accent/);
+  await still(c);
   await f.locator('.qf-actions button[type="submit"], .qf-actions button:not([type])').last().click();
   await waitUntil(async () => (await c.getAttribute("data-answer")) === "submitted", { msg: "answered" });
   const v = JSON.parse(qf(s, ["show", "answer", id, "--json"], project));
@@ -247,7 +276,7 @@ test("feedback: 👎 and a note, kept by QuadFlow, listed and copied by `show fe
   await waitUntil(async () => (await c.locator('[data-testid="show-feedback"]').getAttribute("data-rating")) === "down", { msg: "rated" });
   await shot("feedback-02-rated.png", c);
 
-  const local = path.join(project, ".quadflow-dev", "local", "plugins", "agent-chat", "renders", `${id}.feedback.json`);
+  const local = path.join(storeRenders(s), `${id}.feedback.json`);
   const entry = await waitUntil(async () => (fs.existsSync(local) ? JSON.parse(fs.readFileSync(local, "utf8")) : null), { msg: "feedback next to the render" });
   assert.equal(entry.note, "The tiles run off the side at this width.");
   assert.deepEqual([entry.rating, entry.title, entry.agent.providerId, entry.agent.sessionId], ["down", "Build health", "claude-code", "33333333-3333-4333-8333-333333333333"]);

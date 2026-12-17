@@ -19,10 +19,11 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { launch } from "./harness.mjs";
 import { useFirstPartyPlugins } from "./dev-plugins.mjs";
-import { card, revealCard, makeSessionsRoot, openAgentChat, pageFrame, paletteInput, plainDefaultWorkspace, qf, runFromPalette, shownId, sleep, waitUntil } from "./agent-chat-fixture.mjs";
+import { card, cliEnv, revealCard, makeSessionsRoot, openAgentChat, pageFrame, paletteInput, plainDefaultWorkspace, qf, runFromPalette, shownId, sleep, waitUntil, pinsFile, storeRenders } from "./agent-chat-fixture.mjs";
 
 let s;
 let project;
@@ -116,7 +117,9 @@ async function switchProject(dir) {
   await sleep(1000);
 }
 
-const renders = (p = project) => path.join(p, ".quadflow-dev", "local", "plugins", "agent-chat", "renders");
+/** The app-wide page store (pages since Agent Chat 0.6) and this project's pin file. */
+const renders = () => storeRenders(s);
+const pinsPath = () => pinsFile(s, project);
 const readJson = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null);
 const chatTile = () => s.page.locator('[data-plugin-id="agent-chat"][data-plugin-tile="chat"]').first();
 
@@ -232,6 +235,57 @@ test("show data: a dashboard fills in without a reload", async () => {
   await shot("live-03-dashboard.png", c);
 });
 
+test("show data / update from any folder: a git worktree of the project and a folder outside any project", async (t) => {
+  const git = (args, cwd) => spawnSync("git", args, { cwd, encoding: "utf8", timeout: 60_000 });
+  if (git(["--version"], project).status !== 0) return t.skip("git is not available");
+  // The project as a git repo with a linked worktree outside it (a "build slot").
+  const slot = path.join(path.dirname(project), `slot-${Date.now()}`);
+  for (const a of [["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"], ["worktree", "add", "-q", "--detach", slot]]) {
+    const r = git(a, project);
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+  }
+  const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(path.dirname(project), "nowhere-")));
+  const id = ids.dash;
+  const c = await revealCard(s, id);
+  const f = await pageFrame(s, id);
+  // From the worktree: it is the project (core), no "lives in" note.
+  const fromSlot = spawnSync(s.exe, ["show", "data", id, JSON.stringify({ status: "from the slot" })], { cwd: slot, encoding: "utf8", env: cliEnv(s) });
+  assert.equal(fromSlot.status, 0, fromSlot.stderr + fromSlot.stdout);
+  assert.doesNotMatch(fromSlot.stdout, /page lives in/);
+  await waitUntil(() => f.evaluate(() => document.getElementById("st").textContent === "from the slot"), { msg: "the slot's push arrived" });
+  // From a folder outside any project: found by id, with a note where it lives.
+  const fromOutside = spawnSync(s.exe, ["show", "data", id, JSON.stringify({ status: "from outside" })], { cwd: outside, encoding: "utf8", env: cliEnv(s) });
+  assert.equal(fromOutside.status, 0, fromOutside.stderr + fromOutside.stdout);
+  assert.match(fromOutside.stdout, /page lives in/);
+  await waitUntil(() => f.evaluate(() => document.getElementById("st").textContent === "from outside"), { msg: "the outside push arrived" });
+  // The meta follows the data (anything reading metadata sees the change).
+  const meta = readJson(path.join(renders(), `${id}.meta.json`));
+  const data = readJson(path.join(renders(), `${id}.data.json`));
+  assert.equal(meta.dataRevision, data.revision);
+  assert.equal(meta.dataUpdatedAt, data.updatedAt);
+  assert.ok(meta.updatedAt >= data.updatedAt, "updatedAt is the latest change");
+  assert.ok(String(meta.projectRoot).toLowerCase() === project.toLowerCase(), `recorded project: ${meta.projectRoot}`);
+  assert.match(await c.locator('[data-testid="show-live"]').innerText(), /Live/);
+  // A page shown from the worktree belongs to the project; its commands work from elsewhere.
+  fs.writeFileSync(path.join(slot, "p.html"), "<title>From the slot</title><p id=x>v1</p>");
+  const shown = JSON.parse(spawnSync(s.exe, ["--json", "show", "p.html"], { cwd: slot, encoding: "utf8", env: cliEnv(s) }).stdout);
+  assert.equal(String(shown.data.projectRoot).toLowerCase(), project.toLowerCase());
+  assert.deepEqual(Object.keys(shown.data.commands).sort(), ["answer", "data", "update"]);
+  assert.equal(readJson(path.join(renders(), `${shown.data.id}.meta.json`)).cwd.toLowerCase(), slot.toLowerCase());
+  fs.writeFileSync(path.join(outside, "p2.html"), "<title>From the slot</title><p id=x>v2</p>");
+  const upd = spawnSync(s.exe, ["show", "update", shown.data.id, "p2.html"], { cwd: outside, encoding: "utf8", env: cliEnv(s) });
+  assert.equal(upd.status, 0, upd.stderr + upd.stdout);
+  assert.match(upd.stdout, /revision 2/);
+  // Not found anywhere: says so, and where it looked.
+  const none = spawnSync(s.exe, ["show", "data", "20261216-000000-zzzz-nope", "{}"], { cwd: outside, encoding: "utf8", env: cliEnv(s) });
+  assert.equal(none.status, 3);
+  assert.match(none.stderr, /no page 20261216-000000-zzzz-nope; looked in/);
+  // Leave the project's gallery as the later tests expect it (three pages).
+  for (const n of fs.readdirSync(renders())) if (n.startsWith(shown.data.id)) fs.rmSync(path.join(renders(), n), { force: true });
+  git(["worktree", "remove", "--force", slot], project);
+  fs.rmSync(outside, { recursive: true, force: true });
+});
+
 test("show data: a kanban gets a new card and keeps the user's moves", async () => {
   const id = ids.board;
   const c = await revealCard(s, id);
@@ -280,13 +334,13 @@ test("pins: the pinned page floats over the chat, kept across a project switch, 
   await c.locator('[data-testid="show-pin"]').click();
   const pip = (pid) => s.page.locator(`[data-testid="agent-chat-pip-card"][data-page="${pid}"]`);
   await pip(id).waitFor({ state: "visible", timeout: 10_000 });
-  await waitUntil(async () => (readJson(path.join(renders(), "pins.json"))?.pins ?? []).some((p) => p.id === id && !p.by), { msg: "pins.json (a user pin)" });
+  await waitUntil(async () => (readJson(pinsPath())?.pins ?? []).some((p) => p.id === id && !p.by), { msg: "pins.json (a user pin)" });
   await sleep(600);
   await shot("live-07-pinned.png", chatTile());
   // The CLI pins too (an agent pin): the newest pin shows.
   qf(s, ["show", "pin", ids.board], project);
   await pip(ids.board).waitFor({ state: "visible", timeout: 10_000 });
-  assert.equal((readJson(path.join(renders(), "pins.json")).pins.find((p) => p.id === ids.board) ?? {}).by, "agent");
+  assert.equal((readJson(pinsPath()).pins.find((p) => p.id === ids.board) ?? {}).by, "agent");
   assert.equal(await s.page.locator('[data-testid="agent-chat-pip-count"]').first().innerText(), "1/2");
 
   await switchProject(projectB);
@@ -302,7 +356,7 @@ test("pins: the pinned page floats over the chat, kept across a project switch, 
   await pip(ids.board).locator('[data-testid="agent-chat-pip-unpin"]').click();
   await waitUntil(async () => (await pip(ids.board).count()) === 0, { msg: "unpinned" });
   await pip(id).waitFor({ state: "visible", timeout: 10_000 });
-  assert.deepEqual(readJson(path.join(renders(), "pins.json")).pins.map((p) => p.id), [id]);
+  assert.deepEqual(readJson(pinsPath()).pins.map((p) => p.id), [id]);
 });
 
 test("Artifacts panel: the session's pages (pinned first) and images; All sessions opens the Gallery", async () => {

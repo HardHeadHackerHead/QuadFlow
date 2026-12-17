@@ -26,7 +26,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { launch } from "./harness.mjs";
 import { useFirstPartyPlugins } from "./dev-plugins.mjs";
-import { cliEnv, makeSessionsRoot, openAgentChat, paletteInput, plainDefaultWorkspace, qf, revealCard, runFromPalette, shownId, sleep, waitUntil } from "./agent-chat-fixture.mjs";
+import { cliEnv, makeSessionsRoot, openAgentChat, paletteInput, plainDefaultWorkspace, qf, revealCard, runFromPalette, shownId, sleep, waitUntil, pinsFile, storeRenders } from "./agent-chat-fixture.mjs";
 
 let s;
 let project;
@@ -114,9 +114,11 @@ async function switchProject(dir) {
   await sleep(1000);
 }
 
-const renders = (p = project) => path.join(p, ".quadflow-dev", "local", "plugins", "agent-chat", "renders");
+/** The app-wide page store (pages since Agent Chat 0.6) and this project's pin file. */
+const renders = () => storeRenders(s);
+const pinsPath = () => pinsFile(s, project);
 const readJson = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null);
-const pinIds = () => (readJson(path.join(renders(), "pins.json"))?.pins ?? []).map((p) => p.id);
+const pinIds = () => (readJson(pinsPath())?.pins ?? []).map((p) => p.id);
 const reader = () => s.page.locator('[data-testid="agent-chat-reader"]').first();
 const pipCards = () => s.page.locator('[data-testid="agent-chat-pip-card"]');
 const pipCard = (i = 0) => pipCards().nth(i);
@@ -243,10 +245,10 @@ before(async () => {
   show("dash", DASH, ["--pin"]);
   // The user pins the second question (a user pin: it stays after an answer).
   qf(s, ["show", "pin", ids.ask2], project);
-  const pins = readJson(path.join(renders(), "pins.json"));
+  const pins = readJson(pinsPath());
   // `show pin` from the CLI is an agent pin; make this one the user's as the chat's pin button does.
   pins.pins = pins.pins.map((p) => (p.id === ids.ask2 ? { id: p.id, title: p.title, at: p.at } : p));
-  fs.writeFileSync(path.join(renders(), "pins.json"), JSON.stringify(pins, null, 2));
+  fs.writeFileSync(pinsPath(), JSON.stringify(pins, null, 2));
   writeSession(SESSION, calls, 14);
   // A second session (for the narrow chat) that showed the dashboard too.
   writeSession(SESSION_NARROW, [calls[4]], 0);
@@ -265,7 +267,7 @@ after(async () => {
 test("a pinned page floats over the chat, live, showing its data-qf-pip region", async () => {
   assert.equal(await s.page.locator('[data-testid="agent-chat-pinned"]').count(), 0, "no Pinned strip any more");
   await pipCard().waitFor({ state: "visible", timeout: 30_000 });
-  const pins = readJson(path.join(renders(), "pins.json")).pins;
+  const pins = readJson(pinsPath()).pins;
   assert.deepEqual(pins.map((p) => [p.id, p.by ?? "user"]), [[ids.ask2, "user"], [ids.dash, "agent"], [ids.ask, "agent"]], "pins.json: newest first, who pinned");
   assert.equal(await pipCard().getAttribute("data-page"), ids.ask2, "the newest pin first");
   assert.equal(await pipCard().locator('[data-testid="agent-chat-pip-count"]').innerText(), "1/3");
@@ -405,7 +407,7 @@ test("expand: an interactive panel; answer a form in it; Esc shrinks; a user pin
   // All chats: stored with the pin.
   await expand();
   await pipCard().locator('[data-testid="agent-chat-pip-allchats"]').click();
-  await waitUntil(async () => readJson(path.join(renders(), "pins.json")).pins.find((p) => p.id === ids.ask2)?.allChats === true, { msg: "allChats saved" });
+  await waitUntil(async () => readJson(pinsPath()).pins.find((p) => p.id === ids.ask2)?.allChats === true, { msg: "allChats saved" });
   await pipCard().locator('[data-testid="agent-chat-pip-shrink"]').click();
   await waitUntil(async () => (await pipCard().getAttribute("data-big")) === null, { msg: "shrunk" });
   // Esc pressed inside the page shrinks it too.
