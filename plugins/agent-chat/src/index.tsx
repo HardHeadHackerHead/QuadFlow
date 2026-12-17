@@ -17,6 +17,7 @@ import './styles/show.css'
 import './styles/subagents.css'
 import './styles/timeline.css'
 import './styles/gallery.css'
+import './styles/pip.css'
 
 export default definePlugin({
   tiles: { chat: ChatView, page: PageTile, gallery: GalleryTile },

@@ -18,7 +18,7 @@
  * Change answer. Whether an agent waits comes from the waiting marker and this chat's transcript
  * (reads.ts: a stopped wait whose command lived on does not count).
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { useOverlay } from '@quadflow/ui'
@@ -26,7 +26,7 @@ import { Code } from '../rows/Code'
 import type { ToolItem } from '../rows/group'
 import { usePaths } from '../paths/context'
 import { parseShowOutput, renderCandidates, type ShownPage } from './detect.ts'
-import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, THEME_FILE, themeCss, type PageInit, type SavedTheme, type ThemeMode, type ThemeTokens } from './page.ts'
+import { buildPageHtml, cssColor, DEFAULT_TOKENS, readMessage, THEME_FILE, themeCss, type PageInit, type PipRect, type SavedTheme, type ThemeMode, type ThemeTokens } from './page.ts'
 import { feedbackOf, loadFeedback, saveFeedback, subscribeFeedback, type FeedbackTarget } from './feedbackStore.ts'
 import type { FeedbackRating } from './feedback.ts'
 import { answerState, tellAgentText } from './answer.ts'
@@ -175,10 +175,18 @@ function PageFrame(p: {
   onReveal?: (top: number, bottom: number) => void
   postRef?: { current: ((m: Record<string, unknown>) => void) | null }
   onTheme?: (mode: ThemeMode, tokens: ThemeTokens) => void
+  /** The page's focus region for a pinned thumbnail (`data-qf-pip`), null for none. */
+  onRegion?: (r: PipRect | null) => void
+  /** Esc in the page (it did not handle it). */
+  onEscape?: () => void
   className?: string
+  /** Not reachable by keyboard (a pinned thumbnail). */
+  inert?: boolean
+  /** Never scrolls inside (its box is as tall as the page: a pinned card scrolls around it). */
+  noScroll?: boolean
 }) {
-  const extra = useRef({ onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme })
-  extra.current = { onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme }
+  const extra = useRef({ onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme, onRegion: p.onRegion, onEscape: p.onEscape })
+  extra.current = { onSubmitState: p.onSubmitState, onReveal: p.onReveal, onTheme: p.onTheme, onRegion: p.onRegion, onEscape: p.onEscape }
   const postRef = p.postRef
   const frame = useRef<HTMLIFrameElement>(null)
   const onHeight = useRef(p.onHeight)
@@ -234,6 +242,10 @@ function PageFrame(p: {
         extra.current.onSubmitState?.(m)
       } else if (m.type === 'reveal') {
         extra.current.onReveal?.(m.top, m.bottom)
+      } else if (m.type === 'pip') {
+        extra.current.onRegion?.(m.r)
+      } else if (m.type === 'escape') {
+        extra.current.onEscape?.()
       }
       // `link`: pages cannot navigate; links from untrusted content are not opened.
     }
@@ -269,6 +281,8 @@ function PageFrame(p: {
       title={p.title}
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
+      tabIndex={p.inert ? -1 : undefined}
+      scrolling={p.noScroll ? 'no' : undefined}
       style={p.visible === false ? { visibility: 'hidden' } : undefined}
     />
   )
@@ -306,21 +320,60 @@ function LiveBadge({ at, kind }: { at: string; kind: 'page' | 'data' }) {
   )
 }
 
-export interface ShownCardProps {
-  page: ShownPage
-  /** `card`: inline in the chat (fitted to the page's height); `tile`: fills a popped-out tile. */
-  variant?: 'card' | 'tile'
+/** The parts of a card's head, for a view that lays out its own (the picture-in-picture panel). */
+export interface CardHead {
+  liveBadge: ReactNode
+  badge: ReactNode
+  feedback: ReactNode
+  pinned: boolean
+  togglePin: () => void
+  popOut: (() => void) | null
+  openFull: (() => void) | null
+  revealFile: () => void
+  waiting: boolean
+  state: ReturnType<typeof answerState>
 }
 
-export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
+/** What a picture-in-picture card reports: the page's natural height and its focus region. */
+export interface PipReport {
+  height: number | null
+  region: PipRect | null
+}
+
+/** How a picture-in-picture card shows its page (set by PipDock). */
+export interface PipView {
+  /** The thumbnail: scaled, not interactive. */
+  mini: boolean
+  style?: CSSProperties
+  innerStyle?: CSSProperties
+}
+
+export interface ShownCardProps {
+  page: ShownPage
+  /**
+   * `card`: inline in the chat (fitted to the page's height); `tile`: fills a popped-out tile;
+   * `pip`: a pinned page floating over the chat (src/show/pip/), laid out by `pipView`.
+   */
+  variant?: 'card' | 'tile' | 'pip'
+  /** `pip`: the head, from the card's parts. */
+  renderHead?: (h: CardHead) => ReactNode
+  pipView?: PipView
+  onPip?: (r: PipReport) => void
+  /** `pip`: Esc pressed in the page (the expanded panel shrinks). */
+  onEscape?: () => void
+}
+
+export function ShownCard({ page, variant = 'card', renderHead, pipView, onPip, onEscape }: ShownCardProps) {
   const tile = variant === 'tile'
+  const pip = variant === 'pip'
+  const inline = variant === 'card'
   const paths = usePaths()
   const ctx = paths?.ctx
   const { terminalId, reads, agent } = useShowContext()
   const agentReads = reads.get(page.id) ?? null
   const sandboxed = ctx?.plugin?.isolation === 'sandboxed'
   const card = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(tile)
+  const [near, setNear] = useState(!inline)
   const [loaded, setLoaded] = useState<{ html: string; scope: string; rel: string; rev: number } | null>(null)
   /** The revision shown before an update, kept on screen until the new one has measured. */
   const [stale, setStale] = useState<{ html: string; rev: number } | null>(null)
@@ -414,7 +467,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
 
   // "Go there" from the shell's waiting toast: scroll this card into view.
   useEffect(() => {
-    if (tile) return
+    if (!inline) return
     const reveal = (id: string) => {
       if (id !== page.id || !answers.takeFocus(id)) return
       card.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -423,7 +476,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
     }
     reveal(page.id)
     return answers.onFocusRequest(reveal)
-  }, [page.id, tile])
+  }, [page.id, inline])
 
   useEffect(() => {
     if (!full) return
@@ -445,6 +498,13 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
   )
   const themeEl = useCallback(() => card.current, [])
   const onTheme = useCallback((mode: ThemeMode, tokens: ThemeTokens) => rememberTheme(ctx, mode, tokens), [ctx])
+  // A pinned thumbnail: the page's natural height and the part it shows (`data-qf-pip`).
+  const [region, setRegion] = useState<PipRect | null>(null)
+  const onPipRef = useRef(onPip)
+  onPipRef.current = onPip
+  useEffect(() => {
+    if (pip) onPipRef.current?.({ height: measured ? height : null, region })
+  }, [pip, measured, height, region])
 
   // Feedback (👍 / 👎 and a note): kept by QuadFlow for reviewing pages, never sent to the agent.
   const fbTarget = useMemo<FeedbackTarget | null>(
@@ -464,9 +524,9 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
 
   // Is the page's own submit button in view (else the bar offers Submit)? Is the bar stuck to the
   // bottom of the chat (the chat's "Jump to latest" button moves up)?
-  const stickyBar = !tile && !!answer && (answer.usesAnswers || !!answer.waiting) && (answer.editing || (answerState(answer.file) !== 'submitted' && answerState(answer.file) !== 'declined'))
+  const stickyBar = inline && !!answer && (answer.usesAnswers || !!answer.waiting) && (answer.editing || (answerState(answer.file) !== 'submitted' && answerState(answer.file) !== 'declined'))
   useEffect(() => {
-    if (tile || (!submit?.can && !stickyBar)) {
+    if (!inline || (!submit?.can && !stickyBar)) {
       setSubmitHidden(false)
       setStuck(false)
       return
@@ -499,7 +559,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
       window.removeEventListener('resize', check)
       ro?.disconnect()
     }
-  }, [submit, stickyBar, tile])
+  }, [submit, stickyBar, inline])
 
   // An error in the page: scroll the chat to it.
   const onReveal = useCallback((top: number, bottom: number) => {
@@ -620,7 +680,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
         <button
           className={`qf-ac__htmlbtn qf-ac__htmlbtn--icon qf-ac__pinbtn${pinned ? ' qf-ac__pinbtn--on' : ''}`}
           onClick={togglePin}
-          title={pinned ? 'Unpin (pinned pages stay at the top of the chat and first in the gallery)' : 'Pin: keep it at the top of the chat and first in the gallery'}
+          title={pinned ? 'Unpin (pinned pages float over the chat and come first in the gallery)' : 'Pin: keep it floating over the chat while you read on, and first in the gallery'}
           aria-label={pinned ? 'Unpin the page' : 'Pin the page'}
           aria-pressed={pinned}
           data-testid="show-pin"
@@ -671,7 +731,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
     (answer.usesAnswers || waiting || final || answer.error) && (
       <div
         ref={inOverlay ? undefined : barRef}
-        className={`qf-ac__ansbar${liveAnswer && !inOverlay && !tile ? ' qf-ac__ansbar--sticky' : ''}${final ? ' qf-ac__ansbar--done' : ''}`}
+        className={`qf-ac__ansbar${liveAnswer && !inOverlay && inline ? ' qf-ac__ansbar--sticky' : ''}${final ? ' qf-ac__ansbar--done' : ''}`}
         data-testid="show-answerbar"
         data-after={after ?? undefined}
       >
@@ -731,7 +791,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
         key={`r${loaded.rev}`}
         id={page.id}
         rev={loaded.rev}
-        main
+        main={!pip}
         html={loaded.html}
         title={page.title}
         themeEl={themeEl}
@@ -741,6 +801,10 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
         onReveal={onReveal}
         postRef={postRef}
         onTheme={onTheme}
+        onRegion={pip ? setRegion : undefined}
+        onEscape={pip && !pipView?.mini ? onEscape : undefined}
+        inert={pipView?.mini}
+        noScroll={pip}
         className={stale ? 'qf-ac__htmlframe--next' : undefined}
       />
     </>
@@ -748,16 +812,31 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
   return (
     <div
       ref={card}
-      className={`qf-ac__card qf-ac__htmlcard${tile ? ' qf-ac__htmlcard--tile' : ''}${flash ? ' qf-ac__htmlcard--flash' : ''}${stuck ? ' qf-ac__htmlcard--stuck' : ''}${pinned ? ' qf-ac__htmlcard--pinned' : ''}`}
+      className={`qf-ac__card qf-ac__htmlcard${tile ? ' qf-ac__htmlcard--tile' : ''}${pip ? ' qf-ac__htmlcard--pip' : ''}${flash ? ' qf-ac__htmlcard--flash' : ''}${stuck ? ' qf-ac__htmlcard--stuck' : ''}${pinned ? ' qf-ac__htmlcard--pinned' : ''}`}
       data-kind="tool"
       data-tool="show"
-      data-render={page.id}
+      // A pinned copy is not "the card" of the page (tests and "Go there" look for that).
+      data-render={pip ? undefined : page.id}
+      data-pip-render={pip ? page.id : undefined}
       data-answer={state}
       data-waiting={waiting ? '1' : undefined}
       data-rev={loaded?.rev ?? undefined}
       data-pinned={pinned ? '1' : undefined}
     >
-      {head(false)}
+      {pip && renderHead
+        ? renderHead({
+            liveBadge,
+            badge,
+            feedback: feedbackButtons,
+            pinned,
+            togglePin,
+            popOut: canFrame && loaded ? popOut : null,
+            openFull: canFrame && loaded ? () => setFull(true) : null,
+            revealFile: reveal,
+            waiting,
+            state,
+          })
+        : head(false)}
       {noteOpen && fb && <FeedbackNote rating={fb.rating} note={fb.note} onSave={saveNote} onClose={() => setNoteOpen(false)} />}
       {sandboxed ? (
         <p className="qf-ac__htmlnote">Pages can’t be shown inline while Agent Chat runs sandboxed. Use Show file and open it in a browser.</p>
@@ -765,13 +844,22 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
         <p className="qf-ac__htmlnote qf-ac__htmlnote--error">
           Couldn’t render “{page.title}”: {error}. Use Show file to open it.
         </p>
+      ) : pip ? (
+        <div className="qf-ac__pipview" style={pipView?.style} data-mini={pipView?.mini ? '1' : undefined}>
+          <div className="qf-ac__pipinner" style={pipView?.innerStyle}>
+            <div className="qf-ac__htmlbody" style={{ height }}>
+              {near && frames}
+            </div>
+          </div>
+          {!measured && !stale && <div className="qf-ac__htmlloading">Loading page…</div>}
+        </div>
       ) : (
         <div className="qf-ac__htmlbody" style={tile ? undefined : { height }}>
           {near && frames}
           {!measured && !stale && <div className="qf-ac__htmlloading">Loading page…</div>}
         </div>
       )}
-      {bar(false)}
+      {!(pip && pipView?.mini) && bar(false)}
       {full &&
         loaded &&
         attached &&
@@ -781,7 +869,7 @@ export function ShownCard({ page, variant = 'card' }: ShownCardProps) {
             <div className="qf-ac__card qf-ac__htmlcard qf-ac__htmlcard--full" style={cardVars(card.current)}>
               {head(true)}
               <div className="qf-ac__htmlbody">
-                <PageFrame key={`r${loaded.rev}`} id={page.id} rev={loaded.rev} main={false} html={loaded.html} title={page.title} themeEl={themeEl} />
+                <PageFrame key={`r${loaded.rev}`} id={page.id} rev={loaded.rev} main={false} html={loaded.html} title={page.title} themeEl={themeEl} onEscape={() => setFull(false)} />
               </div>
               {bar(true)}
             </div>

@@ -1,0 +1,442 @@
+/* Pinned pages as picture-in-picture over the chat (src/show/pip/PipDock.tsx). Positions are set
+   with transform (translate3d) so moving a card never lays out the chat. */
+
+/* A 0x0 anchor at the chat's top-left: nothing but the cards lies over the chat (an overlay, even
+   with pointer-events: none, can keep the pointer from the pages' out-of-process frames). */
+.qf-ac__pipdock {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 6;
+}
+
+.qf-ac__pip {
+  --pip-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --pip-warn: var(--qf-warning, 245 158 11);
+  --pip-good: var(--qf-success, 34 197 94);
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 12px;
+  background: rgb(var(--qf-bg-elevated, var(--qf-surface)));
+  box-shadow:
+    0 14px 36px -10px rgb(0 0 0 / 0.55),
+    0 2px 8px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  will-change: transform;
+  outline: none;
+  transition:
+    transform 0.32s var(--pip-ease),
+    width 0.32s var(--pip-ease),
+    height 0.32s var(--pip-ease),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+  animation: qf-ac-pip-in 0.24s var(--pip-ease);
+}
+[data-ac-mode='light'] .qf-ac__pip {
+  box-shadow:
+    0 14px 34px -12px rgb(20 20 30 / 0.28),
+    0 2px 6px rgb(20 20 30 / 0.1);
+}
+.qf-ac__pip:hover {
+  border-color: rgb(var(--qf-border-strong, var(--qf-border)));
+}
+.qf-ac__pip:focus-visible {
+  border-color: rgb(var(--qf-primary));
+  box-shadow:
+    0 0 0 2px rgb(var(--qf-primary) / 0.45),
+    0 14px 36px -10px rgb(0 0 0 / 0.5);
+}
+.qf-ac__pip--dragging,
+.qf-ac__pip--resizing {
+  transition: none;
+  cursor: grabbing;
+}
+.qf-ac__pip--dragging {
+  opacity: 0.94;
+  box-shadow:
+    0 22px 48px -12px rgb(0 0 0 / 0.6),
+    0 4px 12px rgb(0 0 0 / 0.3);
+}
+.qf-ac__pip--big {
+  cursor: default;
+  z-index: 2;
+}
+.qf-ac__pip--waiting {
+  border-color: rgb(var(--pip-warn) / 0.65);
+}
+.qf-ac__pip--pulse {
+  animation: qf-ac-pip-pulse 0.85s ease-out 3;
+}
+.qf-ac__pip--flash {
+  animation: qf-ac-pip-flash 1.05s ease-out;
+}
+@keyframes qf-ac-pip-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+@keyframes qf-ac-pip-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 rgb(var(--pip-warn) / 0.65),
+      0 14px 36px -10px rgb(0 0 0 / 0.5);
+  }
+  100% {
+    box-shadow:
+      0 0 0 12px rgb(var(--pip-warn) / 0),
+      0 14px 36px -10px rgb(0 0 0 / 0.5);
+  }
+}
+@keyframes qf-ac-pip-flash {
+  0%,
+  25% {
+    box-shadow:
+      0 0 0 2px rgb(var(--qf-primary) / 0.55),
+      0 14px 36px -10px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* While a card is dragged or resized, no frame (a page, here or in a chat card) takes the pointer. */
+[data-qf-pipdrag] iframe {
+  pointer-events: none !important;
+}
+[data-qf-pipdrag='move'],
+[data-qf-pipdrag='move'] * {
+  cursor: grabbing !important;
+}
+
+/* ---- the bar ---- */
+.qf-ac__piphead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 4px 0 9px;
+  border-bottom: 1px solid rgb(var(--qf-border));
+  background: rgb(var(--qf-surface) / 0.6);
+  font-size: calc(var(--ac-font-size, 13px) * 0.85);
+  line-height: 1;
+}
+.qf-ac__piphead--big {
+  height: 34px;
+  gap: 2px;
+  padding: 0 6px 0 11px;
+  cursor: grab;
+}
+.qf-ac__piptitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: rgb(var(--qf-text));
+}
+.qf-ac__pipcount {
+  flex: none;
+  padding: 0 3px;
+  color: rgb(var(--qf-text-muted));
+  font-variant-numeric: tabular-nums;
+  font-size: 0.95em;
+}
+.qf-ac__pipsep {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: rgb(var(--qf-border));
+}
+.qf-ac__pipbtn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--qf-text-muted));
+  cursor: pointer;
+}
+.qf-ac__pipbtn:hover {
+  color: rgb(var(--qf-text));
+  background: rgb(var(--qf-text) / 0.07);
+}
+.qf-ac__pipbtn:focus-visible {
+  outline: 2px solid rgb(var(--qf-primary));
+  outline-offset: -2px;
+}
+.qf-ac__pipbtn--on {
+  color: rgb(var(--qf-primary));
+  background: rgb(var(--qf-primary) / 0.12);
+}
+.qf-ac__pipbtndot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--qf-primary));
+  box-shadow: 0 0 0 2px rgb(var(--qf-bg-elevated, var(--qf-surface)));
+}
+.qf-ac__piphead .qf-ac__ansbadge {
+  flex: none;
+  margin: 0 4px;
+}
+.qf-ac__piphead .qf-ac__fb {
+  opacity: 1;
+}
+
+/* Status: waiting (amber, pulsing), live (green, breathing), answered (a check), pinned (accent). */
+.qf-ac__pipdot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--qf-primary) / 0.75);
+}
+.qf-ac__pipdot--waiting {
+  background: rgb(var(--qf-warning, 245 158 11));
+  box-shadow: 0 0 0 3px rgb(var(--qf-warning, 245 158 11) / 0.22);
+  animation: qf-ac-pip-dot 1.4s ease-in-out infinite;
+}
+.qf-ac__pipdot--live {
+  background: rgb(var(--qf-success, 34 197 94));
+  animation: qf-ac-pip-dot 2s ease-in-out infinite;
+}
+.qf-ac__pipdot--answered {
+  width: 14px;
+  height: 14px;
+  margin: 0 -3px;
+  background: transparent;
+  color: rgb(var(--qf-success, 34 197 94));
+}
+@keyframes qf-ac-pip-dot {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* ---- the page ---- */
+.qf-ac__pipcard {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.qf-ac__htmlcard--pip {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgb(var(--qf-bg-elevated, var(--qf-surface)));
+}
+.qf-ac__pipview {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.qf-ac__pipview[data-mini] {
+  flex: none;
+  pointer-events: none;
+}
+.qf-ac__pip--big .qf-ac__pipview {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.qf-ac__pipinner {
+  transform-origin: 0 0;
+  transition: transform 0.32s var(--pip-ease, ease);
+}
+.qf-ac__pip--dragging .qf-ac__pipinner,
+.qf-ac__pip--resizing .qf-ac__pipinner {
+  transition: none;
+}
+.qf-ac__htmlcard--pip .qf-ac__htmlloading {
+  font-size: 0.9em;
+}
+.qf-ac__htmlcard--pip .qf-ac__ansbar {
+  flex: none;
+  background: rgb(var(--qf-bg-elevated, var(--qf-surface)));
+}
+/* The thumbnail fades out at its bottom edge when the page goes on. */
+.qf-ac__pipview[data-mini]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(rgb(var(--qf-bg-elevated, var(--qf-surface)) / 0), rgb(var(--qf-bg-elevated, var(--qf-surface)) / 0.85));
+  pointer-events: none;
+}
+
+/* ---- the resize grip on the inner corner ---- */
+.qf-ac__pipgrip {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.qf-ac__pip:hover .qf-ac__pipgrip,
+.qf-ac__pip:focus-visible .qf-ac__pipgrip,
+.qf-ac__pip--resizing .qf-ac__pipgrip {
+  opacity: 1;
+}
+.qf-ac__pipgrip::before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 0 solid rgb(var(--qf-text-muted) / 0.8);
+}
+.qf-ac__pipgrip--tl {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+.qf-ac__pipgrip--tl::before {
+  left: 3px;
+  top: 3px;
+  border-left-width: 2px;
+  border-top-width: 2px;
+  border-top-left-radius: 4px;
+}
+.qf-ac__pipgrip--tr {
+  right: 0;
+  top: 0;
+  cursor: nesw-resize;
+}
+.qf-ac__pipgrip--tr::before {
+  right: 3px;
+  top: 3px;
+  border-right-width: 2px;
+  border-top-width: 2px;
+  border-top-right-radius: 4px;
+}
+.qf-ac__pipgrip--bl {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+.qf-ac__pipgrip--bl::before {
+  left: 3px;
+  bottom: 3px;
+  border-left-width: 2px;
+  border-bottom-width: 2px;
+  border-bottom-left-radius: 4px;
+}
+.qf-ac__pipgrip--br {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.qf-ac__pipgrip--br::before {
+  right: 3px;
+  bottom: 3px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
+  border-bottom-right-radius: 4px;
+}
+/* The grip sits on the bar at the top: keep it clear of the title. */
+.qf-ac__pipgrip--tl,
+.qf-ac__pipgrip--tr {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- the pill ---- */
+.qf-ac__pippill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border: 1px solid rgb(var(--qf-border));
+  border-radius: 999px;
+  background: rgb(var(--qf-bg-elevated, var(--qf-surface)));
+  color: rgb(var(--qf-text));
+  font: inherit;
+  font-size: calc(var(--ac-font-size, 13px) * 0.88);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow:
+    0 8px 22px -8px rgb(0 0 0 / 0.5),
+    0 1px 4px rgb(0 0 0 / 0.2);
+  cursor: pointer;
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.15s ease;
+  animation: qf-ac-pip-in 0.2s ease;
+}
+[data-ac-mode='light'] .qf-ac__pippill {
+  box-shadow:
+    0 8px 20px -10px rgb(20 20 30 / 0.3),
+    0 1px 3px rgb(20 20 30 / 0.1);
+}
+.qf-ac__pippill:hover {
+  border-color: rgb(var(--qf-primary) / 0.55);
+}
+.qf-ac__pippill:focus-visible {
+  outline: 2px solid rgb(var(--qf-primary));
+  outline-offset: 2px;
+}
+.qf-ac__pippill--waiting {
+  border-color: rgb(var(--qf-warning, 245 158 11) / 0.7);
+}
+.qf-ac__pippill--pulse {
+  --pip-warn: var(--qf-warning, 245 158 11);
+  animation: qf-ac-pip-pulse 0.85s ease-out 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qf-ac__pip,
+  .qf-ac__pipinner,
+  .qf-ac__pippill {
+    transition: none;
+    animation: none;
+  }
+  .qf-ac__pipdot--waiting,
+  .qf-ac__pipdot--live,
+  .qf-ac__pip--pulse,
+  .qf-ac__pip--flash,
+  .qf-ac__pippill--pulse {
+    animation: none;
+  }
+}

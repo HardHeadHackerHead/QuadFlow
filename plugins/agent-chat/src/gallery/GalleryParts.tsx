@@ -16,7 +16,8 @@ const PROVIDER: Record<string, string> = { 'claude-code': 'Claude Code', codex: 
 
 // ---- icons ---------------------------------------------------------------------------------------
 
-export function Icon({ name, size = 13 }: { name: 'pin' | 'pin-on' | 'pop' | 'jump' | 'search' | 'open' | 'copy' | 'grid' | 'chat' | 'close' | 'prev' | 'next'; size?: number }) {
+export type IconName = 'pin' | 'pin-on' | 'pop' | 'jump' | 'search' | 'open' | 'copy' | 'grid' | 'chat' | 'close' | 'prev' | 'next' | 'min' | 'shrink' | 'full' | 'chats'
+export function Icon({ name, size = 13 }: { name: IconName; size?: number }) {
   const s = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   const d: Record<string, ReactNode> = {
     pin: <path {...s} d="M9.8 1.8 14.2 6.2l-1.4.6-2.6 2.6.3 3-1 1-3.1-3.1-3.6 3.6M5.6 10.3 2.5 7.2l1-1 3 .3 2.6-2.6z" />,
@@ -31,6 +32,10 @@ export function Icon({ name, size = 13 }: { name: 'pin' | 'pin-on' | 'pop' | 'ju
     close: <path {...s} d="M4 4l8 8M12 4l-8 8" />,
     prev: <path {...s} d="M10 3 5 8l5 5" />,
     next: <path {...s} d="M6 3l5 5-5 5" />,
+    min: <path {...s} d="M4 8h8" />,
+    shrink: <path {...s} d="M9.5 2.5v4h4M13.5 2.5l-4 4M6.5 13.5v-4h-4M2.5 13.5l4-4" />,
+    full: <path {...s} d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" />,
+    chats: <path {...s} d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 10.5 4v3A1.5 1.5 0 0 1 9 8.5H6L4 10V8.5A1.5 1.5 0 0 1 2.5 7zM12 6.5h.5A1.5 1.5 0 0 1 14 8v3a1.5 1.5 0 0 1-1.5 1.5H12V14l-2-1.5H8.5A1.5 1.5 0 0 1 7 11v-.5" />,
   }
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden>

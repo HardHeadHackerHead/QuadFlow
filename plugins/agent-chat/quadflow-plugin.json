@@ -392,6 +392,17 @@
           "type": "boolean",
           "title": "Syntax highlighting",
           "default": true
+        },
+        "pipCount": {
+          "type": "string",
+          "title": "Pinned pages shown at once",
+          "description": "Pinned pages float over the chat that showed them as small live cards (picture-in-picture). More than one stacks them in the same corner; ‹ › cycles through the rest. Alt+P shows or hides them.",
+          "default": "1",
+          "oneOf": [
+            { "const": "1", "title": "1" },
+            { "const": "2", "title": "2" },
+            { "const": "3", "title": "3" }
+          ]
         }
       }
     }

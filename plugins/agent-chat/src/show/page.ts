@@ -23,6 +23,11 @@
  *   chat → page        `data`   { data }     new data pushed with `quadflow show data` (`qf:data`)
  *   page → chat        `steps`  { steps }    the step each step-by-step form shows (restored after
  *                                            `quadflow show update` reloads the page)
+ *   page → chat        `escape`              Esc was pressed in the page (and not handled by it): an
+ *                                            expanded or fullscreen view closes
+ *   page → chat        `pip`    { r }        the part a pinned thumbnail shows: the box of the
+ *                                            first `[data-qf-pip]` element ([top, left, width,
+ *                                            height], document px) or null (the top of the page)
  */
 
 import { MAX_ANSWER_BYTES } from './answer.ts'
@@ -182,8 +187,10 @@ var errs=[];function noteErr(m){m=String(m).slice(0,300);if(/ResizeObserver loop
 addEventListener('error',function(e){var t=e.target;if(t&&t!==window&&t.tagName)noteErr('Failed to load <'+t.tagName.toLowerCase()+'> '+(t.currentSrc||t.src||t.href||''));else noteErr(e.message||'Script error')},true);
 addEventListener('unhandledrejection',function(e){var r=e.reason;noteErr('Unhandled rejection: '+(r&&r.message?r.message:r))});
 addEventListener('securitypolicyviolation',function(e){noteErr('Blocked by the page policy ('+e.effectiveDirective+'): '+(e.blockedURI||'inline'))});
+var pipLast='';function pipRegion(){var e=d.querySelector('[data-qf-pip]'),r,k;if(e){r=e.getBoundingClientRect();k=[Math.round(r.top+(window.scrollY||0)),Math.round(r.left+(window.scrollX||0)),Math.round(r.width),Math.round(r.height)]}else k=null;
+var s=JSON.stringify(k);if(s!==pipLast){pipLast=s;send({type:'pip',r:k})}}
 function measure(){q=0;var b=d.body,h=Math.ceil(Math.max(de.getBoundingClientRect().height,b?b.scrollHeight:0));
-if(h>${maxHeight})h=${maxHeight};if(h!==last){last=h;send({type:'height',h:h})}}
+if(h>${maxHeight})h=${maxHeight};if(h!==last){last=h;send({type:'height',h:h})}pipRegion()}
 function soon(){if(!q){q=1;requestAnimationFrame(measure)}}
 function qfAt(o,p){if(!p)return o;var k=String(p).split('.'),i;for(i=0;i<k.length;i++){if(o==null||typeof o!=='object')return undefined;o=o[k[i]]}return o}
 function bindData(){var l=d.querySelectorAll('[data-qf-text]'),i,v;for(i=0;i<l.length;i++){v=qfAt(window.qf.data,l[i].getAttribute('data-qf-text'));if(v!==undefined)l[i].textContent=v===null?'':typeof v==='object'?JSON.stringify(v):String(v)}}
@@ -222,6 +229,7 @@ else if(m.type==='answer-ack'){var w=waits[m.req];if(!w)return;delete waits[m.re
 else if(m.type==='answer'){setAnswer(m.answer||null,m.editing)}
 else if(m.type==='request-submit'){if(typeof qfRequestSubmit==='function')qfRequestSubmit()}
 else if(m.type==='edit'){editing=true;if(!manual)lockFields(false);try{window.dispatchEvent(new CustomEvent('qf:edit',{detail:window.qf.answer}))}catch(e){}}});
+addEventListener('keydown',function(e){if(e.key==='Escape'&&!e.defaultPrevented)send({type:'escape'})});
 addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
 var h=a.getAttribute('href')||'';if(h.charAt(0)==='#')return;e.preventDefault();send({type:'link',href:a.href})},true);
 function onField(e){var t=e.target;if(manual||locked||!t||!t.name||!t.closest)return;used();post('draft',qfCapture(fields())).catch(function(){})}
@@ -310,6 +318,16 @@ export type PageMessage =
   | { type: 'submit-state'; can: boolean; top: number | null; bottom: number | null; label: string }
   | { type: 'reveal'; top: number; bottom: number }
   | { type: 'steps'; steps: number[] }
+  | { type: 'pip'; r: PipRect | null }
+  | { type: 'escape' }
+
+/** A page region in document px (the `data-qf-pip` element). */
+export interface PipRect {
+  top: number
+  left: number
+  width: number
+  height: number
+}
 
 /** A message from the page / frame, or null when it is not one of ours. */
 export function readMessage(data: unknown): PageMessage | null {
@@ -327,6 +345,13 @@ export function readMessage(data: unknown): PageMessage | null {
   }
   if (m.type === 'reveal' && typeof m.top === 'number' && typeof m.bottom === 'number' && Number.isFinite(m.top) && Number.isFinite(m.bottom))
     return { type: 'reveal', top: m.top, bottom: m.bottom }
+  if (m.type === 'escape') return { type: 'escape' }
+  if (m.type === 'pip') {
+    const r = m.r
+    if (Array.isArray(r) && r.length === 4 && r.every((x) => typeof x === 'number' && Number.isFinite(x)) && r[2] > 0 && r[3] > 0)
+      return { type: 'pip', r: { top: Math.max(0, r[0]), left: Math.max(0, r[1]), width: r[2], height: r[3] } }
+    return { type: 'pip', r: null }
+  }
   if (m.type === 'steps' && Array.isArray(m.steps)) return { type: 'steps', steps: m.steps.map((x) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0)).slice(0, 20) }
   if (m.type === 'answer-save' && typeof m.req === 'number' && (m.status === 'draft' || m.status === 'submitted' || m.status === 'declined'))
     return { type: 'answer-save', req: m.req, status: m.status, data: m.data ?? null }

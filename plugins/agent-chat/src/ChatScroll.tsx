@@ -3,13 +3,15 @@
  * "load earlier", status lines, the virtualized rows (`rows/ChatList.tsx`) laid out as turns with
  * folds (`nav/timeline.ts`), find in thread (Ctrl+F, `nav/FindBar.tsx`), the turn minimap
  * (`nav/Minimap.tsx`), a "Jump to latest" button with the number of new items while scrolled up,
- * and an optimistic bubble for a message just sent from the composer.
+ * an optimistic bubble for a message just sent from the composer, and the chat's pinned pages
+ * floating over it (picture-in-picture, `show/pip/PipDock.tsx`).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArtifactsPanel } from './artifacts/ArtifactsPanel'
 import { RunningShell } from './rows/RunButton'
 import { collectArtifacts, type Artifacts } from './artifacts/model'
-import { PinnedStrip } from './show/PinnedStrip'
+import { PipDock } from './show/pip/PipDock'
+import { chatKey } from './show/pip/model'
 import { useRecordSession } from './gallery/indexStore'
 import { onFocusRequest, pendingFocus } from './show/answers'
 import type { PluginContext } from '@quadflow/plugin-api'
@@ -230,7 +232,7 @@ export function ChatScroll(p: ChatScrollProps) {
     return { entries, rowIndex: entries.map((e) => rowOfItem.get(e.itemId) ?? -1) }
   }, [items, turns, rowOfItem])
 
-  // What the session produced: the pinned strip, the Artifacts panel, the project gallery's index.
+  // What the session produced: the pinned pages, the Artifacts panel, the project gallery's index.
   const arts = useMemo(() => collectArtifacts(items), [items, rev])
   const recordRef = useMemo(
     () => ({ providerId: p.providerId, sessionId: state?.sessionId ?? p.sessionId, title: transcript?.meta?.title ?? firstPrompt(items) }),
@@ -302,7 +304,6 @@ export function ChatScroll(p: ChatScrollProps) {
 
   return (
     <div className="qf-ac__scrollwrap" ref={wrap}>
-      <PinnedStrip ctx={ctx} projectRoot={paths.env.projectRoot} pages={arts.pages} onJump={goTo} />
       <div className="qf-ac__scroll" ref={scroller} tabIndex={-1} data-testid="agent-chat-scroll">
         {state?.hasEarlier && (
           <button className="qf-ac__earlier" onClick={() => void loadEarlier()} disabled={loadingEarlier}>
@@ -382,6 +383,16 @@ export function ChatScroll(p: ChatScrollProps) {
           {newCount > 0 && <span className="qf-ac__jumpcount">{newCount > 99 ? '99+' : newCount}</span>}
         </button>
       )}
+      <PathContext.Provider value={paths}>
+        <PipDock
+          ctx={ctx}
+          projectRoot={paths.env.projectRoot}
+          home={paths.env.home}
+          pages={arts.pages}
+          onJump={goTo}
+          chatKey={chatKey(p.providerId, state?.sessionId ?? p.sessionId)}
+        />
+      </PathContext.Provider>
     </div>
   )
 }

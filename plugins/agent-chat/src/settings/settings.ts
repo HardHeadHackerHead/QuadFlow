@@ -33,6 +33,8 @@ export interface ChatSettings {
   toolCalls: 'grouped' | 'expanded' | 'compact'
   codeTheme: CodeThemeId
   syntaxHighlight: boolean
+  /** Pinned pages shown at once over the chat (picture-in-picture). */
+  pipCount: '1' | '2' | '3'
 }
 
 export const DEFAULT_SETTINGS: ChatSettings = {
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: ChatSettings = {
   toolCalls: 'grouped',
   codeTheme: 'github',
   syntaxHighlight: true,
+  pipCount: '1',
 }
 
 const ENUMS: { [K in keyof ChatSettings]?: readonly string[] } = {
@@ -70,6 +73,7 @@ const ENUMS: { [K in keyof ChatSettings]?: readonly string[] } = {
   timestamps: ['hover', 'always', 'never'],
   toolCalls: ['grouped', 'expanded', 'compact'],
   codeTheme: ['github', 'vivid', 'quiet', 'terminal'],
+  pipCount: ['1', '2', '3'],
 }
 const RANGES: { [K in keyof ChatSettings]?: [number, number] } = {
   fontSize: [10, 22],
