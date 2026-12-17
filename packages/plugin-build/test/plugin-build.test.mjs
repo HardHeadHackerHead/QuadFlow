@@ -182,6 +182,44 @@ test('pack writes a deterministic zip with the manifest at the archive root', ()
   }
 })
 
+test('pack ships the folders terminalEnvironment puts on PATH, per target', () => {
+  const dir = tmp()
+  try {
+    const m = {
+      ...MANIFEST,
+      permissions: ['terminal:env'],
+      contributes: {
+        ...MANIFEST.contributes,
+        agentContextDocs: [{ id: 'demo', title: 'Demo', file: 'docs/agent.md' }],
+        terminalEnvironment: { requires: 'demo', path: ['bin/tool', 'bin/absent'], programs: ['tool'] },
+      },
+    }
+    writeFileSync(join(dir, 'quadflow-plugin.json'), JSON.stringify(m))
+    mkdirSync(join(dir, 'dist'))
+    mkdirSync(join(dir, 'assets'))
+    mkdirSync(join(dir, 'docs'))
+    mkdirSync(join(dir, 'bin', 'tool'), { recursive: true })
+    writeFileSync(join(dir, 'dist', 'index.js'), 'export default { tiles: {} }\n')
+    writeFileSync(join(dir, 'dist', 'index.css'), '.a{}')
+    writeFileSync(join(dir, 'assets', 'icon.svg'), '<svg/>')
+    writeFileSync(join(dir, 'docs', 'agent.md'), '# Demo\n')
+    writeFileSync(join(dir, 'bin', 'tool', 'tool.exe'), 'MZ')
+    writeFileSync(join(dir, 'bin', 'tool', 'LICENSE-tool.txt'), 'MIT')
+    writeFileSync(join(dir, 'bin', 'other.exe'), 'not on PATH, not referenced')
+    writeIntegrity(dir)
+    assert.equal(isNative(m), true)
+    const r = packPlugin(dir, { outDir: join(dir, 'out') })
+    const x = join(dir, 'x')
+    mkdirSync(x)
+    unzip(readFileSync(r.file), x)
+    assert.equal(readFileSync(join(x, 'bin', 'tool', 'tool.exe'), 'utf8'), 'MZ')
+    assert.equal(readFileSync(join(x, 'bin', 'tool', 'LICENSE-tool.txt'), 'utf8'), 'MIT')
+    assert.throws(() => readFileSync(join(x, 'bin', 'other.exe')))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('zip rejects unsafe names', () => {
   assert.throws(() => createZip([{ name: '../x', data: Buffer.from('') }]))
   assert.throws(() => createZip([{ name: 'a\\b', data: Buffer.from('') }]))

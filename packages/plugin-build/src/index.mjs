@@ -22,11 +22,11 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch as fsWatch, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, posix, relative, resolve } from 'node:path'
 import { PACKAGE_DIR, checkSharedImports, sharedExports, sharedSpecifiers } from './shared.mjs'
-import { currentTarget, isNative, missingFiles, readJson, readManifest, referencedFiles, validateManifest } from './manifest.mjs'
+import { currentTarget, isNative, missingFiles, readJson, readManifest, referencedFiles, terminalPathDirs, validateManifest } from './manifest.mjs'
 import { createZip } from './zip.mjs'
 
 export { checkSharedImports, sharedExports, sharedSpecifiers } from './shared.mjs'
-export { currentTarget, isNative, missingFiles, readManifest, referencedFiles, validateManifest } from './manifest.mjs'
+export { currentTarget, isNative, missingFiles, readManifest, referencedFiles, terminalPathDirs, validateManifest } from './manifest.mjs'
 export { createZip } from './zip.mjs'
 
 export const INTEGRITY_FILE = '.integrity.json'
@@ -401,8 +401,9 @@ export function archiveName(manifest, target = currentTarget()) {
 
 /**
  * Release zip for this machine's target (+ `<zip>.sha256`) in `outDir`. Contents: the manifest,
- * `dist/`, `assets/`, `docs/`, `skills/`, top-level README/LICENSE/CHANGELOG, and every file the manifest
- * references for this target (sidecar binary or Node entry). The archive root holds
+ * `dist/`, `assets/`, `docs/`, `skills/`, top-level README/LICENSE/CHANGELOG, every file the manifest
+ * references for this target (sidecar binary or Node entry), and the files of the folders
+ * `terminalEnvironment.path` puts on terminals' PATH (executable). The archive root holds
  * `quadflow-plugin.json`, as installs require (§12.3). Run after a build.
  */
 export function packPlugin(root, { outDir = join(root, 'release') } = {}) {
@@ -420,6 +421,13 @@ export function packPlugin(root, { outDir = join(root, 'release') } = {}) {
       .filter(Boolean)
       .map(toPosix),
   )
+  for (const dir of terminalPathDirs(manifest)) {
+    for (const f of walkFiles(join(root, dir))) {
+      const name = toPosix(relative(root, f))
+      names.add(name)
+      binaries.add(name)
+    }
+  }
   const entries = [...names].map((name) => ({ name, data: readFileSync(join(root, name)), executable: binaries.has(name) }))
   const zip = createZip(entries)
   mkdirSync(outDir, { recursive: true })

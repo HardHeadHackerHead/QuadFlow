@@ -134,8 +134,18 @@ export function missingFiles(root, manifest, { kinds, targetKey = currentTarget(
     .map((f) => f.path)
 }
 
+/**
+ * Plugin folders `contributes.terminalEnvironment.path` puts on terminals' PATH (plugin API 1.12):
+ * the programs a plugin ships for agents. Folders, not files: one may be missing on a platform the
+ * plugin ships no program for.
+ */
+export function terminalPathDirs(manifest) {
+  return manifest.contributes?.terminalEnvironment?.path ?? []
+}
+
 /** Does the plugin ship native binaries (→ one release zip per OS/arch)? */
 export function isNative(manifest) {
   if (manifest.sidecar?.binaries) return true
+  if (terminalPathDirs(manifest).length) return true
   return (manifest.contributes?.cliCommands ?? []).some((c) => c.handler?.type === 'exec')
 }
