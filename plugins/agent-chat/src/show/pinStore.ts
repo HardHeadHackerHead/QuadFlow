@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { PluginContext } from '@quadflow/plugin-api'
 import { RENDERS_DIR } from './detect.ts'
-import { parsePins, PINS_FILE, pinsText, setPinned, type Pin } from './pins.ts'
+import { parsePins, PINS_FILE, pinsText, setPinned, type Pin, type PinOptions } from './pins.ts'
 import { supportsProjectRoot } from './answers.ts'
 import { watchRenders } from './renderWatch.ts'
 
@@ -78,11 +78,15 @@ export function usePins(ctx: PluginContext | undefined, root: string | null): Pi
   return useSyncExternalStore(sub, get)
 }
 
-/** Pin or unpin a page of the project at `root`. */
-export async function setPin(ctx: PluginContext, root: string | null, id: string, title: string, on: boolean): Promise<void> {
+/**
+ * Pin or unpin a page of the project at `root` (a pin made here is the user's unless `o.by` says
+ * otherwise; `o.allChats` shows it in every chat of the project).
+ */
+export async function setPin(ctx: PluginContext, root: string | null, id: string, title: string, on: boolean, o: PinOptions = { by: 'user' }): Promise<void> {
   const s = slot(root)
   if (!s.ready) await (s.loading ?? load(ctx, root, s))
-  s.pins = setPinned(s.pins, id, on, title)
+  if (!on && !s.pins.some((p) => p.id === id)) return
+  s.pins = setPinned(s.pins, id, on, title, new Date(), o)
   notify(s)
   const dir = opts(ctx, root)
   await ctx.fs.writeText(PINS_FILE, pinsText(s.pins), 'projectPluginLocal', dir)

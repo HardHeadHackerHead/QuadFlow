@@ -58,7 +58,7 @@ export const projectDataDirName = (profile: string | undefined): string => (prof
 export interface ShowArgs {
   file: string
   title: string | null
-  /** `--pin`: pin the page (it stays handy at the top of the chat and first in the galleries). */
+  /** `--pin`: pin the page (it floats over the chat as picture-in-picture and comes first in the galleries). */
   pin: boolean
 }
 export type ShowArgsResult = { ok: true; args: ShowArgs } | { ok: false; help: true } | { ok: false; help: false; error: string }
@@ -69,7 +69,9 @@ Show a self-contained HTML page (a chart, a diagram, a table, a mockup) inline i
 above the agent's reply. The page is copied, so later changes to <file> do not change the chat.
 
 It checks the page and prints warnings (fix them and show it again); it never refuses a page
-for them. --pin pins it (kept at the top of the chat and first in the galleries).
+for them. --pin pins it: it floats over the chat (picture-in-picture) while you work and comes
+first in the galleries; it unpins itself once the user answers it, and you unpin a dashboard
+with \`quadflow show unpin <id>\` when your task is done.
 
   quadflow show update <id> <file.html>          replace a shown page in place (live)
   quadflow show data <id> <file.json | json>     push data to a shown page without a reload

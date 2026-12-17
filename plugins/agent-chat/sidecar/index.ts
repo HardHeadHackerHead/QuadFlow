@@ -440,10 +440,14 @@ function absPath(projectRoot: string, rel: string): string {
   return candidates.find((c) => existsSync(c)) ?? candidates[0]
 }
 
-/** Pin or unpin a page in the project's pins.json (read, change, write). */
+/**
+ * Pin or unpin a page in the project's pins.json (read, change, write). Pins made here are the
+ * agent's: they unpin themselves once the user answers the page (a pin the user made stays theirs).
+ */
 async function setPin(host: HostLike, id: string, title: string, on: boolean): Promise<void> {
   const pins = parsePins(await readScoped(host, PINS_FILE))
-  await host.call('fs.writeText', { path: PINS_FILE, scope: 'projectPluginLocal', content: pinsText(setPinned(pins, id, on, title)) })
+  const mine = pins.find((p) => p.id === id)
+  await host.call('fs.writeText', { path: PINS_FILE, scope: 'projectPluginLocal', content: pinsText(setPinned(pins, id, on, title, new Date(), { by: mine && mine.by !== 'agent' ? 'user' : 'agent' })) })
 }
 
 const NOT_IN_PROJECT = 'not in a QuadFlow project (no .quadflow/config.json above this folder); use --project <dir>'
@@ -546,7 +550,7 @@ async function pushData(argv: string[], c: Ctx & { cwd: string }): Promise<{ exi
 async function pin(on: boolean, argv: string[], c: Ctx): Promise<{ exitCode: number }> {
   const id = argv.find((a) => !a.startsWith('-'))
   if (argv.includes('-h') || argv.includes('--help') || !id) {
-    const usage = `Usage: quadflow show ${on ? 'pin' : 'unpin'} <id> [--json]\n\n${on ? 'Pin a shown page: it stays at the top of the chat and first in the galleries.' : 'Unpin a page.'}`
+    const usage = `Usage: quadflow show ${on ? 'pin' : 'unpin'} <id> [--json]\n\n${on ? 'Pin a shown page: it floats over the chat that showed it (picture-in-picture) and comes first in the galleries. It unpins itself once the user answers the page; unpin a dashboard yourself when your task is done.' : 'Unpin a page (do it when the task a pinned dashboard followed is done).'}`
     if (id || argv.includes('-h') || argv.includes('--help')) {
       c.write('stdout', usage)
       return { exitCode: 0 }
