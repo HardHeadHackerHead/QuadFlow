@@ -33,7 +33,7 @@ pub use detect::{AgentDetection, DetectCache, ProcessEnv};
 pub use launch::{build_launch, LaunchPlan, LaunchRequest};
 pub use models::{validate_model_id, AgentCustomModel, AgentModelInfo, AgentModelKind, AgentModelSource, SYSTEM_DEFAULT_MODEL};
 pub use providers::{AgentProviderInfo, ProviderEntry, ProviderSet, DEFAULT_PROVIDER_ALIAS};
-pub use quote::{command_line, ShellKind};
+pub use quote::{command_line, command_line_with_paths, ShellKind};
 pub use sessions::{AgentSessionInfo, SessionScanner, SessionsRoot};
 pub use spec::{parse_spec, AgentProviderSpec, ProviderRef};
 

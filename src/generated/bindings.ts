@@ -744,11 +744,70 @@ export type AgentLaunchPlacement = "split-active" | "replace-empty" | "new-tile"
 /**  Reuse `terminalId`. */
 "terminal";
 
+/**  One provider's part of [`AgentLaunchSpec`]. */
+export type AgentLaunchProviderSpec = {
+	/**  Merged into the settings file the agent starts with (objects merge, arrays append). */
+	settings: JsonValue,
+};
+
 export type AgentLaunchResult = {
 	terminalId: string,
 	/**  `true` when a new PTY was created (the shell must add it to the layout). */
 	createdTerminal: boolean,
 	binding: AgentBinding,
+};
+
+/**
+ *  `contributes.agentLaunch` (API 1.13): settings for the agents QuadFlow starts in a project
+ *  where the plugin's `requires` module is on, per agent provider. The provider declares how its
+ *  CLI takes a settings file (`launch.settingsFile`); providers that declare none get nothing.
+ *  String values in `settings` may use the templates in [`AGENT_LAUNCH_VARS`], plus
+ *  `{program:<path>}` (one of `programs`, from a stable copy that survives plugin updates and
+ *  removal) and `{setting:<key>}` (one of the plugin's settings, as text). Needs the permission
+ *  `agents:settings`. Applied by `plugins::agent_launch`.
+ */
+export type AgentLaunchSpec = AgentLaunchSpec_Serialize | AgentLaunchSpec_Deserialize;
+
+/**
+ *  `contributes.agentLaunch` (API 1.13): settings for the agents QuadFlow starts in a project
+ *  where the plugin's `requires` module is on, per agent provider. The provider declares how its
+ *  CLI takes a settings file (`launch.settingsFile`); providers that declare none get nothing.
+ *  String values in `settings` may use the templates in [`AGENT_LAUNCH_VARS`], plus
+ *  `{program:<path>}` (one of `programs`, from a stable copy that survives plugin updates and
+ *  removal) and `{setting:<key>}` (one of the plugin's settings, as text). Needs the permission
+ *  `agents:settings`. Applied by `plugins::agent_launch`.
+ */
+export type AgentLaunchSpec_Deserialize = {
+	/**  Id of one of the plugin's `agentContextDocs`: the switch that turns the settings on. */
+	requires: string,
+	/**
+	 *  Plugin-relative programs (without `.exe`) the settings run. QuadFlow copies each to a
+	 *  stable folder per plugin, so a running agent keeps a working program across updates.
+	 */
+	programs?: string[],
+	/**  Per agent provider id: `{ "settings": { ... } }`, the provider's own settings format. */
+	providers?: { [key in string]: AgentLaunchProviderSpec },
+};
+
+/**
+ *  `contributes.agentLaunch` (API 1.13): settings for the agents QuadFlow starts in a project
+ *  where the plugin's `requires` module is on, per agent provider. The provider declares how its
+ *  CLI takes a settings file (`launch.settingsFile`); providers that declare none get nothing.
+ *  String values in `settings` may use the templates in [`AGENT_LAUNCH_VARS`], plus
+ *  `{program:<path>}` (one of `programs`, from a stable copy that survives plugin updates and
+ *  removal) and `{setting:<key>}` (one of the plugin's settings, as text). Needs the permission
+ *  `agents:settings`. Applied by `plugins::agent_launch`.
+ */
+export type AgentLaunchSpec_Serialize = {
+	/**  Id of one of the plugin's `agentContextDocs`: the switch that turns the settings on. */
+	requires: string,
+	/**
+	 *  Plugin-relative programs (without `.exe`) the settings run. QuadFlow copies each to a
+	 *  stable folder per plugin, so a running agent keeps a working program across updates.
+	 */
+	programs?: string[],
+	/**  Per agent provider id: `{ "settings": { ... } }`, the provider's own settings format. */
+	providers: { [key in string]: AgentLaunchProviderSpec },
 };
 
 /**  Unrecorded copies of QuadFlow skills in one project skills directory ([`legacy_skills`]). */
@@ -1356,6 +1415,11 @@ export type Contributes_Deserialize = {
 	 *  plugin's context modules is on (API 1.12, `plugins::terminal_env`).
 	 */
 	terminalEnvironment?: TerminalEnvironmentSpec_Deserialize | null,
+	/**
+	 *  Settings (hooks, variables) for the agents QuadFlow starts in projects where one of the
+	 *  plugin's context modules is on (API 1.13, `plugins::agent_launch`).
+	 */
+	agentLaunch?: AgentLaunchSpec_Deserialize | null,
 };
 
 export type Contributes_Serialize = {
@@ -1388,6 +1452,11 @@ export type Contributes_Serialize = {
 	 *  plugin's context modules is on (API 1.12, `plugins::terminal_env`).
 	 */
 	terminalEnvironment?: TerminalEnvironmentSpec_Serialize | null,
+	/**
+	 *  Settings (hooks, variables) for the agents QuadFlow starts in projects where one of the
+	 *  plugin's context modules is on (API 1.13, `plugins::agent_launch`).
+	 */
+	agentLaunch?: AgentLaunchSpec_Serialize | null,
 };
 
 /**  Contributions of active plugins, flattened in plugin-id then manifest order. */

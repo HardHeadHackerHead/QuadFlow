@@ -170,6 +170,7 @@ JSON Schema `packages/plugin-api/schema/agent-provider.schema.json` (`$id`
           }
         },
         "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "settingsFile": { "type": "array", "description": "How the CLI takes an extra settings file, e.g. [\"--settings\",\"{settingsFile}\"]. Plugins' contributes.agentLaunch settings are passed this way (plugin-system.md §9.5, API 1.13)." },
         "exitCommand": { "type": "string", "description": "Typed to leave the agent back to the shell, e.g. \"/exit\"." },
         "readyPattern": { "type": "string", "description": "Regex on PTY output signalling the agent accepts input (prompt delivery)." },
         "readyTimeoutMs": { "type": "integer", "default": 15000 },

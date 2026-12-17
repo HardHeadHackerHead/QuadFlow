@@ -1115,7 +1115,7 @@ mod tests {
         let project = crate::testing::TempProject::new();
         let sub = project.dir.path().join("src");
         std::fs::create_dir_all(&sub).unwrap();
-        let at = TerminalContext { terminal_id: "term:1", cwd: &sub };
+        let at = TerminalContext { terminal_id: "term:1", cwd: &sub, session_id: None };
         assert!(collect(&reg, &[], at).is_empty(), "module off: nothing");
 
         let config = project.store.root().config_path();
@@ -1127,7 +1127,7 @@ mod tests {
         assert_eq!(got.env["RITE_AGENT"], terminal_name("term:1"));
 
         let outside = tempfile::tempdir().unwrap();
-        let away = TerminalContext { terminal_id: "term:2", cwd: outside.path() };
+        let away = TerminalContext { terminal_id: "term:2", cwd: outside.path(), session_id: None };
         assert!(collect(&reg, &[], away).is_empty(), "no project: nothing");
         assert_eq!(collect(&reg, &["rite.chat".to_string()], away).path, vec![root.join("bin")], "on for all projects");
     }

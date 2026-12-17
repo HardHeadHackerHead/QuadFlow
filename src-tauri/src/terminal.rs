@@ -502,8 +502,10 @@ impl TerminalManager {
         // Plugins' `terminalEnvironment` (plugin-system.md §9.4): their PATH folders go in front,
         // and their variables never override one the caller set.
         if let Some(host) = app.try_state::<crate::plugin_host::PluginHostState>() {
-            let plugin_env = host.terminal_env(&app, &id, std::path::Path::new(&cwd));
             let caller = options.env.as_ref();
+            // An agent terminal is named after its session, so a resumed agent keeps its name.
+            let session = lookup_env(caller, "QUADFLOW_SESSION_ID");
+            let plugin_env = host.terminal_env(&app, &id, session, std::path::Path::new(&cwd));
             for (k, v) in &plugin_env.env {
                 if lookup_env(caller, k).is_none() {
                     cmd.env(k, v);

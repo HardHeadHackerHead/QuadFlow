@@ -205,6 +205,10 @@
           "$ref": "#/$defs/terminalEnvironment",
           "description": "Folders added to the PATH and variables added to the environment of every terminal QuadFlow starts in a project where the module named by requires is on (API 1.12). Needs the permission terminal:env."
         },
+        "agentLaunch": {
+          "$ref": "#/$defs/agentLaunch",
+          "description": "Settings (hooks, environment variables) for the AI agents QuadFlow starts in a project where the module named by requires is on, per agent provider, in that provider's own settings format (API 1.13). Passed only to agents whose provider declares launch.settingsFile; nothing is written into the project. Needs the permission agents:settings."
+        },
         "agentProvider": {
           "$ref": "https://quadflow.dev/schema/agent-provider.schema.json"
         }
@@ -652,6 +656,48 @@
         }
       }
     },
+    "agentLaunch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requires",
+        "providers"
+      ],
+      "properties": {
+        "requires": {
+          "$ref": "#/$defs/contribId",
+          "description": "Id of one of contributes.agentContextDocs: the switch that turns the settings on."
+        },
+        "programs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/relPath"
+          },
+          "description": "Plugin programs (without .exe) the settings run, used as {program:<path>}. Copied to a stable folder so a running agent keeps a working program across plugin updates and removal."
+        },
+        "providers": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "settings"
+            ],
+            "properties": {
+              "settings": {
+                "type": "object",
+                "description": "Merged into the agent's settings file (objects merge, arrays append). String values may use {projectDir} {terminalId} {sessionId} {agentName} {program:<path>} {setting:<key>}."
+              }
+            }
+          },
+          "description": "Per agent provider id."
+        }
+      }
+    },
     "terminalView": {
       "type": "object",
       "additionalProperties": false,
@@ -945,7 +991,7 @@
     },
     "permission": {
       "type": "string",
-      "pattern": "^(data:(ideas|issues|plans|discovery|scripts|ship|chat|missions):(read|write)|project:config:write|terminal:(spawn|io|env)|agents:(launch|read)|fs:(read|write):(project|home|any)|shell:exec:[A-Za-z0-9._-]+|shell:open-external|network:(\\*|[a-z0-9.-]+(:[0-9]+)?)|notifications|clipboard:(read|write)|secrets|native:(windows|webview|screen-capture)|sidecar:runtime:node)$"
+      "pattern": "^(data:(ideas|issues|plans|discovery|scripts|ship|chat|missions):(read|write)|project:config:write|terminal:(spawn|io|env)|agents:(launch|read|settings)|fs:(read|write):(project|home|any)|shell:exec:[A-Za-z0-9._-]+|shell:open-external|network:(\\*|[a-z0-9.-]+(:[0-9]+)?)|notifications|clipboard:(read|write)|secrets|native:(windows|webview|screen-capture)|sidecar:runtime:node)$"
     }
   }
 }

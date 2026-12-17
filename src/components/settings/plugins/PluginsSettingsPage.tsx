@@ -26,6 +26,7 @@ import { onDataChanged } from '../../../lib/core'
 import type { PluginStatus } from '../../../generated/bindings'
 import { PluginConsentDialog, type ConsentRequest } from './PluginConsentDialog'
 import { usePluginRegistry } from '../../../plugins/registry'
+import { useAppSettingsStore } from '../../../stores/appSettingsStore'
 import { reloadDevPlugin } from '../../../plugins/devReload'
 import { suggestPluginContextDocs } from '../../../plugins/contextDocs'
 import {
@@ -100,6 +101,8 @@ export default function PluginsSettingsPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [uninstall, setUninstall] = useState<PluginInfoData | null>(null)
+  const hiddenDecorations = useAppSettingsStore((s) => s.toolbar.hiddenDecorations ?? [])
+  const setDecorationsHidden = useAppSettingsStore((s) => s.setDecorationsHidden)
   const [deleteData, setDeleteData] = useState(false)
   const [newSource, setNewSource] = useState('')
   const [query, setQuery] = useState('')
@@ -450,6 +453,14 @@ export default function PluginsSettingsPage() {
                           <span className="text-qf-text-muted">{perm.description}</span>
                         </div>
                       ))
+                    )}
+                    {hiddenDecorations.includes(p.id) && (
+                      <div className="flex items-center gap-2" data-testid={`plugin-badges-hidden-${p.id}`}>
+                        <span className="text-qf-text-muted">Its badges on tiles are hidden.</span>
+                        <Button size="xs" variant="ghost" onClick={() => setDecorationsHidden(p.id, false)}>
+                          Show them
+                        </Button>
+                      </div>
                     )}
                     <div className="break-all text-qf-text-muted">Location: {p.root}</div>
                   </div>

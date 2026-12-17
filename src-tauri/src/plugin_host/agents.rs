@@ -49,6 +49,11 @@ pub trait AgentsBackend: Send + Sync {
     fn active_project_root(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// Live agents started with `plugin_id`'s `contributes.agentLaunch` settings:
+    /// `[{ terminalId, providerId, sessionId, agentName, cwd, launchedAt }]`. API 1.13.
+    fn launched_with(&self, _plugin_id: &str) -> Result<Value, CoreError> {
+        Ok(Value::Array(Vec::new()))
+    }
 }
 
 #[derive(Default)]
@@ -192,6 +197,11 @@ impl AgentsBackend for AppAgentsBackend {
     fn active_project_root(&self) -> Option<std::path::PathBuf> {
         self.app.try_state::<crate::core_state::CoreState>()?.active_project_root()
     }
+    fn launched_with(&self, plugin_id: &str) -> Result<Value, CoreError> {
+        let (a, _c) = self.parts()?;
+        let terms = self.app.state::<Arc<crate::terminal::TerminalManager>>().inner().clone();
+        to_json(a.launched_with(plugin_id, &terms))
+    }
 }
 
 /// `agents.sessionFile` result. `homePath`: the path relative to the user's home
@@ -224,6 +234,7 @@ pub(super) const METHODS: &[&str] = &[
     "agents.sessionFile",
     "agents.prepareWorktree",
     "agents.onSessionLinked",
+    "agents.launchedWith",
 ];
 
 /// `ProviderInfo[]` with `isDefault` (API 1.4): true for the provider `"default"` resolves to.
@@ -323,6 +334,11 @@ pub(super) fn methods(ext: &AppExtension) -> Vec<MethodSpec> {
         Ok(mark_default(b.providers()?, b.default_provider_id().as_deref()))
     }));
     // API 1.4: where the active providers keep their session transcripts (semantic search).
+    // API 1.13: the agents started with this plugin's `contributes.agentLaunch` settings.
+    let s = Arc::clone(&ext.agents);
+    v.push(MethodSpec::new("agents.launchedWith", PermReq::One("agents:settings"), move |_e: &HostEnv, c: &HostCall| {
+        s.get()?.launched_with(&c.plugin.id)
+    }));
     let s = Arc::clone(&ext.agents);
     v.push(MethodSpec::new("agents.sessionRoots", PermReq::One("agents:read"), move |_e: &HostEnv, _c: &HostCall| {
         s.get()?.session_roots()

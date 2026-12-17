@@ -17,6 +17,7 @@ import ContextUsageIndicator from './ContextUsageIndicator'
 import { runPluginCommand } from '../../plugins/commands'
 import StoredPromptsModal from '../terminal/StoredPromptsModal'
 import TerminalViewSwitcher from './TerminalViewSwitcher'
+import TileDecorations from './TileDecorations'
 
 // Width breakpoints for progressive element hiding
 const BP_COMPACT = 350   // hide model badge, regen title, context usage
@@ -342,6 +343,9 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
             {displayTitle}
           </span>
         )}
+
+        {/* Plugins' badges (ui.decorate, API 1.13) */}
+        <TileDecorations tileId={terminal.id} compact={!showCompact} />
 
         {/* AI session sync indicator - hidden at narrow width */}
         {showNarrow && agent && agent.syncEnabled !== false && (() => {

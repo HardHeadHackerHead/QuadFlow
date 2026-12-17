@@ -13,7 +13,7 @@ use quadflow_core::agents::models::{self as models_mod, ModelSettings, SETTINGS_
 use quadflow_core::agents::registry::{read_registry, SwitchTracker};
 use quadflow_core::agents::spec::SessionStrategy;
 use quadflow_core::agents::{
-    build_launch, command_line, validate_session_id, AgentApprovalMode, AgentBinding, AgentDetection, AgentLaunchOptions,
+    build_launch, command_line_with_paths, validate_session_id, AgentApprovalMode, AgentBinding, AgentDetection, AgentLaunchOptions,
     AgentLaunchResult, AgentModelInfo, AgentSessionInfo, AgentSessionState, DetectCache, LaunchRequest, ProcessEnv,
     ProviderEntry, ProviderSet, SessionClaims, SessionScanner, ShellKind,
 };
@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 /// A discovered session was linked to a terminal (wire name `agent-session-linked`).
@@ -88,6 +88,24 @@ pub struct AgentsState {
     catalog_error: Mutex<Option<String>>,
     workers: Arc<Mutex<HashSet<(String, String)>>>,
     switch_worker: AtomicBool,
+    /// Agents started with plugins' `contributes.agentLaunch` settings, by terminal id
+    /// (`agents.launchedWith`, API 1.13). Entries of terminals that are gone are dropped on read.
+    launched_with: Mutex<HashMap<String, LaunchedWith>>,
+}
+
+/// One agent started with plugin settings.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchedWith {
+    pub terminal_id: String,
+    pub provider_id: String,
+    pub session_id: Option<String>,
+    /// Its readable name (`terminal_env::agent_name`): the same for a resumed session.
+    pub agent_name: String,
+    pub cwd: String,
+    pub launched_at: i64,
+    #[serde(skip)]
+    pub plugins: Vec<String>,
 }
 
 impl AgentsState {
@@ -101,7 +119,17 @@ impl AgentsState {
             catalog_error: Mutex::new(None),
             workers: Arc::new(Mutex::new(HashSet::new())),
             switch_worker: AtomicBool::new(false),
+            launched_with: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Live agents started with `plugin_id`'s `agentLaunch` settings, oldest first.
+    pub fn launched_with(&self, plugin_id: &str, terminals: &TerminalManager) -> Vec<LaunchedWith> {
+        let mut map = self.launched_with.lock();
+        map.retain(|id, _| terminals.is_alive(id));
+        let mut out: Vec<LaunchedWith> = map.values().filter(|l| l.plugins.iter().any(|p| p == plugin_id)).cloned().collect();
+        out.sort_by_key(|l| l.launched_at);
+        out
     }
 
     /// Providers contributed by active plugins (`contributes.agentProvider`).
@@ -456,8 +484,60 @@ impl AgentsState {
         };
 
         let shell_kind = ShellKind::from_shell_option(shell_opt.as_deref());
-        let line = command_line(shell_kind, &plan.program, &plan.argv)?;
         let launched_at = now_ms();
+        // Plugins' `agentLaunch` settings (API 1.13): one file for this agent, passed the way
+        // the provider takes a settings file. Never fails the launch.
+        let mut argv = plan.argv.clone();
+        let mut path_args = Vec::new();
+        if let Some(template) = spec.launch.settings_file.as_ref() {
+            let name = quadflow_core::plugins::terminal_env::agent_name(&terminal_id, session_id.as_deref());
+            let host = app.state::<crate::plugin_host::PluginHostState>();
+            let extra = host.agent_launch(
+                app,
+                quadflow_core::plugins::agent_launch::AgentLaunchContext {
+                    provider_id: &spec.id,
+                    cwd: &cwd,
+                    terminal_id: &terminal_id,
+                    session_id: session_id.as_deref(),
+                    agent_name: &name,
+                },
+            );
+            if !extra.is_empty() {
+                let stem = format!("{}-{}", spec.id, session_id.clone().unwrap_or_else(|| terminal_id.clone()));
+                let file = quadflow_core::paths::app_data_dir()
+                    .map_err(|e| std::io::Error::other(e.to_string()))
+                    .and_then(|d| quadflow_core::plugins::agent_launch::write_settings_file(&d.join("agent-launch"), &stem, &extra.settings, 30));
+                match file {
+                    Ok(file) => {
+                        let file = file.display().to_string();
+                        for part in template {
+                            if part.contains("{settingsFile}") {
+                                path_args.push(part.replace("{settingsFile}", &file));
+                            } else {
+                                argv.push(part.clone());
+                            }
+                        }
+                        self.launched_with.lock().insert(
+                            terminal_id.clone(),
+                            LaunchedWith {
+                                terminal_id: terminal_id.clone(),
+                                provider_id: spec.id.clone(),
+                                session_id: session_id.clone(),
+                                agent_name: name,
+                                cwd: cwd.display().to_string(),
+                                launched_at,
+                                plugins: extra.plugins,
+                            },
+                        );
+                    }
+                    Err(e) => log::warn!("[agents] could not write the plugin settings file: {e}"),
+                }
+            }
+        }
+        if path_args.is_empty() {
+            self.launched_with.lock().remove(&terminal_id);
+        }
+        let line = command_line_with_paths(shell_kind, &plan.program, &argv, &path_args)?;
         let output = terminals.subscribe_output(&terminal_id).ok();
         let prompt = opts.prompt.clone().filter(|p| !p.trim().is_empty()).map(|p| {
             // `/<skill> …` for a QuadFlow skill the agent does not have (its module is off, or the

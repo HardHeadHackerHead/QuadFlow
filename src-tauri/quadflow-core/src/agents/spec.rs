@@ -129,6 +129,11 @@ pub struct LaunchSpec {
     pub approval_modes: ApprovalModesSpec,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// How the CLI takes an extra settings file: argv with `{settingsFile}` (e.g.
+    /// `["--settings", "{settingsFile}"]`). Plugins' `contributes.agentLaunch` settings for this
+    /// provider are written to a file and passed this way; no template = they are not applied.
+    #[serde(default)]
+    pub settings_file: Option<Vec<String>>,
     #[serde(default)]
     pub exit_command: Option<String>,
     #[serde(default)]

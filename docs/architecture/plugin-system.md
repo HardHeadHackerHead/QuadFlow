@@ -858,6 +858,11 @@ export interface UiApi {
   pickFile(o?: { directory?: boolean; multiple?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<string[] | null>
   // picked paths are added to this plugin's session allowlist for fs 'absolute' access, no extra permission
   onFileDrop(cb: (e: FileDropEvent) => void): Disposable // 1.5: OS file drags over / drops onto this plugin's tiles
+  // 1.13: a badge (dot, short label, tooltip, own command on click) in any tile's header — a
+  // terminal / agent (its terminal id) or a tile (its instance id); null removes it. Data only:
+  // the shell draws it in a fixed slot after the title, at most 2 per plugin and tile, clamped;
+  // the user can hide a plugin's badges (Settings → Plugins shows them again); cleared on unload.
+  decorate(tileId: string, d: TileDecoration | null, key?: string): void
   // FileDropEvent { kind: 'enter'|'over'|'drop'|'leave'; paths: string[]; instanceId?; terminalId?; x?; y? }
   // dropped paths join the same session allowlist as pickFile
   theme(): ThemeSnapshot                       // resolved tokens (§14.1)
@@ -1251,13 +1256,58 @@ terminals of the projects that use it with `contributes.terminalEnvironment`:
   for each while the module is on, kept and removed like its `quadflow` rule
   (agent-providers.md §7.3).
 - **`env`**: values may use `{pluginDir}`, `{projectDir}` (the variable is left out outside a
-  project), `{terminalId}` and `{terminalName}` — a stable `adjective-noun` name derived from the
-  terminal id (`swift-falcon`), the same across relaunches and restarts. `PATH`, `QUADFLOW_*` and
+  project), `{terminalId}` and `{terminalName}` — a stable `adjective-noun` name (`swift-falcon`),
+  the same across relaunches and restarts: derived from the agent session the terminal is started
+  for (`QUADFLOW_SESSION_ID`), else from the terminal id, so a resumed agent keeps its name in a
+  new terminal (`terminal_env::agent_name`). `PATH`, `QUADFLOW_*` and
   variables that decide how a shell finds or loads programs (`PATHEXT`, `COMSPEC`, `LD_PRELOAD`,
   `NODE_OPTIONS`, … — `RESERVED_TERMINAL_ENV`) are refused at validation. A variable the
   terminal's caller sets (an agent provider's `launch.env`, a plugin's `terminals.spawn` env) wins;
   between plugins the first in registry order wins.
 - Code: `quadflow-core/src/plugins/terminal_env.rs` (`collect`, `terminal_name`).
+
+### 9.5 Agent launch settings (API 1.13)
+
+A plugin that wants agents to do something automatically — be told that messages wait for them,
+clean up when they end — gives the agents QuadFlow starts extra settings, in the provider's own
+settings format, with `contributes.agentLaunch`:
+
+```json
+"agentLaunch": {
+  "requires": "chat",
+  "programs": ["bin/rite-sidecar"],
+  "providers": {
+    "claude-code": { "settings": {
+      "env": { "RITE_AGENT": "{agentName}" },
+      "hooks": { "PostToolUse": [{ "hooks": [{ "type": "command", "command": "\"{program:bin/rite-sidecar}\" hook tool", "timeout": 10 }] }] }
+    } }
+  }
+},
+"permissions": ["agents:settings"]
+```
+
+- **When.** Like `terminalEnvironment` (§9.4): the plugin is active, holds `agents:settings`, and
+  its `requires` module is on for the agent's project (or all projects). Agents already running
+  keep what they started with.
+- **Where.** At agent launch (`AgentsState::launch`), for providers whose spec has
+  `launch.settingsFile` (Claude Code: `["--settings", "{settingsFile}"]`); others get nothing.
+  The plugins' settings are merged (objects merge, arrays append, the first scalar wins) and
+  written to one file per launch in `<appData>/agent-launch/` (pruned after 30 days), passed as a
+  quoted path argument. **Nothing is written into the project**, so there is nothing to clean up
+  when the module goes off, and agents started outside QuadFlow never get it.
+- **`programs`**: plugin files (without `.exe`) the settings run, used as `{program:<path>}`.
+  Each is copied to `<appData>/plugin-programs/<plugin>/` (unless an identical copy is there) and
+  the template names the copy, so an agent started before a plugin update or uninstall still runs
+  a program that exists. Paths use `/` (hook commands may run in a POSIX shell on Windows).
+- **Templates** in string values: `{projectDir}`, `{terminalId}`, `{sessionId}`, `{agentName}`
+  (the readable name of §9.4), `{program:<path>}`, `{setting:<key>}` (one of the plugin's
+  settings as text; unset = empty). Unknown templates are refused at validation.
+- **Which agents.** `agents.launchedWith()` (`agents:settings`) lists the running agents started
+  with the calling plugin's settings (`terminalId`, `providerId`, `sessionId`, `agentName`, `cwd`,
+  `launchedAt`), e.g. to badge them (§6.7 `ui.decorate`) or to clean up after them.
+- Hooks a plugin adds must never fail visibly: exit 0, print nothing but a valid answer, bound
+  every wait (the Rite plugin's `sidecar/src/hook.rs` is the reference).
+- Code: `quadflow-core/src/plugins/agent_launch.rs`, `src-tauri/src/agents.rs`.
 
 ---
 
@@ -1363,6 +1413,7 @@ reference conversion of `discord_bridge.rs`: its `init`/`create_thread`/`output`
 | `terminal:spawn` | create terminals it owns (read/write/kill them) | high |
 | `terminal:io` | read/write **any** terminal (incl. agent sessions) | high |
 | `terminal:env` | add folders to PATH and variables to the environment of terminals in projects where its `terminalEnvironment` module is on (§9.4) | high |
+| `agents:settings` | add settings (hooks that run its programs, variables) to the agents QuadFlow starts in projects where its `agentLaunch` module is on; list those agents (§9.5) | high |
 | `agents:read` | list providers, models, detection | low |
 | `agents:launch` | start agent CLIs in terminals | high |
 | `fs:read:project` / `fs:write:project` | files under the current project root | medium / high |

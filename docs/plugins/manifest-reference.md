@@ -14,7 +14,7 @@ and run `quadflow-plugin validate` (or `quadflow plugins validate <dir>`) to che
 | path (`relPath`) | string matching `^(?!/)(?!.*\.\.)(?!.*\\)[A-Za-z0-9._/-]+$` |
 | id (`contribId`) | string matching `^[a-z][a-z0-9-]{0,47}$` |
 | category (`category`) | `project-management`, `development`, `ai-agents`, `media`, `system`, `integrations`, `other` |
-| permission (`permission`) | string matching `^(data:(ideas\\|issues\\|plans\\|discovery\\|scripts\\|ship\\|chat\\|missions):(read\\|write)\\|project:config:write\\|terminal:(spawn\\|io\\|env)\\|agents:(launch\\|read)\\|fs:(read\\|write):(project\\|home\\|any)\\|shell:exec:[A-Za-z0-9._-]+\\|shell:open-external\\|network:(\*\\|[a-z0-9.-]+(:[0-9]+)?)\\|notifications\\|clipboard:(read\\|write)\\|secrets\\|native:(windows\\|webview\\|screen-capture)\\|sidecar:runtime:node)$` |
+| permission (`permission`) | string matching `^(data:(ideas\\|issues\\|plans\\|discovery\\|scripts\\|ship\\|chat\\|missions):(read\\|write)\\|project:config:write\\|terminal:(spawn\\|io\\|env)\\|agents:(launch\\|read\\|settings)\\|fs:(read\\|write):(project\\|home\\|any)\\|shell:exec:[A-Za-z0-9._-]+\\|shell:open-external\\|network:(\*\\|[a-z0-9.-]+(:[0-9]+)?)\\|notifications\\|clipboard:(read\\|write)\\|secrets\\|native:(windows\\|webview\\|screen-capture)\\|sidecar:runtime:node)$` |
 | `when` expression (`when`) | string — Context expression (§5.5), e.g. "project && !terminal.agent" |
 | JSON Schema (`jsonSchemaObject`) | object — JSON Schema (draft 2020-12) with type=object; rendered by @quadflow/ui FormFromSchema. |
 
@@ -88,6 +88,7 @@ No other fields are allowed.
 | `titleGenerators` | [titleGenerator](#titlegenerator)[] |  | Terminal-title generators (API 1.3); the UI module exports titleGenerators[id] |
 | `terminalViews` | [terminalView](#terminalview)[] |  | Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles |
 | `terminalEnvironment` | [terminalEnvironment](#terminalenvironment) |  | Folders added to the PATH and variables added to the environment of every terminal QuadFlow starts in a project where the module named by requires is on (API 1.12). Needs the permission terminal:env |
+| `agentLaunch` | [agentLaunch](#agentlaunch) |  | Settings (hooks, environment variables) for the AI agents QuadFlow starts in a project where the module named by requires is on, per agent provider, in that provider's own settings format (API 1.13). Passed only to agents whose provider declares launch.settingsFile; nothing is written into the project. Needs the permission agents:settings |
 | `agentProvider` | [agentProvider](#agent-provider) |  |  |
 
 No other fields are allowed.
@@ -318,6 +319,26 @@ No other fields are allowed.
 
 No other fields are allowed.
 
+<a id="agentlaunch"></a>
+### `agentLaunch`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `requires` | id | yes | Id of one of contributes.agentContextDocs: the switch that turns the settings on |
+| `programs` | path[] |  | Plugin programs (without .exe) the settings run, used as {program:<path>}. Copied to a stable folder so a running agent keeps a working program across plugin updates and removal; unique |
+| `providers` | map → [object](#agentlaunch-providers) | yes | Per agent provider id |
+
+No other fields are allowed.
+
+<a id="agentlaunch-providers"></a>
+### `agentLaunch.providers{}`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `settings` | object | yes | Merged into the agent's settings file (objects merge, arrays append). String values may use {projectDir} {terminalId} {sessionId} {agentName} {program:<path>} {setting:<key>} |
+
+No other fields are allowed.
+
 <a id="binaries"></a>
 ### `binaries`
 
@@ -429,6 +450,7 @@ No other fields are allowed.
 | `efforts` | [object](#ap-launch-efforts) |  |  |
 | `approvalModes` | [object](#ap-launch-approvalmodes) |  | Supported approval modes → extra argv. Missing key = unsupported. 'default' usually [] |
 | `env` | map → string |  |  |
+| `settingsFile` | string[] |  | How the CLI takes an extra settings file, e.g. ["--settings","{settingsFile}"]. Plugins' contributes.agentLaunch settings for this provider are written to a file and passed this way (API 1.13); items: pattern `^([A-Za-z0-9._:\[\]@=/+,-]\|\{settingsFile\})+$` |
 | `exitCommand` | string |  | Typed to leave the agent back to the shell, e.g. "/exit"; pattern `^[^\u0000-\u001f]{1,64}$` |
 | `readyPattern` | string |  | Regex on PTY output signalling the agent accepts input (prompt delivery) |
 | `readyTimeoutMs` | integer |  | default `15000`; max 600000 |

@@ -67,12 +67,22 @@ pub fn program_path_ok(p: &str) -> bool {
 
 /// The line typed into the PTY (caller appends `\r`).
 pub fn command_line(shell: ShellKind, program: &Path, argv: &[String]) -> Result<String> {
+    command_line_with_paths(shell, program, argv, &[])
+}
+
+/// [`command_line`] plus `paths`: arguments QuadFlow generated itself that are file paths (a
+/// settings file). They may contain spaces and backslashes but are held to the program path's
+/// rule, so the same quoting keeps them one literal argument in every shell.
+pub fn command_line_with_paths(shell: ShellKind, program: &Path, argv: &[String], paths: &[String]) -> Result<String> {
     let prog = program.to_string_lossy();
     if !program_path_ok(&prog) {
         return Err(CoreError::invalid_input(format!("unsafe agent program path {prog:?}")));
     }
     if let Some(bad) = argv.iter().find(|a| !is_safe_arg(a)) {
         return Err(CoreError::invalid_input(format!("unsafe agent argument {bad:?}")));
+    }
+    if let Some(bad) = paths.iter().find(|a| !program_path_ok(a)) {
+        return Err(CoreError::invalid_input(format!("unsafe agent path argument {bad:?}")));
     }
     let q = |s: &str| match shell {
         ShellKind::Cmd => format!("\"{s}\""),
@@ -84,6 +94,7 @@ pub fn command_line(shell: ShellKind, program: &Path, argv: &[String]) -> Result
     }
     parts.push(q(&prog));
     parts.extend(argv.iter().map(|a| q(a)));
+    parts.extend(paths.iter().map(|a| q(a)));
     Ok(parts.join(" "))
 }
 
@@ -115,6 +126,21 @@ mod tests {
             command_line(ShellKind::Cmd, w, &a).unwrap(),
             r#""C:\Users\me\AppData\Roaming\npm\agent.cmd" "--model" "opus[1m]""#
         );
+    }
+
+    #[test]
+    fn path_arguments_keep_spaces_but_not_shell_syntax() {
+        let p = Path::new("agent");
+        let a = args(&["--settings"]);
+        let f = r"C:\Users\A B\settings.json".to_string();
+        assert_eq!(
+            command_line_with_paths(ShellKind::PowerShell, p, &a, &[f.clone()]).unwrap(),
+            r"& 'agent' '--settings' 'C:\Users\A B\settings.json'"
+        );
+        assert_eq!(command_line_with_paths(ShellKind::Cmd, p, &a, &[f]).unwrap(), r#""agent" "--settings" "C:\Users\A B\settings.json""#);
+        for bad in ["a'b", "a\"b", "$x", "a;b", "%x%", "a\nb"] {
+            assert!(command_line_with_paths(ShellKind::Bash, p, &a, &[bad.into()]).is_err(), "accepted {bad:?}");
+        }
     }
 
     #[test]

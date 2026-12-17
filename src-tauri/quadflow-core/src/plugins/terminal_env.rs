@@ -47,6 +47,19 @@ impl TerminalEnv {
 pub struct TerminalContext<'a> {
     pub terminal_id: &'a str,
     pub cwd: &'a Path,
+    /// What the terminal's readable name (`{terminalName}`) is made from: the agent session it
+    /// is started for when there is one (so a resumed agent keeps its name in any terminal),
+    /// else the terminal id. See [`agent_name`].
+    pub session_id: Option<&'a str>,
+}
+
+/// The readable name of an agent or terminal: from its agent session when there is one, else
+/// from the terminal. A resumed session gets the same name in a new terminal.
+pub fn agent_name(terminal_id: &str, session_id: Option<&str>) -> String {
+    match session_id.filter(|s| !s.is_empty()) {
+        Some(s) => terminal_name(&format!("session:{s}")),
+        None => terminal_name(terminal_id),
+    }
 }
 
 /// Collect the environment for `terminal` from `registry`'s active plugins. `global_modules` are
@@ -65,19 +78,20 @@ pub fn collect(registry: &PluginRegistry, global_modules: &[String], terminal: T
     }
     let project = find_project_root(terminal.cwd);
     let project_modules = project.as_ref().map(|r| enabled_modules(&r.config_path())).unwrap_or_default();
+    let name = agent_name(terminal.terminal_id, terminal.session_id);
     let mut out = TerminalEnv::default();
     for (plugin, spec) in candidates {
         let module = plugin_module_id(&plugin.id, &spec.requires);
         if !project_modules.contains(&module) && !global_modules.contains(&module) {
             continue;
         }
-        apply(&mut out, spec, &plugin.root, project.as_ref().map(|r| r.path.as_path()), terminal.terminal_id);
+        apply(&mut out, spec, &plugin.root, project.as_ref().map(|r| r.path.as_path()), terminal.terminal_id, &name);
     }
     out
 }
 
 /// Add one plugin's `spec` (installed at `root`) to `out`.
-pub fn apply(out: &mut TerminalEnv, spec: &TerminalEnvironmentSpec, root: &Path, project: Option<&Path>, terminal_id: &str) {
+pub fn apply(out: &mut TerminalEnv, spec: &TerminalEnvironmentSpec, root: &Path, project: Option<&Path>, terminal_id: &str, name: &str) {
     for dir in &spec.path {
         let full = root.join(dir);
         if full.is_dir() && !out.path.contains(&full) {
@@ -88,7 +102,7 @@ pub fn apply(out: &mut TerminalEnv, spec: &TerminalEnvironmentSpec, root: &Path,
         if out.env.contains_key(key) {
             continue;
         }
-        if let Some(value) = expand(template, root, project, terminal_id) {
+        if let Some(value) = expand(template, root, project, terminal_id, name) {
             out.env.insert(key.clone(), value);
         }
     }
@@ -96,14 +110,14 @@ pub fn apply(out: &mut TerminalEnv, spec: &TerminalEnvironmentSpec, root: &Path,
 
 /// `template` with its placeholders filled in; `None` when it needs `{projectDir}` and the
 /// terminal is in no project.
-fn expand(template: &str, root: &Path, project: Option<&Path>, terminal_id: &str) -> Option<String> {
+fn expand(template: &str, root: &Path, project: Option<&Path>, terminal_id: &str, name: &str) -> Option<String> {
     let mut value = template.to_string();
     for var in template_vars(template) {
         let filled = match var {
             "pluginDir" => root.display().to_string(),
             "projectDir" => project?.display().to_string(),
             "terminalId" => terminal_id.to_string(),
-            "terminalName" => terminal_name(terminal_id),
+            "terminalName" => name.to_string(),
             _ => continue,
         };
         value = value.replace(&format!("{{{var}}}"), &filled);
@@ -112,7 +126,7 @@ fn expand(template: &str, root: &Path, project: Option<&Path>, terminal_id: &str
 }
 
 /// The context modules on in the project whose config file is `config` (empty when unreadable).
-fn enabled_modules(config: &Path) -> BTreeSet<String> {
+pub(crate) fn enabled_modules(config: &Path) -> BTreeSet<String> {
     std::fs::read_to_string(config)
         .ok()
         .and_then(|text| serde_json::from_str::<ProjectConfig>(&text).ok())
@@ -184,12 +198,20 @@ mod tests {
     }
 
     #[test]
+    fn a_resumed_session_keeps_its_name_in_any_terminal() {
+        assert_eq!(agent_name("term:a", Some("s1")), agent_name("term:b", Some("s1")));
+        assert_ne!(agent_name("term:a", Some("s1")), agent_name("term:a", Some("s2")));
+        assert_eq!(agent_name("term:a", None), terminal_name("term:a"));
+        assert_eq!(agent_name("term:a", Some("")), terminal_name("term:a"));
+    }
+
+    #[test]
     fn apply_fills_templates_and_skips_missing_folders() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("bin")).unwrap();
         let mut out = TerminalEnv::default();
         let s = spec("chat", &["bin", "missing"], &[("RITE_AGENT", "{terminalName}"), ("X_DIR", "{pluginDir}/x")]);
-        apply(&mut out, &s, dir.path(), None, "term:1");
+        apply(&mut out, &s, dir.path(), None, "term:1", &terminal_name("term:1"));
         assert_eq!(out.path, vec![dir.path().join("bin")]);
         assert_eq!(out.env["RITE_AGENT"], terminal_name("term:1"));
         assert_eq!(out.env["X_DIR"], format!("{}/x", dir.path().display()));
@@ -199,9 +221,9 @@ mod tests {
     fn a_project_template_outside_a_project_is_left_out() {
         let dir = tempfile::tempdir().unwrap();
         let mut out = TerminalEnv::default();
-        apply(&mut out, &spec("chat", &[], &[("P", "{projectDir}")]), dir.path(), None, "t");
+        apply(&mut out, &spec("chat", &[], &[("P", "{projectDir}")]), dir.path(), None, "t", "n");
         assert!(out.env.is_empty());
-        apply(&mut out, &spec("chat", &[], &[("P", "{projectDir}")]), dir.path(), Some(Path::new("/p")), "t");
+        apply(&mut out, &spec("chat", &[], &[("P", "{projectDir}")]), dir.path(), Some(Path::new("/p")), "t", "n");
         assert_eq!(out.env["P"], Path::new("/p").display().to_string());
     }
 
@@ -209,8 +231,8 @@ mod tests {
     fn the_first_plugin_to_set_a_variable_keeps_it() {
         let dir = tempfile::tempdir().unwrap();
         let mut out = TerminalEnv::default();
-        apply(&mut out, &spec("a", &[], &[("V", "first")]), dir.path(), None, "t");
-        apply(&mut out, &spec("b", &[], &[("V", "second")]), dir.path(), None, "t");
+        apply(&mut out, &spec("a", &[], &[("V", "first")]), dir.path(), None, "t", "n");
+        apply(&mut out, &spec("b", &[], &[("V", "second")]), dir.path(), None, "t", "n");
         assert_eq!(out.env["V"], "first");
     }
 

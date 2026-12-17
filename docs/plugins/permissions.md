@@ -19,6 +19,7 @@ the user can revoke any of them later (the plugin then shows **Needs approval** 
 | `terminal:spawn` | create terminals it owns (read/write/kill them) | high |
 | `terminal:io` | read/write **any** terminal, including agent sessions | high |
 | `terminal:env` | add folders to the PATH and variables to the environment of terminals in projects where its `contributes.terminalEnvironment` module is on (API 1.12) | high |
+| `agents:settings` | add settings (hooks that run its programs, variables) to the AI agents QuadFlow starts in projects where its `contributes.agentLaunch` module is on, and list those agents with `agents.launchedWith` (API 1.13) | high |
 | `agents:read` | list providers, models, detection | low |
 | `agents:launch` | start agent CLIs in terminals | high |
 | `fs:read:project` / `fs:write:project` | files under the current project root (not its `.quadflow/` data) | medium / high |

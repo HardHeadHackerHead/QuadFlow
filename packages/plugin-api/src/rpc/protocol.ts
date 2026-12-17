@@ -74,7 +74,7 @@ export const RPC_METHODS: Readonly<Record<string, RpcKind>> = Object.freeze(
     ['project.list', 'call'],
     ...call(['terminals.spawn', 'terminals.list', 'terminals.write', 'terminals.resize', 'terminals.kill', 'terminals.readBuffer', 'terminals.focus']),
     ['terminals.onData', 'sub'], ['terminals.onExit', 'sub'],
-    ...call(['agents.providers', 'agents.detect', 'agents.models', 'agents.usage', 'agents.launch', 'agents.oneShot', 'agents.prepareWorktree', 'agents.sessionRoots', 'agents.sessionFile']),
+    ...call(['agents.providers', 'agents.detect', 'agents.models', 'agents.usage', 'agents.launch', 'agents.oneShot', 'agents.prepareWorktree', 'agents.sessionRoots', 'agents.sessionFile', 'agents.launchedWith']),
     ['agents.onSessionLinked', 'sub'],
     ...call(['agentContext.state', 'agentContext.setModule', 'agentContext.setSkill', 'agentContext.syncSkills']),
     ['events.on', 'sub'], ['events.onPlugin', 'sub'], ['events.emit', 'fire'],
@@ -93,7 +93,7 @@ export const RPC_METHODS: Readonly<Record<string, RpcKind>> = Object.freeze(
     ['sidecar.notify', 'fire'], ['sidecar.onNotification', 'sub'], ['sidecar.onStatus', 'sub'],
     ['commands.register', 'sub'], ['commands.execute', 'call'],
     ...call(['ui.openTile', 'ui.confirm', 'ui.prompt', 'ui.pickFile', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView']),
-    ['ui.closeTile', 'fire'], ['ui.focusTile', 'fire'], ['ui.onTileClosed', 'sub'], ['ui.onFileDrop', 'sub'],
+    ['ui.closeTile', 'fire'], ['ui.focusTile', 'fire'], ['ui.decorate', 'fire'], ['ui.onTileClosed', 'sub'], ['ui.onFileDrop', 'sub'],
     ['overlay.register', 'fire'],
   ]),
 )

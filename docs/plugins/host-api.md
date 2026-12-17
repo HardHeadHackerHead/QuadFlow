@@ -59,7 +59,7 @@ Permissions: see [permissions.md](permissions.md). "—" means no permission nee
 | `ctx.workspace` | `current()`, `onDidChange(cb)` | — |
 | `ctx.data.<domain>` | ideas, issues, plans, discovery, scripts, ship, chat, missions — the same operations as the `quadflow` CLI (`list`, `get`, `create`, `update`, …); every method takes an optional trailing `{ projectRoot }` | `data:<domain>:read` / `:write` |
 | `ctx.terminals` | `spawn` (`shell` name or absolute `shellPath`, `environmentId`, `initCommands`, `placement`), `list` (each with its `agent` binding since 1.5), `write`, `resize`, `kill`, `onData`, `onExit`, `readBuffer`, `attach` (trusted) | `terminal:spawn` (own) / `terminal:io` (any) |
-| `ctx.agents` | `providers`, `detect`, `models`, `launch` (a terminal it creates is the caller's own, like a spawned one), `onSessionLinked`, `sessionFile` (1.5: the transcript file of a session) | `agents:read` / `agents:launch` |
+| `ctx.agents` | `providers`, `detect`, `models`, `launch` (a terminal it creates is the caller's own, like a spawned one), `onSessionLinked`, `sessionFile` (1.5: the transcript file of a session), `launchedWith` (1.13: the running agents started with your `contributes.agentLaunch` settings) | `agents:read` / `agents:launch` / `agents:settings` |
 | `ctx.agentContext` | 1.9: `state()`, `setModule(id, on, { allProjects })`, `syncSkills()` — the plugin's **own** context modules (switches), skills and outside skill sources ([manifest-reference](manifest-reference.md#agentskillsource)); 1.10: `setSkill(id, on, { allProjects })` — one of its skills off (or on again) within modules that are on | — (own modules and skills only) |
 | `ctx.events` | `on(topic)` host topics (`project.changed`, `theme.changed`, `terminal.created`, …), `emit(topic)` / `onPlugin(id, topic)` plugin bus | — |
 | `ctx.storage` | `get/set/delete/keys`, scope `global` or `project` (1 MiB per value, 50 MiB per plugin) | — |
@@ -72,7 +72,7 @@ Permissions: see [permissions.md](permissions.md). "—" means no permission nee
 | `ctx.clipboard` | `readText`, `writeText`, `writeImage` | `clipboard:read` / `clipboard:write` |
 | `ctx.sidecar` | `request`, `notify`, `onNotification`, `status`, `onStatus`, `restart`, `logs` — the plugin's own sidecar ([sidecars.md](sidecars.md)) | — |
 | `ctx.commands` | `register(id, handler)`, `execute('<plugin>/<cmd>' \| 'core/<cmd>', args)` | — |
-| `ctx.ui` | `openTile` (with initial `state`), `closeTile`, `focusTile`, `onTileClosed` (1.2), `showTerminalView` (1.5), `onFileDrop` (1.5: files dragged from the OS onto your tiles), `confirm`, `prompt`, `pickFile`, `theme`, `onThemeChange` | — |
+| `ctx.ui` | `openTile` (with initial `state`), `closeTile`, `focusTile`, `onTileClosed` (1.2), `showTerminalView` (1.5), `onFileDrop` (1.5: files dragged from the OS onto your tiles), `decorate` (1.13: a badge in any tile's header), `confirm`, `prompt`, `pickFile`, `theme`, `onThemeChange` | — |
 | `ctx.overlay` | `isAnyOpen`, `onChange`, `register` (overlays not built with `@quadflow/ui`) | — |
 | `ctx.native` (trusted only) | `mainWindowHandle`, `tileGeometry`, `onTileGeometry`, `createChildWebview` (`anchor` selector, 1.2), `captureRegion` | `native:windows|webview|screen-capture` |
 
@@ -201,6 +201,29 @@ function Composer({ ctx, instance }: TileProps) {
 Without the hook: `ctx.ui.onFileDrop((e) => …)` with `e.kind` `enter` / `over` / `leave` / `drop`,
 `e.paths`, `e.instanceId` (compare with your tile's `instance.id`), `e.terminalId` for a terminal
 view, and `e.x` / `e.y` (CSS px). Drops on a plain terminal type the paths into it instead.
+
+## Badges on tiles and agent settings (API 1.13)
+
+`ctx.ui.decorate(tileId, decoration, key?)` puts a small badge in the header of any tile: a
+terminal or agent (its terminal id), one of your tiles or another plugin's (its instance id).
+A badge is a `dot` (`success`, `warning`, `error`, `info`, `muted`, `primary`) and/or a short
+`label` (32 characters), a `tooltip`, and optionally one of your own `command`s, run on click with
+`{ tileId }`. `null` removes it. It is data only: the shell draws it after the title, at most two
+per plugin and tile, and the user can hide one plugin's badges (Settings → Plugins shows them
+again). Badges go away when your plugin unloads.
+
+```ts
+const agents = await ctx.agents.launchedWith() // needs agents:settings
+for (const a of agents) {
+  ctx.ui.decorate(a.terminalId, { dot: 'success', label: a.agentName, tooltip: 'Uses my hooks', command: 'open' }, 'agent')
+}
+```
+
+`contributes.agentLaunch` gives the agents QuadFlow starts settings of yours — Claude Code hooks,
+variables — while one of your context modules is on for their project. Nothing is written into
+the project; programs your hooks run are copied to a stable folder first, so an agent started
+before an update still finds them. A hook must never fail visibly: exit 0, print nothing but a
+valid answer, and bound every wait. See plugin-system.md §9.5.
 
 ## UI building blocks
 

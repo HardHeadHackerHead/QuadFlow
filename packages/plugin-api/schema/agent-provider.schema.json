@@ -79,6 +79,7 @@
           "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
           "additionalProperties": { "type": "string" }
         },
+        "settingsFile": { "type": "array", "items": { "type": "string", "pattern": "^([A-Za-z0-9._:\\[\\]@=/+,-]|\\{settingsFile\\})+$" }, "contains": { "pattern": "\\{settingsFile\\}" }, "description": "How the CLI takes an extra settings file, e.g. [\"--settings\",\"{settingsFile}\"]. Plugins' contributes.agentLaunch settings for this provider are written to a file and passed this way (API 1.13)." },
         "exitCommand": { "type": "string", "pattern": "^[^\\u0000-\\u001f]{1,64}$", "description": "Typed to leave the agent back to the shell, e.g. \"/exit\"." },
         "readyPattern": { "type": "string", "description": "Regex on PTY output signalling the agent accepts input (prompt delivery)." },
         "readyTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 600000, "default": 15000 },

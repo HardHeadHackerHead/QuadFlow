@@ -111,6 +111,8 @@ export interface ToolbarSettings {
   tabTitleMaxLength: number // 15-50 characters
   fileBrowserMode: FileBrowserMode // 'sidebar' = always attached panel, 'tool' = pinnable tool pane
   clickToPromote: boolean // In main+bottom/sidebar layouts, click a pane to swap it to main
+  /** Plugins whose tile badges (`ui.decorate`) are hidden. */
+  hiddenDecorations: string[]
 }
 
 // Agent settings (namespace `agents`; read by the core launch flow too)
@@ -230,6 +232,8 @@ interface AppSettingsActions {
   setConfirmClose: (confirm: boolean) => void
   setFlashTaskbarOnAttention: (flash: boolean) => void
   setStreamerMode: (enabled: boolean) => void
+  /** Hide (or show again) one plugin's tile badges. */
+  setDecorationsHidden: (pluginId: string, hidden: boolean) => void
 
   // Theme settings
   setThemeMode: (mode: 'dark' | 'light' | 'system') => void
@@ -391,6 +395,7 @@ const DEFAULT_TOOLBAR_SETTINGS: ToolbarSettings = {
   tabTitleMaxLength: 25,
   fileBrowserMode: 'sidebar',
   clickToPromote: false,
+  hiddenDecorations: [],
 }
 
 const DEFAULT_WORKSPACE_SETTINGS: DefaultWorkspaceSettings = {
@@ -661,6 +666,14 @@ export const useAppSettingsStore = create<AppSettingsStore>((set, get) => ({
     set((state) => ({
       terminal: { ...state.terminal, flashTaskbarOnAttention: flash }
     }))
+    get().saveSettings()
+  },
+
+  setDecorationsHidden: (pluginId, hidden) => {
+    set((state) => {
+      const rest = (state.toolbar.hiddenDecorations ?? []).filter((p) => p !== pluginId)
+      return { toolbar: { ...state.toolbar, hiddenDecorations: hidden ? [...rest, pluginId] : rest } }
+    })
     get().saveSettings()
   },
 

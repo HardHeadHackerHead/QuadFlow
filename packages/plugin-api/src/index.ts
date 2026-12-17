@@ -631,6 +631,21 @@ export interface AgentsApi {
    * with `path` and the `absolute` scope.
    */
   sessionFile(o: { providerId: string; sessionId: string; cwd: string }): Promise<AgentSessionFile | null>
+  /**
+   * `agents:settings` (API 1.13) — the running agents QuadFlow started with this plugin's
+   * `contributes.agentLaunch` settings, oldest first. `agentName` is the readable name core
+   * gives the agent (`{agentName}`), the same for a resumed session.
+   */
+  launchedWith(): Promise<AgentLaunchedWith[]>
+}
+/** {@link AgentsApi.launchedWith} (API 1.13). */
+export interface AgentLaunchedWith {
+  terminalId: string
+  providerId: string
+  sessionId: string | null
+  agentName: string
+  cwd: string
+  launchedAt: number
 }
 /** {@link AgentProviderImpl.sessionInfo} (API 1.6). */
 export interface AgentSessionPreview {
@@ -1038,6 +1053,27 @@ export interface UiApi {
   pickFile(o?: { directory?: boolean; multiple?: boolean; filters?: { name: string; extensions: string[] }[] }): Promise<string[] | null>
   theme(): ThemeSnapshot
   onThemeChange(cb: (t: ThemeSnapshot) => void): Disposable
+  /**
+   * API 1.13 — show a small badge in the header of any tile: a terminal or agent (its terminal
+   * id), one of this plugin's tiles or another plugin's (its instance id). `null` removes it.
+   * `key` lets a plugin keep up to two badges on one tile (default `"default"`). The shell draws
+   * badges in a fixed slot after the title, clamps the text, and lets the user hide a plugin's
+   * badges; they are removed when the plugin unloads. No permission needed: badges are data.
+   * Feature-detect with `api.has('ui.decorate')`.
+   */
+  decorate(tileId: string, decoration: TileDecoration | null, key?: string): void
+}
+
+/** A badge in a tile's header ({@link UiApi.decorate}, API 1.13). Needs a `dot` or a `label`. */
+export interface TileDecoration {
+  /** Short text, at most 32 characters (e.g. an agent's name). Hidden when the header is narrow. */
+  label?: string
+  /** A coloured dot before the label. */
+  dot?: 'success' | 'warning' | 'error' | 'info' | 'muted' | 'primary'
+  /** Shown on hover (the shell adds "From <plugin>"). */
+  tooltip?: string
+  /** One of this plugin's own commands, run on click with `{ tileId }`. */
+  command?: string
 }
 
 /** A native file drag over / drop onto one of the plugin's tiles (`ui.onFileDrop`, API 1.5). */

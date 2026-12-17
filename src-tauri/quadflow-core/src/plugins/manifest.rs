@@ -144,6 +144,10 @@ pub struct Contributes {
     /// plugin's context modules is on (API 1.12, `plugins::terminal_env`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_environment: Option<TerminalEnvironmentSpec>,
+    /// Settings (hooks, variables) for the agents QuadFlow starts in projects where one of the
+    /// plugin's context modules is on (API 1.13, `plugins::agent_launch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_launch: Option<AgentLaunchSpec>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
@@ -399,6 +403,40 @@ pub const RESERVED_TERMINAL_ENV: &[&str] = &[
     "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "NODE_OPTIONS", "PYTHONPATH",
     "PYTHONSTARTUP", "BASH_ENV", "ENV", "PROMPT_COMMAND", "PSMODULEPATH",
 ];
+
+/// `contributes.agentLaunch` (API 1.13): settings for the agents QuadFlow starts in a project
+/// where the plugin's `requires` module is on, per agent provider. The provider declares how its
+/// CLI takes a settings file (`launch.settingsFile`); providers that declare none get nothing.
+/// String values in `settings` may use the templates in [`AGENT_LAUNCH_VARS`], plus
+/// `{program:<path>}` (one of `programs`, from a stable copy that survives plugin updates and
+/// removal) and `{setting:<key>}` (one of the plugin's settings, as text). Needs the permission
+/// `agents:settings`. Applied by `plugins::agent_launch`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLaunchSpec {
+    /// Id of one of the plugin's `agentContextDocs`: the switch that turns the settings on.
+    pub requires: String,
+    /// Plugin-relative programs (without `.exe`) the settings run. QuadFlow copies each to a
+    /// stable folder per plugin, so a running agent keeps a working program across updates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub programs: Vec<String>,
+    /// Per agent provider id: `{ "settings": { ... } }`, the provider's own settings format.
+    #[serde(default)]
+    pub providers: BTreeMap<String, AgentLaunchProviderSpec>,
+}
+
+/// One provider's part of [`AgentLaunchSpec`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLaunchProviderSpec {
+    /// Merged into the settings file the agent starts with (objects merge, arrays append).
+    #[specta(type = crate::model::JsonValue)]
+    pub settings: Value,
+}
+
+/// Template variables an `agentLaunch` settings value may use (besides `{program:…}` and
+/// `{setting:…}`).
+pub const AGENT_LAUNCH_VARS: &[&str] = &["projectDir", "terminalId", "sessionId", "agentName"];
 
 /// Template variables a `terminalEnvironment.env` value may use.
 pub const TERMINAL_ENV_VARS: &[&str] = &["pluginDir", "projectDir", "terminalId", "terminalName"];
@@ -922,6 +960,55 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
             err(at(""), "contributes.terminalEnvironment needs the permission \"terminal:env\" in permissions".into());
         }
     }
+    if let Some(al) = &c.agent_launch {
+        let at = |p: &str| format!("/contributes/agentLaunch{p}");
+        if !c.agent_context_docs.iter().any(|d| d.id == al.requires) {
+            err(at("/requires"), format!("{:?} is not one of contributes.agentContextDocs", al.requires));
+        }
+        for (j, prog) in al.programs.iter().enumerate() {
+            if let Err(msg) = check_rel_path(prog) {
+                err(at(&format!("/programs/{j}")), msg);
+            }
+        }
+        let settings_keys: Vec<String> = c
+            .settings
+            .as_ref()
+            .and_then(|s| s.get("properties"))
+            .and_then(Value::as_object)
+            .map(|o| o.keys().cloned().collect())
+            .unwrap_or_default();
+        for (provider, spec) in &al.providers {
+            let base = format!("/providers/{provider}/settings");
+            if !crate::agents::spec::provider_id_re().is_match(provider) {
+                err(at(&format!("/providers/{provider}")), format!("{provider:?} is not a valid agent provider id"));
+            }
+            if !spec.settings.is_object() {
+                err(at(&base), "settings must be an object".into());
+            }
+            let mut strings = Vec::new();
+            collect_strings(&spec.settings, &mut strings);
+            for value in strings {
+                for var in template_vars(value) {
+                    let ok = AGENT_LAUNCH_VARS.contains(&var)
+                        || var.strip_prefix("program:").is_some_and(|p| al.programs.iter().any(|x| x == p))
+                        || var.strip_prefix("setting:").is_some_and(|k| settings_keys.iter().any(|x| x == k));
+                    if !ok {
+                        err(
+                            at(&base),
+                            format!(
+                                "unknown template {{{var}}}; use {}, {{program:<one of programs>}} or {{setting:<a settings key>}}",
+                                AGENT_LAUNCH_VARS.iter().map(|v| format!("{{{v}}}")).collect::<Vec<_>>().join(", ")
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        let needed = Permission::parse("agents:settings").expect("valid permission");
+        if !m.permissions.iter().any(|p| p.satisfies(&needed)) {
+            err(at(""), "contributes.agentLaunch needs the permission \"agents:settings\" in permissions".into());
+        }
+    }
     for (i, cc) in c.cli_commands.iter().enumerate() {
         if let Some(docs) = &cc.docs {
             file(format!("/contributes/cliCommands/{i}/docs"), docs, &mut err);
@@ -1145,6 +1232,16 @@ pub fn check_file_in_root(root: &Path, rel: &str) -> Result<(), String> {
         return Err(format!("{rel:?} resolves outside the plugin directory"));
     }
     Ok(())
+}
+
+/// Every string in `v` (object keys excluded).
+fn collect_strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+    match v {
+        Value::String(s) => out.push(s),
+        Value::Array(a) => a.iter().for_each(|x| collect_strings(x, out)),
+        Value::Object(o) => o.values().for_each(|x| collect_strings(x, out)),
+        _ => {}
+    }
 }
 
 /// The `{name}` placeholders in a template value.

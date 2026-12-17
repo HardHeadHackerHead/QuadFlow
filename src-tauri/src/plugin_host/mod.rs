@@ -88,7 +88,7 @@ impl PluginHostState {
     /// What plugins add to a terminal starting in `cwd` (`contributes.terminalEnvironment`,
     /// plugin-system.md §9.4). Empty when the core or registry is unavailable: a terminal never
     /// fails to start over a plugin.
-    pub fn terminal_env(&self, app: &AppHandle, terminal_id: &str, cwd: &std::path::Path) -> quadflow_core::plugins::terminal_env::TerminalEnv {
+    pub fn terminal_env(&self, app: &AppHandle, terminal_id: &str, session_id: Option<&str>, cwd: &std::path::Path) -> quadflow_core::plugins::terminal_env::TerminalEnv {
         use quadflow_core::plugins::terminal_env::{collect, TerminalContext, TerminalEnv};
         let Some(core) = app.try_state::<CoreState>() else {
             return TerminalEnv::default();
@@ -105,7 +105,37 @@ impl PluginHostState {
             .app_db()
             .and_then(|db| quadflow_core::context::global::global_modules(&db))
             .unwrap_or_default();
-        collect(&registry, &global, TerminalContext { terminal_id, cwd })
+        collect(&registry, &global, TerminalContext { terminal_id, cwd, session_id })
+    }
+
+    /// What plugins add to an agent starting in `agent.cwd` (`contributes.agentLaunch`, API 1.13).
+    /// Empty when the core or registry is unavailable: an agent never fails to start over a plugin.
+    pub fn agent_launch(
+        &self,
+        app: &AppHandle,
+        agent: quadflow_core::plugins::agent_launch::AgentLaunchContext<'_>,
+    ) -> quadflow_core::plugins::agent_launch::AgentLaunchSettings {
+        use quadflow_core::plugins::agent_launch::{collect, AgentLaunchSettings};
+        let Some(core) = app.try_state::<CoreState>() else {
+            return AgentLaunchSettings::default();
+        };
+        let registry = match self.registry(&core.core) {
+            Ok(r) => r,
+            Err(e) => {
+                log::warn!("agent launch: plugin registry unavailable: {e}");
+                return AgentLaunchSettings::default();
+            }
+        };
+        let Ok(data) = quadflow_core::paths::app_data_dir() else {
+            return AgentLaunchSettings::default();
+        };
+        let db = core.core.app_db().ok();
+        let global = db.as_ref().and_then(|db| quadflow_core::context::global::global_modules(db).ok()).unwrap_or_default();
+        let setting = |plugin: &str, key: &str| {
+            db.as_ref()
+                .and_then(|db| quadflow_core::domains::app::settings::get_value(db, &format!("plugin:{plugin}"), key).ok().flatten())
+        };
+        collect(&registry, &global, &data.join("plugin-programs"), &setting, agent)
     }
 
     /// A native file drop landed on one of the app's windows.

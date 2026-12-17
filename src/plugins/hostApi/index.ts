@@ -51,6 +51,7 @@ import { getShellBridge } from './shellBridge'
 import { applyBinding, placeAgentTerminal } from '../../agents/launch'
 import { createSidecarApi } from './sidecar'
 import { onFileDrop } from './fileDrop'
+import { clearDecorations, decorate } from './decorations'
 
 export { notifyTileClosed, registerTile, setTileVisible } from './tiles'
 export { emitHostEvent } from './events'
@@ -68,7 +69,7 @@ const LOCAL_METHODS = [
   'data.issues.displayRef',
   'terminals.attach',
   'commands.register', 'commands.execute',
-  'ui.openTile', 'ui.closeTile', 'ui.focusTile', 'ui.onTileClosed', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView', 'ui.onFileDrop', 'ui.confirm', 'ui.prompt', 'ui.theme', 'ui.onThemeChange',
+  'ui.openTile', 'ui.closeTile', 'ui.focusTile', 'ui.onTileClosed', 'ui.getToolConfig', 'ui.updateToolConfigSettings', 'ui.openSettings', 'ui.showTerminalView', 'ui.onFileDrop', 'ui.decorate', 'ui.confirm', 'ui.prompt', 'ui.theme', 'ui.onThemeChange',
   'overlay.isAnyOpen', 'overlay.onChange', 'overlay.register',
   'native.tileGeometry', 'native.onTileGeometry',
 ]
@@ -226,6 +227,7 @@ export function createHostContext(info: PluginInfo): Promise<PluginContext> {
 export function disposeHostContext(pluginId: string): void {
   for (const k of [...contexts.keys()]) if (k.startsWith(`${pluginId}@`)) contexts.delete(k)
   for (const k of [...commandHandlers.keys()]) if (k.startsWith(`${pluginId}/`)) commandHandlers.delete(k)
+  clearDecorations(pluginId)
 }
 
 async function buildContext(info: PluginInfo): Promise<PluginContext> {
@@ -603,6 +605,7 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
       oneShot: (o) => inv('agents.oneShot', { prompt: o.prompt, cwd: o.cwd, providerId: o.providerId }),
       sessionRoots: () => inv('agents.sessionRoots'),
       sessionFile: (o) => inv('agents.sessionFile', { providerId: o.providerId, sessionId: o.sessionId, cwd: o.cwd }),
+      launchedWith: () => inv('agents.launchedWith'),
       // Rust checks `agents:launch`, the path and resolves `"default"`; the hook is UI code of the
       // provider's plugin, run here (like `usage`).
       prepareWorktree: async (providerId, w) => {
@@ -816,6 +819,7 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
         }
       },
       onFileDrop: (cb) => onFileDrop(id, cb),
+      decorate: (tileId, d, key) => decorate(id, tileId, d, key),
       pickFile: (o) => inv('ui.pickFile', { directory: o?.directory, multiple: o?.multiple, filters: o?.filters }),
       theme: () => getThemeSnapshot() as ThemeSnapshot,
       onThemeChange: (cb) => onThemeChange((th) => cb(th as ThemeSnapshot)),

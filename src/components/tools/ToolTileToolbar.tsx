@@ -6,6 +6,7 @@ import { useFloatingWindowStore } from '../../stores/floatingWindowStore'
 import { useGlobalWorkspaceStore } from '../../stores/globalWorkspaceStore'
 import { removeTerminalPreservingLocked } from '../../lib/layoutUtils'
 import { ToolIcon, contributionLabel } from '../../plugins/tools'
+import TileDecorations from '../layout/TileDecorations'
 
 interface ToolTileToolbarProps {
   instance: ToolInstance
@@ -195,6 +196,9 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
         >
           {instance.title}
         </span>
+
+        {/* Plugins' badges (ui.decorate, API 1.13) */}
+        <TileDecorations tileId={instance.id} />
       </div>
 
       {/* Action buttons */}

@@ -27,6 +27,9 @@ pub enum PermissionKind {
     TerminalEnv,
     AgentsLaunch,
     AgentsRead,
+    /// Add settings (hooks, variables) to the agents QuadFlow starts in projects where it is on
+    /// (`contributes.agentLaunch`, API 1.13).
+    AgentsSettings,
     Fs { write: bool, scope: FsScope },
     ShellExec { program: String },
     ShellOpenExternal,
@@ -152,6 +155,7 @@ fn parse_kind(s: &str) -> Result<PermissionKind, String> {
         ["terminal", "env"] => K::TerminalEnv,
         ["agents", "launch"] => K::AgentsLaunch,
         ["agents", "read"] => K::AgentsRead,
+        ["agents", "settings"] => K::AgentsSettings,
         ["fs", access, scope] => {
             let write = match *access {
                 "read" => false,
@@ -219,7 +223,7 @@ pub fn risk(k: &PermissionKind) -> Risk {
         K::Clipboard { write: false } => Risk::Medium,
         K::Fs { write: false, scope: FsScope::Project } => Risk::Medium,
         K::Network { host: Some(_), .. } => Risk::Medium,
-        K::TerminalSpawn | K::TerminalIo | K::TerminalEnv | K::AgentsLaunch | K::ShellExec { .. } => Risk::High,
+        K::TerminalSpawn | K::TerminalIo | K::TerminalEnv | K::AgentsLaunch | K::AgentsSettings | K::ShellExec { .. } => Risk::High,
         K::Fs { write: true, scope: FsScope::Project } | K::Fs { scope: FsScope::Home, .. } => Risk::High,
         K::Network { host: None, .. } => Risk::High,
         K::Native(NativeKind::Webview) | K::Native(NativeKind::ScreenCapture) => Risk::High,
@@ -241,6 +245,9 @@ pub fn describe(k: &PermissionKind) -> String {
         }
         K::AgentsLaunch => "Start AI agent CLIs in terminals".into(),
         K::AgentsRead => "List agent providers, models and detection results".into(),
+        K::AgentsSettings => {
+            "Add settings, such as hooks that run its programs, to the AI agents QuadFlow starts in projects where it is turned on".into()
+        }
         K::Fs { write, scope } => {
             let what = match scope {
                 FsScope::Project => "files in the current project",
@@ -279,7 +286,7 @@ pub fn diff(old: &BTreeSet<Permission>, new: &BTreeSet<Permission>) -> (BTreeSet
 pub(crate) mod tests_corpus {
     pub(crate) const VALID: &[&str] = &[
         "data:ideas:read", "data:missions:write", "project:config:write", "terminal:spawn", "terminal:io", "terminal:env",
-        "agents:launch", "agents:read", "fs:read:project", "fs:write:home", "fs:read:any", "shell:exec:git",
+        "agents:launch", "agents:read", "agents:settings", "fs:read:project", "fs:write:home", "fs:read:any", "shell:exec:git",
         "shell:exec:node.exe", "shell:open-external", "network:*", "network:api.example.com",
         "network:localhost:8080", "notifications", "clipboard:read", "clipboard:write", "secrets",
         "native:windows", "native:webview", "native:screen-capture", "sidecar:runtime:node",
