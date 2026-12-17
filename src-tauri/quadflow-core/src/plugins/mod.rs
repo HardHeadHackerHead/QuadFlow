@@ -15,6 +15,7 @@ pub mod registry;
 pub mod schema;
 pub mod sidecar;
 pub mod sources;
+pub mod terminal_env;
 
 pub use manifest::{validate_dir, Manifest, ManifestIssue, ValidationReport};
 pub use permissions::{Permission, PermissionKind, Risk};
@@ -27,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 /// The `@quadflow/plugin-api` version this host implements (§6.8). Must equal
 /// `packages/plugin-api/src/version.ts` (asserted by `tests/plugin_api_version.rs`).
-pub const PLUGIN_API_VERSION: &str = "1.11.0";
+pub const PLUGIN_API_VERSION: &str = "1.12.0";
 
 /// Manifest file name at a plugin root.
 pub const MANIFEST_FILE: &str = "quadflow-plugin.json";

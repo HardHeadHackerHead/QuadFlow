@@ -140,6 +140,10 @@ pub struct Contributes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(type = Option<crate::model::JsonValue>)]
     pub agent_provider: Option<Value>,
+    /// PATH folders and environment variables for the terminals of projects where one of the
+    /// plugin's context modules is on (API 1.12, `plugins::terminal_env`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_environment: Option<TerminalEnvironmentSpec>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
@@ -366,6 +370,38 @@ pub struct TitleGeneratorSpec {
     /// Shown in Settings → Integrations → Auto Titles (e.g. "Local model (llama.cpp)").
     pub title: String,
 }
+
+/// `contributes.terminalEnvironment` (API 1.12): what every terminal QuadFlow starts in a project
+/// with the plugin's `requires` module on gets — folders of the plugin prepended to `PATH` and
+/// variables whose values may use `{pluginDir}`, `{projectDir}`, `{terminalId}` and
+/// `{terminalName}`. Needs the permission `terminal:env`. Applied by `plugins::terminal_env`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalEnvironmentSpec {
+    /// Id of one of the plugin's `agentContextDocs`: the switch that turns the environment on.
+    pub requires: String,
+    /// Plugin folders prepended to `PATH`, in order; missing ones are skipped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<String>,
+    /// Variables to set (templates, see above).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// Programs in those folders agents may run without asking: an agent provider with a
+    /// `cliPermission.programRule` gets an allow rule for each while the module is on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub programs: Vec<String>,
+}
+
+/// Variables `contributes.terminalEnvironment.env` may not set: `PATH` has its own field, and the
+/// rest decide how a shell finds and starts programs or loads code into them.
+pub const RESERVED_TERMINAL_ENV: &[&str] = &[
+    "PATH", "PATHEXT", "COMSPEC", "SYSTEMROOT", "WINDIR", "SHELL", "HOME", "USERPROFILE", "TERM", "COLORTERM",
+    "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "NODE_OPTIONS", "PYTHONPATH",
+    "PYTHONSTARTUP", "BASH_ENV", "ENV", "PROMPT_COMMAND", "PSMODULEPATH",
+];
+
+/// Template variables a `terminalEnvironment.env` value may use.
+pub const TERMINAL_ENV_VARS: &[&str] = &["pluginDir", "projectDir", "terminalId", "terminalName"];
 
 /// `contributes.terminalViews[]` (API 1.5): a view of a terminal that its tile can
 /// switch to, or show beside the terminal. It renders one of the plugin's `tiles`
@@ -860,6 +896,32 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
             skill_ids.push((at(&format!("/skills/{j}/id")), sk.id.clone()));
         }
     }
+    if let Some(te) = &c.terminal_environment {
+        let at = |p: &str| format!("/contributes/terminalEnvironment{p}");
+        if !c.agent_context_docs.iter().any(|d| d.id == te.requires) {
+            err(at("/requires"), format!("{:?} is not one of contributes.agentContextDocs", te.requires));
+        }
+        for (j, dir) in te.path.iter().enumerate() {
+            if let Err(msg) = check_rel_path(dir) {
+                err(at(&format!("/path/{j}")), msg);
+            }
+        }
+        for (key, value) in &te.env {
+            let upper = key.to_ascii_uppercase();
+            if RESERVED_TERMINAL_ENV.contains(&upper.as_str()) || upper.starts_with("QUADFLOW_") {
+                err(at(&format!("/env/{key}")), format!("{key} cannot be set by a plugin"));
+            }
+            for var in template_vars(value) {
+                if !TERMINAL_ENV_VARS.contains(&var) {
+                    err(at(&format!("/env/{key}")), format!("unknown template {{{var}}}; use {}", TERMINAL_ENV_VARS.iter().map(|v| format!("{{{v}}}")).collect::<Vec<_>>().join(", ")));
+                }
+            }
+        }
+        let needed = Permission::parse("terminal:env").expect("valid permission");
+        if !m.permissions.iter().any(|p| p.satisfies(&needed)) {
+            err(at(""), "contributes.terminalEnvironment needs the permission \"terminal:env\" in permissions".into());
+        }
+    }
     for (i, cc) in c.cli_commands.iter().enumerate() {
         if let Some(docs) = &cc.docs {
             file(format!("/contributes/cliCommands/{i}/docs"), docs, &mut err);
@@ -1006,10 +1068,16 @@ fn semantic(m: &Manifest, root: Option<&Path>, opts: &ValidateOptions, errors: &
     }
 
     // Advisory.
-    if !c.agent_context_docs.is_empty() && c.cli_commands.is_empty() && c.agent_skills.is_empty() && c.agent_skill_sources.is_empty() {
+    let ships_programs = c.terminal_environment.as_ref().is_some_and(|te| !te.programs.is_empty());
+    if !c.agent_context_docs.is_empty()
+        && c.cli_commands.is_empty()
+        && c.agent_skills.is_empty()
+        && c.agent_skill_sources.is_empty()
+        && !ships_programs
+    {
         warnings.push(ManifestIssue::new(
             "/contributes/agentContextDocs",
-            "agent context docs without cliCommands or skills usually document nothing an agent can call",
+            "agent context docs without cliCommands, skills or terminalEnvironment.programs usually document nothing an agent can call",
         ));
     }
 }
@@ -1079,6 +1147,23 @@ pub fn check_file_in_root(root: &Path, rel: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The `{name}` placeholders in a template value.
+pub fn template_vars(value: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('{') {
+        let after = &rest[start + 1..];
+        match after.find('}') {
+            Some(end) => {
+                out.push(&after[..end]);
+                rest = &after[end + 1..];
+            }
+            None => break,
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1104,6 +1189,53 @@ mod tests {
 
     fn has(errs: &[ManifestIssue], path: &str) -> bool {
         errs.iter().any(|e| e.path == path)
+    }
+
+    fn with_terminal_env(te: Value, permissions: Value) -> Value {
+        let mut v = base();
+        v["contributes"] = json!({
+            "agentContextDocs": [{ "id": "chat", "title": "Chat", "file": "docs/chat.md" }],
+            "terminalEnvironment": te,
+        });
+        v["permissions"] = permissions;
+        v
+    }
+
+    #[test]
+    fn terminal_environment_is_accepted_with_its_permission_and_module() {
+        let v = with_terminal_env(
+            json!({ "requires": "chat", "path": ["bin"], "env": { "RITE_AGENT": "{terminalName}", "X": "{pluginDir}/{projectDir}/{terminalId}" } }),
+            json!(["terminal:env"]),
+        );
+        let e = errs(&v);
+        assert!(!e.iter().any(|i| i.path.starts_with("/contributes/terminalEnvironment")), "{e:?}");
+        let m: Manifest = serde_json::from_value(v).unwrap();
+        let te = m.contributes.terminal_environment.unwrap();
+        assert_eq!(te.requires, "chat");
+        assert_eq!(te.path, vec!["bin".to_string()]);
+    }
+
+    #[test]
+    fn terminal_environment_needs_its_permission_a_known_module_and_safe_variables() {
+        let e = errs(&with_terminal_env(json!({ "requires": "chat" }), json!([])));
+        assert!(has(&e, "/contributes/terminalEnvironment"), "{e:?}");
+        let e = errs(&with_terminal_env(json!({ "requires": "other" }), json!(["terminal:env"])));
+        assert!(has(&e, "/contributes/terminalEnvironment/requires"), "{e:?}");
+        for key in ["PATH", "Path", "LD_PRELOAD", "NODE_OPTIONS", "QUADFLOW_PROJECT_DIR", "ComSpec"] {
+            let e = errs(&with_terminal_env(json!({ "requires": "chat", "env": { key: "x" } }), json!(["terminal:env"])));
+            assert!(has(&e, &format!("/contributes/terminalEnvironment/env/{key}")), "{key}: {e:?}");
+        }
+        let e = errs(&with_terminal_env(json!({ "requires": "chat", "env": { "A": "{home}" } }), json!(["terminal:env"])));
+        assert!(has(&e, "/contributes/terminalEnvironment/env/A"), "{e:?}");
+        let e = errs(&with_terminal_env(json!({ "requires": "chat", "path": ["../escape"] }), json!(["terminal:env"])));
+        assert!(e.iter().any(|i| i.path.starts_with("/contributes/terminalEnvironment/path")), "{e:?}");
+    }
+
+    #[test]
+    fn template_vars_lists_placeholders() {
+        assert_eq!(template_vars("{a}-x-{b}"), vec!["a", "b"]);
+        assert!(template_vars("plain").is_empty());
+        assert!(template_vars("{open").is_empty());
     }
 
     #[test]

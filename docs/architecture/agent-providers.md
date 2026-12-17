@@ -578,8 +578,14 @@ which rule lets it run `quadflow`; core names no agent:
 
 ```jsonc
 "skills": { "project": ".claude/skills", "user": "{home}/.claude/skills" },          // claude-code
-"cliPermission": { "jsonFile": ".claude/settings.local.json", "path": ["permissions", "allow"], "rule": "Bash(quadflow:*)" }
+"cliPermission": { "jsonFile": ".claude/settings.local.json", "path": ["permissions", "allow"], "rule": "Bash(quadflow:*)",
+                   "programRule": "Bash({program}:*)" }                                    // API 1.12
 ```
+
+`programRule` (API 1.12) is the entry for a program a plugin ships on the terminals' PATH
+(`contributes.terminalEnvironment.programs`, plugin-system.md §9.4): `Bash(rite:*)` is added while
+the rite plugin's module is on for the project (or for all projects) and removed when it goes off,
+with the same bookkeeping as `rule`.
 
 A provider takes part in a project when its `contextFile` is one of the project's managed context
 files (`agentContext.files`, §7.1); a provider without `skills` gets none (Codex today). Skills

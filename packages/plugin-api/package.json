@@ -1,6 +1,6 @@
 {
   "name": "@quadflow/plugin-api",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "QuadFlow plugin host API: types, definePlugin() and constants (docs/architecture/plugin-system.md §6).",

@@ -23,6 +23,8 @@ pub enum PermissionKind {
     ProjectConfigWrite,
     TerminalSpawn,
     TerminalIo,
+    /// Add to the PATH and environment of terminals (`contributes.terminalEnvironment`, API 1.12).
+    TerminalEnv,
     AgentsLaunch,
     AgentsRead,
     Fs { write: bool, scope: FsScope },
@@ -147,6 +149,7 @@ fn parse_kind(s: &str) -> Result<PermissionKind, String> {
         ["project", "config", "write"] => K::ProjectConfigWrite,
         ["terminal", "spawn"] => K::TerminalSpawn,
         ["terminal", "io"] => K::TerminalIo,
+        ["terminal", "env"] => K::TerminalEnv,
         ["agents", "launch"] => K::AgentsLaunch,
         ["agents", "read"] => K::AgentsRead,
         ["fs", access, scope] => {
@@ -216,7 +219,7 @@ pub fn risk(k: &PermissionKind) -> Risk {
         K::Clipboard { write: false } => Risk::Medium,
         K::Fs { write: false, scope: FsScope::Project } => Risk::Medium,
         K::Network { host: Some(_), .. } => Risk::Medium,
-        K::TerminalSpawn | K::TerminalIo | K::AgentsLaunch | K::ShellExec { .. } => Risk::High,
+        K::TerminalSpawn | K::TerminalIo | K::TerminalEnv | K::AgentsLaunch | K::ShellExec { .. } => Risk::High,
         K::Fs { write: true, scope: FsScope::Project } | K::Fs { scope: FsScope::Home, .. } => Risk::High,
         K::Network { host: None, .. } => Risk::High,
         K::Native(NativeKind::Webview) | K::Native(NativeKind::ScreenCapture) => Risk::High,
@@ -233,6 +236,9 @@ pub fn describe(k: &PermissionKind) -> String {
         K::ProjectConfigWrite => "Edit project configuration (.quadflow/config.json)".into(),
         K::TerminalSpawn => "Create terminals and read/write/kill the terminals it created".into(),
         K::TerminalIo => "Read and write any terminal, including agent sessions".into(),
+        K::TerminalEnv => {
+            "Add its programs and environment variables to the terminals of projects where it is turned on".into()
+        }
         K::AgentsLaunch => "Start AI agent CLIs in terminals".into(),
         K::AgentsRead => "List agent providers, models and detection results".into(),
         K::Fs { write, scope } => {
@@ -272,7 +278,7 @@ pub fn diff(old: &BTreeSet<Permission>, new: &BTreeSet<Permission>) -> (BTreeSet
 #[cfg(test)]
 pub(crate) mod tests_corpus {
     pub(crate) const VALID: &[&str] = &[
-        "data:ideas:read", "data:missions:write", "project:config:write", "terminal:spawn", "terminal:io",
+        "data:ideas:read", "data:missions:write", "project:config:write", "terminal:spawn", "terminal:io", "terminal:env",
         "agents:launch", "agents:read", "fs:read:project", "fs:write:home", "fs:read:any", "shell:exec:git",
         "shell:exec:node.exe", "shell:open-external", "network:*", "network:api.example.com",
         "network:localhost:8080", "notifications", "clipboard:read", "clipboard:write", "secrets",

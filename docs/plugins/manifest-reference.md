@@ -14,7 +14,7 @@ and run `quadflow-plugin validate` (or `quadflow plugins validate <dir>`) to che
 | path (`relPath`) | string matching `^(?!/)(?!.*\.\.)(?!.*\\)[A-Za-z0-9._/-]+$` |
 | id (`contribId`) | string matching `^[a-z][a-z0-9-]{0,47}$` |
 | category (`category`) | `project-management`, `development`, `ai-agents`, `media`, `system`, `integrations`, `other` |
-| permission (`permission`) | string matching `^(data:(ideas\\|issues\\|plans\\|discovery\\|scripts\\|ship\\|chat\\|missions):(read\\|write)\\|project:config:write\\|terminal:(spawn\\|io)\\|agents:(launch\\|read)\\|fs:(read\\|write):(project\\|home\\|any)\\|shell:exec:[A-Za-z0-9._-]+\\|shell:open-external\\|network:(\*\\|[a-z0-9.-]+(:[0-9]+)?)\\|notifications\\|clipboard:(read\\|write)\\|secrets\\|native:(windows\\|webview\\|screen-capture)\\|sidecar:runtime:node)$` |
+| permission (`permission`) | string matching `^(data:(ideas\\|issues\\|plans\\|discovery\\|scripts\\|ship\\|chat\\|missions):(read\\|write)\\|project:config:write\\|terminal:(spawn\\|io\\|env)\\|agents:(launch\\|read)\\|fs:(read\\|write):(project\\|home\\|any)\\|shell:exec:[A-Za-z0-9._-]+\\|shell:open-external\\|network:(\*\\|[a-z0-9.-]+(:[0-9]+)?)\\|notifications\\|clipboard:(read\\|write)\\|secrets\\|native:(windows\\|webview\\|screen-capture)\\|sidecar:runtime:node)$` |
 | `when` expression (`when`) | string — Context expression (§5.5), e.g. "project && !terminal.agent" |
 | JSON Schema (`jsonSchemaObject`) | object — JSON Schema (draft 2020-12) with type=object; rendered by @quadflow/ui FormFromSchema. |
 
@@ -87,6 +87,7 @@ No other fields are allowed.
 | `paletteProviders` | [paletteProvider](#paletteprovider)[] |  | Command-palette entity search; the UI module exports paletteProviders[id] |
 | `titleGenerators` | [titleGenerator](#titlegenerator)[] |  | Terminal-title generators (API 1.3); the UI module exports titleGenerators[id] |
 | `terminalViews` | [terminalView](#terminalview)[] |  | Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles |
+| `terminalEnvironment` | [terminalEnvironment](#terminalenvironment) |  | Folders added to the PATH and variables added to the environment of every terminal QuadFlow starts in a project where the module named by requires is on (API 1.12). Needs the permission terminal:env |
 | `agentProvider` | [agentProvider](#agent-provider) |  |  |
 
 No other fields are allowed.
@@ -302,6 +303,18 @@ No other fields are allowed.
 | `tile` | id | yes | Id of the tile in contributes.tiles that renders the view; it receives the terminal in instance.state.terminal |
 | `providers` | string[] |  | Agent provider ids whose terminals offer the view. Absent: every agent terminal. ["*"]: every terminal, plain shells included |
 | `handlesResume` | boolean |  | The view offers resuming the terminal's agent itself (it reads instance.state.terminal.resumePending), so the host does not cover it with its Resume card after a restart (API 1.7) |
+
+No other fields are allowed.
+
+<a id="terminalenvironment"></a>
+### `terminalEnvironment`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `requires` | id | yes | Id of one of the plugin's agentContextDocs. The environment applies only to terminals whose project has that module on, or has it on for all projects |
+| `path` | path[] |  | Folders of the plugin, prepended to PATH in this order. A folder that does not exist (e.g. a binary shipped for another platform) is skipped; unique |
+| `programs` | string[] |  | Programs in those folders that agents may run without asking: an agent provider with a cliPermission.programRule (e.g. Bash({program}:*)) gets an allow rule for each while the module is on; items: pattern `^[A-Za-z0-9._-]+$`; unique |
+| `env` | map → string |  | Variables to set. Values may use {pluginDir} (the plugin's folder), {projectDir}, {terminalId} and {terminalName} (a stable adjective-noun name derived from the terminal id, e.g. swift-falcon). PATH and the variables a shell needs to start programs cannot be set; a variable the terminal is already given by its caller is kept |
 
 No other fields are allowed.
 
@@ -583,6 +596,7 @@ API 1.8: a rule QuadFlow adds to a JSON array in a project-local settings file w
 | `jsonFile` | string | yes | Project-relative JSON file, e.g. .claude/settings.local.json; pattern `^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.json$` |
 | `path` | string[] | yes | Object keys leading to the array, e.g. ["permissions", "allow"]; min 1 item(s) |
 | `rule` | string | yes | The array entry, e.g. Bash(quadflow:*); min length 1 |
+| `programRule` | string |  | API 1.12: the entry for a program a plugin puts on the terminals' PATH (contributes.terminalEnvironment.programs), with {program} for its name, e.g. Bash({program}:*). Added while that plugin's module is on; pattern `\{program\}` |
 
 No other fields are allowed.
 

@@ -380,14 +380,26 @@ pub fn sync_project(
     let wanted = project_skills(registry, &ac.modules, &ac.disabled_skills);
     let any_on = ac.modules.iter().chain(registry.global()).any(|m| registry.get(m).is_some());
 
-    // `cliPermission` rules.
+    // `cliPermission` rules: the one for `quadflow` while any module is on, and one per program a
+    // plugin puts on the terminals' PATH while that plugin's module is on (API 1.12).
     let mut desired: Vec<AddedRule> = Vec::new();
     if any_on {
+        let on = |m: &str| ac.modules.iter().chain(registry.global()).any(|x| x == m);
         for a in registry.agents().iter().filter(|a| takes_part(a, ac)) {
             if let Some(cp) = &a.cli_permission {
-                let r = AddedRule { file: cp.json_file.clone(), path: cp.path.clone(), rule: cp.rule.clone() };
-                if !desired.contains(&r) {
-                    desired.push(r);
+                let mut rules = vec![cp.rule.clone()];
+                if let Some(template) = &cp.program_rule {
+                    for (module, program) in registry.programs() {
+                        if on(module) {
+                            rules.push(template.replace("{program}", program));
+                        }
+                    }
+                }
+                for rule in rules {
+                    let r = AddedRule { file: cp.json_file.clone(), path: cp.path.clone(), rule };
+                    if !desired.contains(&r) {
+                        desired.push(r);
+                    }
                 }
             }
         }
@@ -762,6 +774,7 @@ mod tests {
                 json_file: ".agent/settings.json".into(),
                 path: vec!["permissions".into(), "allow".into()],
                 rule: "Run(quadflow)".into(),
+                program_rule: Some("Run({program})".into()),
             }),
         });
         let p = TempProject::new();
@@ -788,6 +801,26 @@ mod tests {
             .unwrap_or_default();
         v.sort();
         v
+    }
+
+    /// A program a plugin puts on the terminals' PATH gets the provider's `programRule` while that
+    /// plugin's module is on, and loses it when the module goes off; `quadflow`'s rule is not tied
+    /// to it.
+    #[test]
+    fn a_plugin_program_is_allowed_while_its_module_is_on() {
+        let mut f = fixture();
+        f.reg.add_program("beta", "rite");
+        let allow = |f: &Fixture| -> Vec<String> {
+            let text = std::fs::read_to_string(root(f).join(".agent/settings.json")).unwrap_or_else(|_| "{}".into());
+            let v: Value = serde_json::from_str(&text).unwrap();
+            v["permissions"]["allow"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default()
+        };
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "alpha").unwrap();
+        assert_eq!(allow(&f), ["Run(quadflow)"]);
+        writer::enable_module(&f.p.store, &f.reg, &actor(), "beta").unwrap();
+        assert_eq!(allow(&f), ["Run(quadflow)", "Run(rite)"]);
+        writer::disable_module(&f.p.store, &f.reg, &actor(), "beta").unwrap();
+        assert_eq!(allow(&f), ["Run(quadflow)"]);
     }
 
     #[test]

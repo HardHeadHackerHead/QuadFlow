@@ -1097,6 +1097,41 @@ mod tests {
         assert_eq!(env.load().get("acme.x").unwrap().isolation, Isolation::Sandboxed);
     }
 
+    /// `terminalEnvironment` applies only in projects with the plugin's module on (or on for all
+    /// projects), and only from an active plugin holding `terminal:env`.
+    #[test]
+    fn terminal_environment_follows_the_project_module() {
+        use crate::plugins::terminal_env::{collect, terminal_name, TerminalContext};
+        let env = Env::new();
+        let root = env.bundled("rite", json!({"permissions": ["terminal:env"], "contributes": {
+            "agentContextDocs": [{"id": "chat", "title": "Chat", "file": "docs/chat.md"}],
+            "terminalEnvironment": {"requires": "chat", "path": ["bin"], "env": {"RITE_AGENT": "{terminalName}"}}}}));
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs/chat.md"), "# Chat\n").unwrap();
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        let reg = env.load();
+        assert_eq!(reg.get("rite").unwrap().status, PluginStatus::Active, "{:?}", reg.get("rite").unwrap().errors);
+
+        let project = crate::testing::TempProject::new();
+        let sub = project.dir.path().join("src");
+        std::fs::create_dir_all(&sub).unwrap();
+        let at = TerminalContext { terminal_id: "term:1", cwd: &sub };
+        assert!(collect(&reg, &[], at).is_empty(), "module off: nothing");
+
+        let config = project.store.root().config_path();
+        let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        cfg["agentContext"] = json!({"modules": ["rite.chat"]});
+        std::fs::write(&config, cfg.to_string()).unwrap();
+        let got = collect(&reg, &[], at);
+        assert_eq!(got.path, vec![root.join("bin")]);
+        assert_eq!(got.env["RITE_AGENT"], terminal_name("term:1"));
+
+        let outside = tempfile::tempdir().unwrap();
+        let away = TerminalContext { terminal_id: "term:2", cwd: outside.path() };
+        assert!(collect(&reg, &[], away).is_empty(), "no project: nothing");
+        assert_eq!(collect(&reg, &["rite.chat".to_string()], away).path, vec![root.join("bin")], "on for all projects");
+    }
+
     #[test]
     fn bundled_plugins_load_active_with_auto_grant() {
         let env = Env::new();

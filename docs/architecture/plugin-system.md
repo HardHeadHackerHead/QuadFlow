@@ -317,7 +317,7 @@ Official plugin ids (roadmap §4): `claude-code`, `codex`, `ideas`, `issues`, `p
     },
     "permission": {
       "type": "string",
-      "pattern": "^(data:(ideas|issues|plans|discovery|scripts|ship|chat|missions):(read|write)|project:config:write|terminal:(spawn|io)|agents:(launch|read)|fs:(read|write):(project|home|any)|shell:exec:[A-Za-z0-9._-]+|shell:open-external|network:(\\*|[a-z0-9.-]+(:[0-9]+)?)|notifications|clipboard:(read|write)|secrets|native:(windows|webview|screen-capture)|sidecar:runtime:node)$"
+      "pattern": "^(data:(ideas|issues|plans|discovery|scripts|ship|chat|missions):(read|write)|project:config:write|terminal:(spawn|io|env)|agents:(launch|read)|fs:(read|write):(project|home|any)|shell:exec:[A-Za-z0-9._-]+|shell:open-external|network:(\\*|[a-z0-9.-]+(:[0-9]+)?)|notifications|clipboard:(read|write)|secrets|native:(windows|webview|screen-capture)|sidecar:runtime:node)$"
     }
   }
 }
@@ -1220,6 +1220,45 @@ someone else's skill pack, kept and released by its author — with `agentSkillS
   all projects. `state()` reports `disabled` / `disabledGlobal` per skill and `active` accounts for
   them.
 
+### 9.4 Terminal environment (API 1.12)
+
+A plugin that ships a command-line tool for agents (e.g. `rite`) puts it on the PATH of the
+terminals of the projects that use it with `contributes.terminalEnvironment`:
+
+```json
+"terminalEnvironment": {
+  "requires": "chat",
+  "path": ["bin"],
+  "programs": ["rite"],
+  "env": { "RITE_AGENT": "{terminalName}" }
+},
+"permissions": ["terminal:env"]
+```
+
+- **When.** Only while the plugin is active, holds `terminal:env`, and its context module
+  `requires` (one of its `agentContextDocs`) is on for the terminal's project — the project found
+  by walking up from the terminal's folder, as the CLI does (worktrees included) — or on for all
+  projects. So the switch that writes a tool's instructions into `CLAUDE.md` / `AGENTS.md` also
+  puts the tool on the agents' PATH; the two never disagree.
+- **Where.** Applied in `TerminalManager::create_terminal`, the one place every PTY is made:
+  agent terminals, plain shells, plugin terminals and terminals restored after a restart. An
+  agent relaunched in a live terminal keeps that terminal's environment. Terminals already
+  running when the module goes on get it the next time they start.
+- **`path`**: plugin folders put in front of `PATH`, in order; a folder that does not exist (a
+  binary built for another platform) is skipped.
+- **`programs`**: names of programs in those folders that agents may run without asking. An agent
+  provider with `cliPermission.programRule` (Claude Code: `Bash({program}:*)`) gets an allow rule
+  for each while the module is on, kept and removed like its `quadflow` rule
+  (agent-providers.md §7.3).
+- **`env`**: values may use `{pluginDir}`, `{projectDir}` (the variable is left out outside a
+  project), `{terminalId}` and `{terminalName}` — a stable `adjective-noun` name derived from the
+  terminal id (`swift-falcon`), the same across relaunches and restarts. `PATH`, `QUADFLOW_*` and
+  variables that decide how a shell finds or loads programs (`PATHEXT`, `COMSPEC`, `LD_PRELOAD`,
+  `NODE_OPTIONS`, … — `RESERVED_TERMINAL_ENV`) are refused at validation. A variable the
+  terminal's caller sets (an agent provider's `launch.env`, a plugin's `terminals.spawn` env) wins;
+  between plugins the first in registry order wins.
+- Code: `quadflow-core/src/plugins/terminal_env.rs` (`collect`, `terminal_name`).
+
 ---
 
 ## 10. Sidecar protocol
@@ -1323,6 +1362,7 @@ reference conversion of `discord_bridge.rs`: its `init`/`create_thread`/`output`
 | `project:config:write` | edit `.quadflow/config.json` | medium |
 | `terminal:spawn` | create terminals it owns (read/write/kill them) | high |
 | `terminal:io` | read/write **any** terminal (incl. agent sessions) | high |
+| `terminal:env` | add folders to PATH and variables to the environment of terminals in projects where its `terminalEnvironment` module is on (§9.4) | high |
 | `agents:read` | list providers, models, detection | low |
 | `agents:launch` | start agent CLIs in terminals | high |
 | `fs:read:project` / `fs:write:project` | files under the current project root | medium / high |

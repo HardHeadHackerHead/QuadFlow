@@ -106,6 +106,9 @@ pub struct ContextRegistry {
     /// of them, [`super::skills::legacy_skills`]).
     known_skill_ids: BTreeSet<String>,
     agents: Vec<AgentSkillTarget>,
+    /// `(module, program)`: programs plugins put on the terminals' PATH while their module is on
+    /// (`contributes.terminalEnvironment.programs`, API 1.12).
+    programs: Vec<(String, String)>,
     /// Outside skill sources of the active plugins ([`Self::with_sources`]).
     remote: Vec<super::sources::RemoteSkillSource>,
     /// Downloads outside sources; `None` = never (tests, a registry without sources).
@@ -134,6 +137,13 @@ impl ContextRegistry {
         let mut r = Self::builtin();
         r.add_plugin_docs(plugins);
         r.add_plugin_skills(plugins);
+        for p in plugins.active() {
+            if let Some(te) = p.manifest.as_ref().and_then(|m| m.contributes.terminal_environment.as_ref()) {
+                for program in &te.programs {
+                    r.add_program(&plugin_module_id(&p.id, &te.requires), program);
+                }
+            }
+        }
         for e in ProviderSet::from_registry(plugins).list() {
             let s = &e.spec;
             r.add_agent(AgentSkillTarget {
@@ -251,6 +261,19 @@ impl ContextRegistry {
     /// Ids of every skill any installed plugin declares (enabled or not).
     pub fn known_skill_ids(&self) -> &BTreeSet<String> {
         &self.known_skill_ids
+    }
+
+    /// Record that `program` is on the terminals' PATH while `module` is on.
+    pub fn add_program(&mut self, module: &str, program: &str) {
+        let entry = (module.to_string(), program.to_string());
+        if !self.programs.contains(&entry) {
+            self.programs.push(entry);
+        }
+    }
+
+    /// `(module, program)` pairs ([`Self::add_program`]).
+    pub fn programs(&self) -> &[(String, String)] {
+        &self.programs
     }
 
     pub fn agents(&self) -> &[AgentSkillTarget] {

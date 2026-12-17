@@ -51,7 +51,7 @@ and the npm/Homebrew global bin directories.
 | Sessions | `~/.claude/projects/<cwd, non-alphanumerics as ->/*.jsonl` |
 | Context file | `CLAUDE.md` (QuadFlow writes enabled context modules into its managed region) |
 | Skills | `.claude/skills` in the project, `{home}/.claude/skills` for all-projects modules |
-| CLI permission | `Bash(quadflow:*)` in `.claude/settings.local.json` › `permissions.allow` while a module is on |
+| CLI permission | `Bash(quadflow:*)` in `.claude/settings.local.json` › `permissions.allow` while a module is on; `Bash(<program>:*)` for each program a plugin puts on the terminals' PATH (`terminalEnvironment.programs`, e.g. `rite`) while that plugin's module is on (API 1.12) |
 | Hooks | `usage`, `contextUsage`, `sessionTitle`, `sessionInfo`, `prepareWorktree` |
 
 The `usage` hook runs `claude` in a hidden 120x100 terminal, types `/usage`, replays the terminal

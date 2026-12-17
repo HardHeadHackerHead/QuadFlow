@@ -325,6 +325,11 @@ pub struct CliPermissionSpec {
     pub path: Vec<String>,
     /// The array entry.
     pub rule: String,
+    /// API 1.12: the entry for each program a plugin ships on the terminals' PATH
+    /// (`contributes.terminalEnvironment.programs`), `{program}` standing for its name, e.g.
+    /// `Bash({program}:*)`. Added while that plugin's `requires` module is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program_rule: Option<String>,
 }
 
 /// A project-relative path: `/`-separated, no empty / `.` / `..` segments, not absolute.
@@ -472,6 +477,9 @@ pub fn parse_spec(v: &Value) -> std::result::Result<AgentProviderSpec, Vec<Manif
         }
         if cp.path.is_empty() || cp.path.iter().any(String::is_empty) {
             errs.push(issue("/cliPermission/path", "must name at least one non-empty key"));
+        }
+        if cp.program_rule.as_deref().is_some_and(|r| !r.contains("{program}")) {
+            errs.push(issue("/cliPermission/programRule", "must contain {program}"));
         }
     }
     if errs.is_empty() {

@@ -27,7 +27,7 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -318,6 +318,17 @@ pub struct TerminalManager {
     create_lock: Mutex<()>,
 }
 
+/// `key` in a caller's env map: case-insensitive on Windows, where `Path` and `PATH` are one
+/// variable.
+fn lookup_env<'a>(env: Option<&'a HashMap<String, String>>, key: &str) -> Option<&'a str> {
+    let env = env?;
+    env.get(key).map(String::as_str).or_else(|| {
+        cfg!(windows)
+            .then(|| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.as_str()))
+            .flatten()
+    })
+}
+
 fn resolve_cwd(requested: Option<String>) -> String {
     if let Some(cwd) = requested.filter(|c| !c.trim().is_empty()) {
         if std::path::Path::new(&cwd).is_dir() {
@@ -476,6 +487,8 @@ impl TerminalManager {
             .map_err(|e| format!("Failed to open pty: {}", e))?;
 
         let cwd = resolve_cwd(options.cwd.clone());
+        // Terminal ids are their layout leaf ids (plugin-system.md §5.2: `term:<id>`).
+        let id = options.id.clone().unwrap_or_else(|| format!("term:{}", Uuid::new_v4()));
         let mut cmd = build_shell_command(options.shell.as_deref());
         cmd.cwd(&cwd);
         // Set TERM so CLI apps (agent TUIs, vim, etc.) know the terminal capabilities.
@@ -484,6 +497,21 @@ impl TerminalManager {
         if let Some(env) = &options.env {
             for (k, v) in env {
                 cmd.env(k, v);
+            }
+        }
+        // Plugins' `terminalEnvironment` (plugin-system.md §9.4): their PATH folders go in front,
+        // and their variables never override one the caller set.
+        if let Some(host) = app.try_state::<crate::plugin_host::PluginHostState>() {
+            let plugin_env = host.terminal_env(&app, &id, std::path::Path::new(&cwd));
+            let caller = options.env.as_ref();
+            for (k, v) in &plugin_env.env {
+                if lookup_env(caller, k).is_none() {
+                    cmd.env(k, v);
+                }
+            }
+            let base = lookup_env(caller, "PATH").map(std::ffi::OsString::from).or_else(|| std::env::var_os("PATH"));
+            if let Some(path) = plugin_env.prepend_path(base.as_deref()) {
+                cmd.env("PATH", path);
             }
         }
 
@@ -517,8 +545,6 @@ impl TerminalManager {
             }
         });
 
-        // Terminal ids are their layout leaf ids (plugin-system.md §5.2: `term:<id>`).
-        let id = options.id.clone().unwrap_or_else(|| format!("term:{}", Uuid::new_v4()));
         let generation = next_generation();
         let alive = Arc::new(AtomicBool::new(true));
         let detached = Arc::new(AtomicBool::new(false));

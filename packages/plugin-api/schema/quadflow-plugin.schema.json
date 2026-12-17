@@ -201,6 +201,10 @@
           },
           "description": "Views inside terminal tiles, shown instead of or beside the terminal (API 1.5). Each renders one of the plugin's tiles."
         },
+        "terminalEnvironment": {
+          "$ref": "#/$defs/terminalEnvironment",
+          "description": "Folders added to the PATH and variables added to the environment of every terminal QuadFlow starts in a project where the module named by requires is on (API 1.12). Needs the permission terminal:env."
+        },
         "agentProvider": {
           "$ref": "https://quadflow.dev/schema/agent-provider.schema.json"
         }
@@ -608,6 +612,46 @@
         }
       }
     },
+    "terminalEnvironment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requires"
+      ],
+      "properties": {
+        "requires": {
+          "$ref": "#/$defs/contribId",
+          "description": "Id of one of the plugin's agentContextDocs. The environment applies only to terminals whose project has that module on, or has it on for all projects."
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relPath"
+          },
+          "uniqueItems": true,
+          "description": "Folders of the plugin, prepended to PATH in this order. A folder that does not exist (e.g. a binary shipped for another platform) is skipped."
+        },
+        "programs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          },
+          "uniqueItems": true,
+          "description": "Programs in those folders that agents may run without asking: an agent provider with a cliPermission.programRule (e.g. Bash({program}:*)) gets an allow rule for each while the module is on."
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Variables to set. Values may use {pluginDir} (the plugin's folder), {projectDir}, {terminalId} and {terminalName} (a stable adjective-noun name derived from the terminal id, e.g. swift-falcon). PATH and the variables a shell needs to start programs cannot be set; a variable the terminal is already given by its caller is kept."
+        }
+      }
+    },
     "terminalView": {
       "type": "object",
       "additionalProperties": false,
@@ -901,7 +945,7 @@
     },
     "permission": {
       "type": "string",
-      "pattern": "^(data:(ideas|issues|plans|discovery|scripts|ship|chat|missions):(read|write)|project:config:write|terminal:(spawn|io)|agents:(launch|read)|fs:(read|write):(project|home|any)|shell:exec:[A-Za-z0-9._-]+|shell:open-external|network:(\\*|[a-z0-9.-]+(:[0-9]+)?)|notifications|clipboard:(read|write)|secrets|native:(windows|webview|screen-capture)|sidecar:runtime:node)$"
+      "pattern": "^(data:(ideas|issues|plans|discovery|scripts|ship|chat|missions):(read|write)|project:config:write|terminal:(spawn|io|env)|agents:(launch|read)|fs:(read|write):(project|home|any)|shell:exec:[A-Za-z0-9._-]+|shell:open-external|network:(\\*|[a-z0-9.-]+(:[0-9]+)?)|notifications|clipboard:(read|write)|secrets|native:(windows|webview|screen-capture)|sidecar:runtime:node)$"
     }
   }
 }

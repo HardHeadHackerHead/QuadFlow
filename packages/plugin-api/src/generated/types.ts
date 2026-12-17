@@ -833,6 +833,11 @@ export type Contributes_Deserialize = {
 	terminalViews?: TerminalViewSpec_Deserialize[],
 	/**  Agent provider spec (agent-providers.md §3); interpreted by `agents::spec`. */
 	agentProvider?: JsonValue | null,
+	/**
+	 *  PATH folders and environment variables for the terminals of projects where one of the
+	 *  plugin's context modules is on (API 1.12, `plugins::terminal_env`).
+	 */
+	terminalEnvironment?: TerminalEnvironmentSpec_Deserialize | null,
 };
 
 export type Contributes_Serialize = {
@@ -860,6 +865,11 @@ export type Contributes_Serialize = {
 	terminalViews?: TerminalViewSpec_Serialize[],
 	/**  Agent provider spec (agent-providers.md §3); interpreted by `agents::spec`. */
 	agentProvider?: JsonValue | null,
+	/**
+	 *  PATH folders and environment variables for the terminals of projects where one of the
+	 *  plugin's context modules is on (API 1.12, `plugins::terminal_env`).
+	 */
+	terminalEnvironment?: TerminalEnvironmentSpec_Serialize | null,
 };
 
 /**  Contributions of active plugins, flattened in plugin-id then manifest order. */
@@ -4713,6 +4723,54 @@ export type SuggestionKind = "reword" | "expand" | "clarify" | "summarize";
 export type TargetPlatform = "windows" | "macos" | "linux";
 
 export type TerminalEnvironment = TerminalEnvironment_Serialize | TerminalEnvironment_Deserialize;
+
+/**
+ *  `contributes.terminalEnvironment` (API 1.12): what every terminal QuadFlow starts in a project
+ *  with the plugin's `requires` module on gets — folders of the plugin prepended to `PATH` and
+ *  variables whose values may use `{pluginDir}`, `{projectDir}`, `{terminalId}` and
+ *  `{terminalName}`. Needs the permission `terminal:env`. Applied by `plugins::terminal_env`.
+ */
+export type TerminalEnvironmentSpec = TerminalEnvironmentSpec_Serialize | TerminalEnvironmentSpec_Deserialize;
+
+/**
+ *  `contributes.terminalEnvironment` (API 1.12): what every terminal QuadFlow starts in a project
+ *  with the plugin's `requires` module on gets — folders of the plugin prepended to `PATH` and
+ *  variables whose values may use `{pluginDir}`, `{projectDir}`, `{terminalId}` and
+ *  `{terminalName}`. Needs the permission `terminal:env`. Applied by `plugins::terminal_env`.
+ */
+export type TerminalEnvironmentSpec_Deserialize = {
+	/**  Id of one of the plugin's `agentContextDocs`: the switch that turns the environment on. */
+	requires: string,
+	/**  Plugin folders prepended to `PATH`, in order; missing ones are skipped. */
+	path?: string[],
+	/**  Variables to set (templates, see above). */
+	env?: { [key in string]: string },
+	/**
+	 *  Programs in those folders agents may run without asking: an agent provider with a
+	 *  `cliPermission.programRule` gets an allow rule for each while the module is on.
+	 */
+	programs?: string[],
+};
+
+/**
+ *  `contributes.terminalEnvironment` (API 1.12): what every terminal QuadFlow starts in a project
+ *  with the plugin's `requires` module on gets — folders of the plugin prepended to `PATH` and
+ *  variables whose values may use `{pluginDir}`, `{projectDir}`, `{terminalId}` and
+ *  `{terminalName}`. Needs the permission `terminal:env`. Applied by `plugins::terminal_env`.
+ */
+export type TerminalEnvironmentSpec_Serialize = {
+	/**  Id of one of the plugin's `agentContextDocs`: the switch that turns the environment on. */
+	requires: string,
+	/**  Plugin folders prepended to `PATH`, in order; missing ones are skipped. */
+	path?: string[],
+	/**  Variables to set (templates, see above). */
+	env?: { [key in string]: string },
+	/**
+	 *  Programs in those folders agents may run without asking: an agent provider with a
+	 *  `cliPermission.programRule` gets an allow rule for each while the module is on.
+	 */
+	programs?: string[],
+};
 
 export type TerminalEnvironment_Deserialize = {
 	id: Id,

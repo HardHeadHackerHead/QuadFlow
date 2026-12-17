@@ -172,7 +172,8 @@
       "properties": {
         "jsonFile": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.json$", "description": "Project-relative JSON file, e.g. .claude/settings.local.json" },
         "path": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Object keys leading to the array, e.g. [\"permissions\", \"allow\"]" },
-        "rule": { "type": "string", "minLength": 1, "description": "The array entry, e.g. Bash(quadflow:*)" }
+        "rule": { "type": "string", "minLength": 1, "description": "The array entry, e.g. Bash(quadflow:*)" },
+        "programRule": { "type": "string", "pattern": "\\{program\\}", "description": "API 1.12: the entry for a program a plugin puts on the terminals' PATH (contributes.terminalEnvironment.programs), with {program} for its name, e.g. Bash({program}:*). Added while that plugin's module is on." }
       }
     },
 

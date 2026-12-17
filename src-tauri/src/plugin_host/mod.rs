@@ -85,6 +85,29 @@ impl PluginHostState {
         *self.registry.write() = None;
     }
 
+    /// What plugins add to a terminal starting in `cwd` (`contributes.terminalEnvironment`,
+    /// plugin-system.md §9.4). Empty when the core or registry is unavailable: a terminal never
+    /// fails to start over a plugin.
+    pub fn terminal_env(&self, app: &AppHandle, terminal_id: &str, cwd: &std::path::Path) -> quadflow_core::plugins::terminal_env::TerminalEnv {
+        use quadflow_core::plugins::terminal_env::{collect, TerminalContext, TerminalEnv};
+        let Some(core) = app.try_state::<CoreState>() else {
+            return TerminalEnv::default();
+        };
+        let registry = match self.registry(&core.core) {
+            Ok(r) => r,
+            Err(e) => {
+                log::warn!("terminal env: plugin registry unavailable: {e}");
+                return TerminalEnv::default();
+            }
+        };
+        let global = core
+            .core
+            .app_db()
+            .and_then(|db| quadflow_core::context::global::global_modules(&db))
+            .unwrap_or_default();
+        collect(&registry, &global, TerminalContext { terminal_id, cwd })
+    }
+
     /// A native file drop landed on one of the app's windows.
     pub(crate) fn record_drop(&self, paths: &[std::path::PathBuf]) {
         *self.dropped.lock() = Some((std::time::Instant::now(), paths.to_vec()));
