@@ -7,6 +7,7 @@
 import type { JsonValue, PluginContext } from '@quadflow/plugin-api'
 import { create } from 'zustand'
 import {
+  isMyDm,
   mentions,
   myName,
   type RiteAgent,
@@ -69,8 +70,20 @@ export function rite<T = JsonValue>(ctx: PluginContext, args: string[], o: { asM
   return ctx.sidecar.request<T>('run', params, { timeoutMs: 20_000 })
 }
 
+/**
+ * State that must survive the module being loaded again (a plugin update or a dev hot reload runs
+ * this file anew while the old copy's listeners are still registered): the previous copy's
+ * disposers, run on start, and the ids of messages already shown as a toast, so one message is
+ * never toasted twice.
+ */
+const shared: { dispose: (() => void)[]; toasted: Set<string> } = ((globalThis as Record<string, unknown>).__qfRiteStore ??= {
+  dispose: [],
+  toasted: new Set<string>(),
+}) as { dispose: (() => void)[]; toasted: Set<string> }
+
 let started: Promise<void> | null = null
-let startedAt = Date.now()
+/** When this window first started rite: messages before it are history, never toasts. */
+const startupAt: number = ((globalThis as Record<string, unknown>).__qfRiteStartup ??= Date.now()) as number
 const openChannels = new Set<string>()
 /** Channels when the stream started; a new one restarts it (older rite `watch --all` misses new channels). */
 let watchedChannels = -1
@@ -80,6 +93,7 @@ const POLL_MS = 10_000
 /** Connect once: read `info`, settle who you are, start the live stream, load everything. */
 export function start(ctx: PluginContext): Promise<void> {
   if (!started) {
+    for (const d of shared.dispose.splice(0)) d()
     started = (async () => {
       try {
         const info = await ctx.sidecar.request<RiteInfo>('info')
@@ -89,24 +103,25 @@ export function start(ctx: PluginContext): Promise<void> {
         listen(ctx)
         await watch(ctx)
         await refresh(ctx)
-        setInterval(() => void refresh(ctx), POLL_MS)
+        const poll = setInterval(() => void refresh(ctx), POLL_MS)
+        shared.dispose.push(() => clearInterval(poll))
       } catch (e) {
         useRite.getState().set({ error: errorText(e) })
         started = null
       }
     })()
-    ctx.settings.onDidChange((key) => {
+    const settings = ctx.settings.onDidChange((key) => {
       if (key !== 'postAs') return
       const info = useRite.getState().info
       useRite.getState().set({ me: myName(ctx.settings.get<string>('postAs'), info?.osUser) })
       void watch(ctx).then(() => refresh(ctx))
     })
+    shared.dispose.push(settings)
   }
   return started
 }
 
 async function watch(ctx: PluginContext, restart = false): Promise<void> {
-  startedAt = Date.now()
   watchedChannels = -1
   await ctx.sidecar.request('watch', { agent: useRite.getState().me, restart })
   useRite.getState().set({ live: true })
@@ -118,15 +133,18 @@ let listening = false
 function listen(ctx: PluginContext): void {
   if (listening) return
   listening = true
-  ctx.sidecar.onNotification('message', (params) => {
+  const onMessage = ctx.sidecar.onNotification('message', (params) => {
     const m = params as unknown as RiteMessage
     const me = useRite.getState().me
-    // `rite watch` replays recent history when it starts: only newer records are news.
-    const fresh = Date.parse(m.ts) >= startedAt - 2_000
-    if (fresh && m.agent !== me && mentions(m, me) && ctx.settings.get<boolean>('notifyMentions') !== false) {
+    // `rite watch` replays recent history when it (re)starts: only records newer than this
+    // session are news, and each message is shown at most once.
+    const fresh = Date.parse(m.ts) >= startupAt
+    const forMe = m.agent !== me && (mentions(m, me) || isMyDm(m.channel, me))
+    if (fresh && forMe && !shared.toasted.has(m.id) && ctx.settings.get<boolean>('notifyMentions') !== false) {
+      shared.toasted.add(m.id)
       ctx.notifications.toast({
         kind: 'info',
-        title: `@${m.agent} in #${m.channel.startsWith('_dm_') ? m.agent : m.channel}`,
+        title: isMyDm(m.channel, me) ? `${m.agent} sent you a message` : `${m.agent} mentioned you in #${m.channel}`,
         body: m.body.length > 160 ? `${m.body.slice(0, 157)}…` : m.body,
         action: { label: 'Open', command: 'rite/open' },
       })
@@ -134,10 +152,18 @@ function listen(ctx: PluginContext): void {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => void refresh(ctx), 250)
   })
-  ctx.sidecar.onNotification('watchEnded', () => {
+  const onEnded = ctx.sidecar.onNotification('watchEnded', () => {
     useRite.getState().set({ live: false })
     setTimeout(() => void watch(ctx).catch((e) => useRite.getState().set({ error: errorText(e) })), 5_000)
   })
+  shared.dispose.push(
+    onMessage,
+    onEnded,
+    () => {
+      listening = false
+      if (timer) clearTimeout(timer)
+    },
+  )
 }
 
 /** Reload channels, agents, statuses, claims, your mentions and the open channels' history. */
