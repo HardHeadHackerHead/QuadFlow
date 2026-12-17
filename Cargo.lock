@@ -6231,6 +6231,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rite-sidecar"
+version = "0.1.0"
+dependencies = [
+ "quadflow-sidecar",
+ "serde_json",
+]
+
+[[package]]
 name = "rkyv"
 version = "0.7.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"

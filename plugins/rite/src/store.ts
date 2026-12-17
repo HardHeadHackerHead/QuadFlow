@@ -1,0 +1,192 @@
+/**
+ * Shared state of the Rite views (tile, flyout, mini widget), filled through the sidecar
+ * (`sidecar/`, which runs the bundled `rite --format json`). One live stream per app: the sidecar
+ * keeps `rite watch --all` running and forwards each record as `ui/message`; every record
+ * triggers a (debounced) reload of what changed, and a new mention of you raises a toast.
+ */
+import type { JsonValue, PluginContext } from '@quadflow/plugin-api'
+import { create } from 'zustand'
+import {
+  mentions,
+  myName,
+  type RiteAgent,
+  type RiteChannel,
+  type RiteClaim,
+  type RiteMessage,
+  type RiteStatus,
+} from './model'
+
+export interface RiteInfo {
+  rite: string | null
+  bundled: boolean
+  version: string | null
+  osUser: string
+}
+
+interface RiteStore {
+  info: RiteInfo | null
+  me: string
+  error: string | null
+  live: boolean
+  channels: RiteChannel[]
+  agents: RiteAgent[]
+  statuses: RiteStatus[]
+  claims: RiteClaim[]
+  /** Unread messages that mention you, newest last. */
+  mentionsOfMe: RiteMessage[]
+  /** Loaded history per channel. */
+  history: Record<string, RiteMessage[]>
+  set(p: Partial<RiteStore>): void
+}
+
+export const useRite = create<RiteStore>((set) => ({
+  info: null,
+  me: 'me',
+  error: null,
+  live: false,
+  channels: [],
+  agents: [],
+  statuses: [],
+  claims: [],
+  mentionsOfMe: [],
+  history: {},
+  set: (p) => set(p),
+}))
+
+export function errorText(e: unknown): string {
+  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
+  return String(e)
+}
+
+/** `rite [--agent me] --format json <args>` through the sidecar. */
+export function rite<T = JsonValue>(ctx: PluginContext, args: string[], o: { asMe?: boolean; cwd?: string } = {}): Promise<T> {
+  const params: Record<string, JsonValue> = { args }
+  if (o.asMe) params.agent = useRite.getState().me
+  if (o.cwd) params.cwd = o.cwd
+  return ctx.sidecar.request<T>('run', params, { timeoutMs: 20_000 })
+}
+
+let started: Promise<void> | null = null
+let startedAt = Date.now()
+const openChannels = new Set<string>()
+/** Channels when the stream started; a new one restarts it (older rite `watch --all` misses new channels). */
+let watchedChannels = -1
+/** Background refresh: catches what the stream cannot see (a first claim, a new channel). */
+const POLL_MS = 10_000
+
+/** Connect once: read `info`, settle who you are, start the live stream, load everything. */
+export function start(ctx: PluginContext): Promise<void> {
+  if (!started) {
+    started = (async () => {
+      try {
+        const info = await ctx.sidecar.request<RiteInfo>('info')
+        const me = myName(ctx.settings.get<string>('postAs'), info.osUser)
+        useRite.getState().set({ info, me, error: null })
+        if (!info.rite) return
+        listen(ctx)
+        await watch(ctx)
+        await refresh(ctx)
+        setInterval(() => void refresh(ctx), POLL_MS)
+      } catch (e) {
+        useRite.getState().set({ error: errorText(e) })
+        started = null
+      }
+    })()
+    ctx.settings.onDidChange((key) => {
+      if (key !== 'postAs') return
+      const info = useRite.getState().info
+      useRite.getState().set({ me: myName(ctx.settings.get<string>('postAs'), info?.osUser) })
+      void watch(ctx).then(() => refresh(ctx))
+    })
+  }
+  return started
+}
+
+async function watch(ctx: PluginContext, restart = false): Promise<void> {
+  startedAt = Date.now()
+  watchedChannels = -1
+  await ctx.sidecar.request('watch', { agent: useRite.getState().me, restart })
+  useRite.getState().set({ live: true })
+}
+
+let timer: ReturnType<typeof setTimeout> | null = null
+let listening = false
+
+function listen(ctx: PluginContext): void {
+  if (listening) return
+  listening = true
+  ctx.sidecar.onNotification('message', (params) => {
+    const m = params as unknown as RiteMessage
+    const me = useRite.getState().me
+    // `rite watch` replays recent history when it starts: only newer records are news.
+    const fresh = Date.parse(m.ts) >= startedAt - 2_000
+    if (fresh && m.agent !== me && mentions(m, me) && ctx.settings.get<boolean>('notifyMentions') !== false) {
+      ctx.notifications.toast({
+        kind: 'info',
+        title: `@${m.agent} in #${m.channel.startsWith('_dm_') ? m.agent : m.channel}`,
+        body: m.body.length > 160 ? `${m.body.slice(0, 157)}…` : m.body,
+        action: { label: 'Open', command: 'rite/open' },
+      })
+    }
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => void refresh(ctx), 250)
+  })
+  ctx.sidecar.onNotification('watchEnded', () => {
+    useRite.getState().set({ live: false })
+    setTimeout(() => void watch(ctx).catch((e) => useRite.getState().set({ error: errorText(e) })), 5_000)
+  })
+}
+
+/** Reload channels, agents, statuses, claims, your mentions and the open channels' history. */
+export async function refresh(ctx: PluginContext): Promise<void> {
+  if (!useRite.getState().info?.rite) return
+  try {
+    const [ch, ag, st, cl, inbox] = await Promise.all([
+      rite<{ channels?: RiteChannel[] }>(ctx, ['channels', 'list']),
+      rite<{ agents?: RiteAgent[] }>(ctx, ['agents']),
+      rite<{ statuses?: RiteStatus[] }>(ctx, ['statuses', 'list']),
+      rite<{ claims?: RiteClaim[] }>(ctx, ['claims', 'list']),
+      rite<{ mentions?: { message: RiteMessage }[] }>(ctx, ['inbox', '--mentions'], { asMe: true }),
+    ])
+    const count = (ch.channels ?? []).length
+    if (watchedChannels >= 0 && count > watchedChannels) void watch(ctx, true).catch(() => undefined)
+    watchedChannels = count
+    useRite.getState().set({
+      channels: ch.channels ?? [],
+      agents: ag.agents ?? [],
+      statuses: st.statuses ?? [],
+      claims: (cl.claims ?? []).filter((c) => c.active !== false),
+      mentionsOfMe: (inbox.mentions ?? []).map((x) => x.message),
+      error: null,
+    })
+    await Promise.all([...openChannels].map((c) => loadHistory(ctx, c)))
+  } catch (e) {
+    useRite.getState().set({ error: errorText(e) })
+  }
+}
+
+/** Load (and keep following) channel `name`'s last messages. */
+export async function loadHistory(ctx: PluginContext, name: string): Promise<void> {
+  openChannels.add(name)
+  const h = await rite<{ messages?: RiteMessage[] }>(ctx, ['history', name, '-n', '200'])
+  useRite.getState().set({ history: { ...useRite.getState().history, [name]: h.messages ?? [] } })
+}
+
+export function closeChannel(name: string): void {
+  openChannels.delete(name)
+}
+
+/** Post `body` as you to `target` (`general`, `@agent`), optionally as a reply. */
+export async function send(ctx: PluginContext, target: string, body: string, replyTo?: string): Promise<void> {
+  const args = ['send', target, body]
+  if (replyTo) args.push('--reply-to', replyTo)
+  await rite(ctx, args, { asMe: true })
+  await refresh(ctx)
+}
+
+/** Mark channel `name` read for you (clears its mentions from the badge). */
+export async function markRead(ctx: PluginContext, name: string): Promise<void> {
+  await rite(ctx, ['mark-read', name], { asMe: true })
+  const me = useRite.getState().me
+  useRite.getState().set({ mentionsOfMe: useRite.getState().mentionsOfMe.filter((m) => m.channel !== name || m.agent === me) })
+}

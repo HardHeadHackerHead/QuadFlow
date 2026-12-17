@@ -1,0 +1,16 @@
+[package]
+name = "rite-sidecar"
+version = "0.1.0"
+description = "Sidecar of the Rite plugin: runs the bundled rite (github.com/bobisme/rite) for the tile and streams its messages"
+authors = ["QuadFlow contributors"]
+license = "AGPL-3.0-only"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "rite-sidecar"
+path = "src/main.rs"
+
+[dependencies]
+quadflow-sidecar = { path = "../../../packages/sidecar-sdk-rust" }
+serde_json = "1"

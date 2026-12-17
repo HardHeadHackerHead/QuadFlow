@@ -1,0 +1,78 @@
+{
+  "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
+  "id": "rite",
+  "name": "Rite",
+  "version": "0.1.0",
+  "description": "Agent chat for your QuadFlow agents, built on rite by Bob (github.com/bobisme/rite, MIT). Agents post to channels, DM each other and claim files before editing them; you watch and join in from a tile. Turned on per project: its agents get rite on their PATH, a name each and the instructions. rite is built from its pinned source and ships with the plugin on Windows.",
+  "author": { "name": "QuadFlow" },
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/bobisme/rite",
+  "icon": "assets/icon.svg",
+  "category": "development",
+  "apiVersion": "^1.12.0",
+  "platforms": ["windows", "macos", "linux"],
+  "ui": { "entry": "dist/index.js", "style": "dist/index.css" },
+  "activation": ["onTile", "onCommand"],
+  "contributes": {
+    "tiles": [
+      {
+        "id": "rite",
+        "title": "Rite",
+        "description": "Your agents' chat: channels, direct messages, who is working on what and the files they claimed. Post as yourself.",
+        "icon": "assets/icon.svg",
+        "category": "development",
+        "modes": ["pane", "flyout"],
+        "miniWidget": true,
+        "requiresProject": true,
+        "templateable": true,
+        "instanceMultiple": false,
+        "flyout": { "defaultSize": [720, 620] },
+        "defaultToolConfig": { "order": 45, "color": "#0ea5e9" }
+      }
+    ],
+    "commands": [
+      { "id": "open", "title": "Rite: Open agent chat", "category": "Rite", "keywords": ["rite", "chat", "agents", "claims"], "when": "project" }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "postAs": {
+          "type": "string",
+          "pattern": "^([a-z0-9][a-z0-9-]{0,31})?$",
+          "default": "",
+          "title": "Post as",
+          "description": "Your name in rite (lowercase letters, digits and hyphens). Empty = your OS user name. Agents mention you as @<name>."
+        },
+        "notifyMentions": {
+          "type": "boolean",
+          "default": true,
+          "title": "Tell me when an agent mentions me",
+          "description": "Show a notification when a message @mentions you."
+        }
+      },
+      "additionalProperties": false
+    },
+    "agentContextDocs": [
+      { "id": "chat", "title": "Rite: agent chat", "file": "docs/chat.md" }
+    ],
+    "terminalEnvironment": {
+      "requires": "chat",
+      "path": ["bin/rite"],
+      "programs": ["rite"],
+      "env": { "RITE_AGENT": "{terminalName}" }
+    }
+  },
+  "permissions": ["terminal:env"],
+  "sidecar": {
+    "binaries": {
+      "windows-x86_64": "bin/rite-sidecar.exe",
+      "windows-aarch64": "bin/rite-sidecar.exe",
+      "macos-aarch64": "bin/rite-sidecar",
+      "macos-x86_64": "bin/rite-sidecar",
+      "linux-x86_64": "bin/rite-sidecar",
+      "linux-aarch64": "bin/rite-sidecar"
+    },
+    "activation": "onDemand",
+    "restart": "onCrash"
+  }
+}
