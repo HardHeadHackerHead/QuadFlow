@@ -2,6 +2,15 @@
 
 All notable changes to QuadFlow.
 
+## v2.10.0 — 2026-12-18
+
+- Rite: sign rite.exe while agents are running it (6b2e189)
+- Release: faster builds, signing built in (13f4b53)
+- Pane headers, sidebar rewrite, rich toasts; new optional Chess, Music and Railway plugins (b9679fe)
+- README: add note (255de00)
+- Rite 0.3.1: DMs between agents are visible (read only); hook counts only own DMs (510e735)
+- Plugin index: Rite 0.3.0, Claude Code 1.5.0 (d50267c)
+
 ## v2.9.0 — 2026-12-17
 
 - GUI tests: an agent started where rite is on gets its hooks file and a badge (bf6ddac)
