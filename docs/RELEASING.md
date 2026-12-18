@@ -236,8 +236,9 @@ What keeps a release short:
 - **Linker:** `rust-lld` for every build, set in `.cargo/config.toml` (ships with Rust). It must be
   the same for every build: the linker is part of Cargo's fingerprint, and mixing linkers made
   check, release and plain `cargo` builds rebuild each other's work.
-- **Cargo jobs:** check and release set `CARGO_BUILD_JOBS` = cores − 4 (at least 8) unless set,
-  overriding a low `jobs` in `~/.cargo/config.toml`.
+- **Cargo jobs:** check and release set `CARGO_BUILD_JOBS=8` unless set. Measured on 24 cores:
+  8 jobs builds the release app ~50 s faster than 20 (thin-LTO link threads contend); the check
+  is the same either way.
 - **Tests** use `[profile.test]` with line tables only; `dev` keeps full PDBs for crash diagnosis.
 
 ## Files and phases reference

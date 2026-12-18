@@ -44,10 +44,24 @@ fn main() {
     println!("cargo:rustc-env=QUADFLOW_BUILD_PROFILE={profile}");
     println!("cargo:rustc-env=QUADFLOW_BUILD_TARGET={target}");
 
-    // Re-run if HEAD or index change so SHA stays current. The `cargo:rerun`
-    // directives narrow the rebuild trigger so we don't always invalidate.
-    println!("cargo:rerun-if-changed=.git/HEAD");
-    println!("cargo:rerun-if-changed=.git/index");
+    // Re-run when the commit changes so the SHA stays current: HEAD (branch
+    // switch) and the branch's ref file (new commit). Paths come from git:
+    // relative paths resolve against src-tauri/, where there is no .git, and
+    // cargo treats a missing watched file as always changed — that re-ran this
+    // script (new timestamp) and recompiled the whole crate on every build.
+    // The index is not watched (any `git status` rewrites it), so the dirty
+    // flag is as of the last build-script run; release builds are clean.
+    for spec in ["HEAD", "refs/heads"] {
+        let path = std::process::Command::new("git")
+            .args(["rev-parse", "--path-format=absolute", "--git-path", spec])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok());
+        if let Some(path) = path {
+            println!("cargo:rerun-if-changed={}", path.trim());
+        }
+    }
 
     // Integration tests (e.g. tests/export_bindings.rs) link the whole app;
     // tauri-build only embeds the Common Controls v6 manifest into bins, so

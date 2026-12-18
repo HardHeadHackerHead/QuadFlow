@@ -10,7 +10,6 @@
 // When the tree is clean for the whole run, the pass is recorded for HEAD
 // (scripts/lib/check-pass.mjs): `npm run release` on that same commit skips its check phase.
 import { spawn } from 'node:child_process'
-import { availableParallelism } from 'node:os'
 import { cleanHead, recordPass } from './lib/check-pass.mjs'
 
 const win = process.platform === 'win32'
@@ -55,10 +54,11 @@ const lanes = {
   ],
 }
 
-// Tests must never touch the OS keychain. Cargo: most cores (a low `jobs` in ~/.cargo/config.toml
-// is for incremental work elsewhere); the linker is set repo-wide in .cargo/config.toml.
+// Tests must never touch the OS keychain. Cargo: 8 jobs (measured on 24 cores: as fast as 20 for
+// the check, 50 s faster for the release build, and the PC stays usable); the linker is set
+// repo-wide in .cargo/config.toml.
 const env = { ...process.env, QUADFLOW_SECRETS_BACKEND: 'memory' }
-env.CARGO_BUILD_JOBS ??= String(Math.max(8, availableParallelism() - 4))
+env.CARGO_BUILD_JOBS ??= '8'
 
 function exec(cmd, args) {
   return new Promise((done) => {

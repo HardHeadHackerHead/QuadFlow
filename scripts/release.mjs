@@ -38,7 +38,6 @@
  */
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { availableParallelism } from 'node:os'
 import { ensureLogin, qwickCmd, signCommand as qwickSignCommand } from './release/qwick.mjs'
 import { passForHead } from './lib/check-pass.mjs'
 import {
@@ -215,16 +214,14 @@ function dryRunKey(env, cfg) {
 // ------------------------------------------------------------------ build speed
 
 /**
- * CARGO_BUILD_JOBS for the release run (every phase inherits it), unless already set: the
- * user-level ~/.cargo/config.toml may cap jobs low for incremental work on other projects. The
- * linker (rust-lld) is set repo-wide in .cargo/config.toml, the same for every build: a different
- * linker here would make Cargo rebuild everything that `npm run check` and agents built.
+ * CARGO_BUILD_JOBS=8 for the release run (every phase inherits it), unless already set. Measured on
+ * 24 cores: the app compile took ~190 s at 8 jobs and ~240 s at 20 (the thin-LTO link threads
+ * contend). The linker (rust-lld) is set repo-wide in .cargo/config.toml.
  */
 function buildSpeedEnv() {
   if (process.env.CARGO_BUILD_JOBS) return {}
-  const jobs = String(Math.max(8, availableParallelism() - 4))
-  console.log(`release: CARGO_BUILD_JOBS=${jobs}`)
-  return { CARGO_BUILD_JOBS: jobs }
+  console.log('release: CARGO_BUILD_JOBS=8')
+  return { CARGO_BUILD_JOBS: '8' }
 }
 
 // ------------------------------------------------------------------ commands
