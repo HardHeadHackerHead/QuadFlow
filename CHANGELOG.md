@@ -2,6 +2,11 @@
 
 All notable changes to QuadFlow.
 
+## v2.10.1 — 2026-12-18
+
+- Plugin index: v2.10.0 plugins (Chess, Music, Railway, Rite 0.4.0, …) (c7aa862)
+- Workspaces keep their terminals; quadflow in QuadFlow's terminals; no CLI console flash (93746a1)
+
 ## v2.10.0 — 2026-12-18
 
 - Rite: sign rite.exe while agents are running it (6b2e189)

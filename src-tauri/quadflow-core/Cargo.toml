@@ -1,6 +1,6 @@
 [package]
 name = "quadflow-core"
-version = "2.10.0"
+version = "2.10.1"
 description = "Shared data layer, domain logic and CLI for QuadFlow"
 authors = ["QuadFlow contributors"]
 license = "AGPL-3.0-only"
