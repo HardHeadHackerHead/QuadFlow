@@ -224,10 +224,11 @@ What keeps a release short:
 
 - **`npm run check` runs in three lanes side by side** (Rust, JS, local-titles; `scripts/check.mjs`)
   and prints each step's time. Output is shown only for failing steps (`--verbose`: all).
-- **A passing check is remembered.** When `npm run check` passes on a clean tree, the commit is
-  recorded (`target/.quadflow-check-passed.json`, `scripts/lib/check-pass.mjs`); `npm run release`
-  on that same commit skips its check phase and reuses that run's builds. Otherwise the release
-  runs the check itself.
+- **A passing check is remembered.** When `npm run check` passes and no file changed during the
+  run, the git tree hash of the files (committed or not) is recorded
+  (`target/.quadflow-check-passed.json`, `scripts/lib/check-pass.mjs`). `npm run release` skips its
+  check phase when HEAD's tree is exactly that one and nothing is uncommitted, and reuses that
+  run's builds: run the check on finished work, commit, release. Otherwise the release runs it.
 - **One build of the front end and plugins.** The check builds `dist/`, every plugin and their
   sidecars; the app build runs with `src-tauri/tauri.release.conf.json`, whose `beforeBuildCommand`
   (`scripts/release/stage-prebuilt.mjs`) only stages them. With `--skip-check` it builds in full.
