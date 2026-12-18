@@ -15,7 +15,7 @@
  * `--force` rebuilds. Run before `npm run build`, which hashes everything in `bin/`.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,14 +38,39 @@ function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
-/** Authenticode-sign `file` with `QUADFLOW_SIGN_COMMAND` (Windows only); exits on failure. */
+/**
+ * Authenticode-sign `file` with `QUADFLOW_SIGN_COMMAND` (Windows only); exits on failure.
+ *
+ * Signs a copy and swaps it in: agents run this very binary (it is on their PATH), and Windows
+ * locks a running exe against writing but not against moving it. A locked original is moved into
+ * a temp folder (same volume) and the signed copy takes its place; running `rite` processes keep
+ * their old image. Nothing extra is left in `bin/`, which the plugin ships whole.
+ */
 function signBinary(file) {
-  const cmd = process.env.QUADFLOW_SIGN_COMMAND.replaceAll('{file}', `"${file}"`)
+  const tmp = mkdtempSync(join(tmpdir(), 'rite-sign-'))
+  const copy = join(tmp, EXE)
+  cpSync(file, copy)
+  const cmd = process.env.QUADFLOW_SIGN_COMMAND.replaceAll('{file}', `"${copy}"`)
   console.log(`build-rite: signing ${file}`)
   const r = spawnSync(cmd, { stdio: 'inherit', shell: true })
   if (r.status !== 0) {
     console.error('build-rite: signing failed')
     process.exit(r.status ?? 1)
+  }
+  // Always move the original aside first (a running exe refuses overwrite with EBUSY/EIO/EPERM,
+  // never a move), then put the signed copy in its place.
+  const old = join(tmp, `unsigned-${EXE}`)
+  renameSync(file, old)
+  try {
+    cpSync(copy, file)
+  } catch (e) {
+    renameSync(old, file)
+    throw e
+  }
+  try {
+    rmSync(tmp, { recursive: true, force: true })
+  } catch {
+    // The moved original is still running: the temp folder stays.
   }
 }
 const wantSigned = Boolean(process.env.QUADFLOW_SIGN_COMMAND && process.platform === 'win32')
