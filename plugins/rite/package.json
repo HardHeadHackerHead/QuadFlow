@@ -1,6 +1,6 @@
 {
   "name": "@quadflow-plugins/rite",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -9,7 +9,7 @@
     "build": "node scripts/build-rite.mjs && quadflow-plugin build --no-sidecar",
     "dev": "quadflow-plugin dev",
     "typecheck": "tsc -p .",
-    "test": "node --test --experimental-strip-types --no-warnings test/model.test.ts test/manifest.test.ts",
+    "test": "node --test --experimental-strip-types --no-warnings test/model.test.ts test/manifest.test.ts test/wake.test.ts",
     "pack": "quadflow-plugin pack"
   },
   "devDependencies": {
@@ -27,7 +27,7 @@
       "crate": "rite-chat",
       "version": "0.37.1",
       "git": "https://github.com/HardHeadHackerHead/rite",
-      "rev": "e4e9f0e24cc6934b82f58c52391ffc015c585253"
+      "rev": "b59b854df55c8293f846e3649e62ec20caeb9696"
     }
   }
 }

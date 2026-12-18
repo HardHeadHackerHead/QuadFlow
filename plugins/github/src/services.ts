@@ -1152,7 +1152,14 @@ export function createServices(ctx: PluginContext) {
         try {
           await gitCommandText(['push', '-u', 'origin', 'HEAD'], cwd)
         } catch (e) {
-          ctx.notifications.toast({ kind: 'warning', title: 'Repository created, but the push failed', body: errorMessage(e) })
+          ctx.notifications.toast({
+            kind: 'warning',
+            title: 'Repository created, but the push failed',
+            subtitle: name,
+            body: errorMessage(e),
+            actions: [{ label: 'Retry push', command: 'github/push', icon: 'refresh', primary: true }],
+            duration: 8000,
+          })
         }
       }
       return repo.html_url ?? null

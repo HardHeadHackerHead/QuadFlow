@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "chat",
   "name": "Chat",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Chat with an OpenAI-compatible LLM endpoint (Ollama, LM Studio, OpenRouter, OpenAI, …): conversations, streamed replies, endpoint settings.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

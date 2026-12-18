@@ -23,7 +23,7 @@ export type { ThemeMode, ResolvedTheme, ThemeSnapshot, ApplyThemeOptions, ColorT
 
 // Host bridge + overlays
 export { configureUi, useOverlay, registerOverlay, unregisterOverlay, isAnyUiOverlayOpen } from './host'
-export type { UiHostBridge, OverlayBridge, ToastOptions, ToastKind } from './host'
+export type { UiHostBridge, OverlayBridge, ToastOptions, ToastKind, ToastAction } from './host'
 
 // Utilities
 export { cx, computePosition } from './utils'
@@ -61,7 +61,7 @@ export type { MenuItem, MenuProps, DropdownMenuProps, ContextMenuProps } from '.
 export { Modal, Dialog, ConfirmDialog, Drawer } from './components/Modal'
 export type { ModalProps, ConfirmDialogProps, DrawerProps } from './components/Modal'
 
-export { toast, Toaster, ToastView } from './components/Toast'
+export { toast, dismissToast, Toaster, ToastView } from './components/Toast'
 export type { ToastViewProps } from './components/Toast'
 
 export { Markdown, MarkdownEditor, CodeBlock } from './components/Markdown'

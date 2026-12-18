@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "web-preview",
   "name": "Web Preview",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Preview a web page — typically your dev server — in a tile: address bar, zoom, mobile view, per-project bookmarks, screenshot to clipboard. Server scripts with a preview URL open it automatically.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

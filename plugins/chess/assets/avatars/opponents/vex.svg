@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="vex-bg" x2="30%" y2="100%"><stop stop-color="#ff4196"/><stop offset="1" stop-color="#a60533"/></linearGradient></defs>
+<path fill="url(#vex-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#351333" d="M9 39L15 30 8 9 26 17 40 11 37 17 56 6 51 31 58 35 51 39 55 43 29 55 9 46 14 43Z"/>
+<path fill="#d43461" d="M14 15L25 21 18 26ZM50 14L40 22 47 25Z"/>
+<path fill="#a34389" d="M13 36L31 27 49 24 44 35 30 42Z"/>
+<path fill="#ffdf54" d="M16 31L27 34Q21 40 16 31M44 27L33 32Q41 36 44 27"/>
+<path fill="#ffb6b0" d="M13 40Q21 36 29 41Q40 31 49 36L29 51Z"/>
+<path fill="#351333" d="M23 39L32 38 28 44ZM27 45Q36 45 42 38Q39 48 27 45"/>
+<path fill="#ffdf54" stroke="#351333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M48 39H55L51 46H56L44 57 47 48H43Z"/>
+</svg>

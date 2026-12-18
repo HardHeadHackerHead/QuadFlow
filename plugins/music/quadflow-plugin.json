@@ -1,0 +1,219 @@
+{
+  "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
+  "id": "music",
+  "name": "Music",
+  "version": "0.1.0",
+  "description": "Music player: your songs from quadslab.io, Suno links and a local folder, with Suno-synced lyrics, cover-colored theming, a queue, a full-screen visualizer and a toolbar mini player.",
+  "author": {
+    "name": "QuadFlow"
+  },
+  "license": "AGPL-3.0-only",
+  "icon": "assets/icon.svg",
+  "category": "media",
+  "apiVersion": "^1.15.0",
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "ui": {
+    "entry": "dist/index.js",
+    "style": "dist/index.css"
+  },
+  "activation": [
+    "onStartup",
+    "onTile"
+  ],
+  "contributes": {
+    "tiles": [
+      {
+        "id": "player",
+        "title": "Music",
+        "description": "Now playing, visualizer, lyrics and queue.",
+        "icon": "assets/icon.svg",
+        "category": "media",
+        "modes": [
+          "pane",
+          "flyout"
+        ],
+        "miniWidget": true,
+        "instanceMultiple": false,
+        "flyout": {
+          "defaultSize": [
+            420,
+            560
+          ],
+          "minSize": [
+            320,
+            360
+          ]
+        },
+        "defaultToolConfig": {
+          "order": 17,
+          "color": "#a855f7"
+        }
+      },
+      {
+        "id": "visualizer",
+        "title": "Visualizer",
+        "description": "Full-screen music visualizer: spectrum, bloom, liquid, warp, ridges and oscilloscope.",
+        "icon": "assets/visualizer.svg",
+        "category": "media",
+        "modes": [
+          "pane",
+          "flyout"
+        ],
+        "pane": {
+          "minSize": [
+            160,
+            40
+          ],
+          "header": "overlay"
+        },
+        "instanceMultiple": false,
+        "flyout": {
+          "defaultSize": [
+            640,
+            400
+          ],
+          "minSize": [
+            320,
+            200
+          ]
+        },
+        "defaultToolConfig": {
+          "order": 18,
+          "color": "#22d3ee"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "play-pause",
+        "title": "Music: Play / Pause",
+        "keywords": [
+          "music",
+          "pause",
+          "resume"
+        ]
+      },
+      {
+        "id": "next",
+        "title": "Music: Next Track",
+        "keywords": [
+          "music",
+          "skip"
+        ]
+      },
+      {
+        "id": "previous",
+        "title": "Music: Previous Track",
+        "keywords": [
+          "music",
+          "back"
+        ]
+      },
+      {
+        "id": "refresh",
+        "title": "Music: Reload Library",
+        "keywords": [
+          "music",
+          "tracks"
+        ]
+      },
+      {
+        "id": "open-visualizer",
+        "title": "Music: Open Visualizer",
+        "keywords": [
+          "music",
+          "visualizer",
+          "milkdrop",
+          "winamp"
+        ]
+      },
+      {
+        "id": "open-player",
+        "title": "Music: Open Player",
+        "keywords": [
+          "music",
+          "player"
+        ]
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "quadslabEnabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "quadslab.io tracks",
+          "description": "Load the songs of quadslab.io/music (off: Suno songs and your local folder only)."
+        },
+        "localFolder": {
+          "type": "string",
+          "default": "",
+          "title": "Local music folder",
+          "description": "A folder in your home folder with audio files (mp3, m4a, ogg, wav, flac). Lyrics: a .lrc or .txt file with the same name. Pick it in the player's Library tab."
+        },
+        "cacheAudio": {
+          "type": "boolean",
+          "default": true,
+          "title": "Keep downloaded tracks",
+          "description": "Keep quadslab.io tracks on disk after the first play, so they start at once and play offline."
+        },
+        "banner": {
+          "type": "boolean",
+          "default": true,
+          "title": "Visualizer at the top",
+          "description": "Show the visualizer across the top of the player: the same mode as the Visualizer tile. Toggle it with the bars button next to the volume."
+        },
+        "ambient": {
+          "type": "string",
+          "enum": [
+            "bars",
+            "wave",
+            "off"
+          ],
+          "default": "bars",
+          "title": "Seek bar",
+          "description": "The seek bar as live spectrum bars, a waveform, or a plain line (off)."
+        },
+        "songNotice": {
+          "type": "string",
+          "enum": [
+            "card",
+            "toast",
+            "off"
+          ],
+          "default": "card",
+          "title": "When the song changes",
+          "description": "Show a now-playing card with the cover (or QuadFlow's toast) when a new song starts."
+        },
+        "songNoticeWhen": {
+          "type": "string",
+          "enum": [
+            "hidden",
+            "always"
+          ],
+          "default": "hidden",
+          "title": "Show it",
+          "description": "hidden: only while no Music tile is on screen; always: every time."
+        }
+      }
+    }
+  },
+  "permissions": [
+    "network:quadslab.io",
+    "network:quadslab-music.565c0cb09866d0aec9bac05bed817199.r2.cloudflarestorage.com",
+    "fs:read:home",
+    "network:suno.com",
+    "network:studio-api-prod.suno.com",
+    "network:cdn1.suno.ai",
+    "network:cdn2.suno.ai",
+    "native:webview",
+    "clipboard:read",
+    "clipboard:write",
+    "network:suno-data-uploads.s3.amazonaws.com",
+    "shell:open-external"
+  ]
+}

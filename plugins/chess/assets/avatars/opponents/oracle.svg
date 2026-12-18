@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="oracle-bg" x2="30%" y2="100%"><stop stop-color="#7240d4"/><stop offset="1" stop-color="#100d42"/></linearGradient></defs>
+<path fill="url(#oracle-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#5635ac" stroke="#191339" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4 58Q12 50 12 33Q11 11 32 4Q53 11 52 33Q52 50 60 58L32 66Z"/>
+<path fill="#bda0ff" d="M9 54Q19 48 16 34Q15 25 32 18Q49 25 48 34Q45 48 55 54L32 47Z"/>
+<path fill="#100e32" d="M32 21Q5 31 32 53Q59 31 32 21"/>
+<path fill="#54dbef" d="M20 31Q24 30 30 34Q24 42 20 31M44 31Q40 30 34 34Q40 42 44 31"/>
+<path fill="#ecffff" stroke="#98ffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 33L27 35M42 33L37 35"/>
+<path fill="#ffe693" d="M32 7L34 12 40 13 34 15 32 21 30 15 24 13 30 12Z"/>
+<path fill="#ffe693" d="M32 49L37 54 32 61 27 54Z"/>
+</svg>

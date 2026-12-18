@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="ghost-bg" x2="30%" y2="100%"><stop stop-color="#465375"/><stop offset="1" stop-color="#0e162f"/></linearGradient></defs>
+<path fill="url(#ghost-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#93e3fa" d="M9 55Q14 43 13 32C12 5 51 5 51 32Q51 46 56 55Q50 59 42 53Q32 64 23 53Q15 58 9 55"/>
+<path fill="#e2faff" d="M12 51Q17 42 16 31C16 10 48 10 48 31Q48 45 51 51L42 48 32 54 23 48Z"/>
+<path fill="#20203e" d="M21 30C21 24 27 24 27 30V32C27 38 21 38 21 32ZM36 30C36 24 42 24 42 30V32C42 38 36 38 36 32ZM27 37H36Q32 47 27 37"/>
+<path fill="#171730" stroke="#96dbfa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M14 21L13 17 18 16 14 6 29 3 30 14 35 13 36 17Z"/>
+<path fill="#ff9b68" d="M17 13L30 10 30 14 18 17Z"/>
+<path fill="none" stroke="#ffcd91" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M50 43Q61 39 55 48L50 50"/>
+<path fill="#ffc18c" stroke="#28203b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M34 41Q43 37 53 41Q53 56 43 56Q34 56 34 41Z"/>
+<path fill="#633327" d="M36 42Q44 39 51 42Q44 46 36 42"/>
+</svg>

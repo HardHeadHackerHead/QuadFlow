@@ -140,7 +140,7 @@ function EmbeddedView({ ctx, instance, visible, setState, setTitle, model, rec, 
     }
   }, [ctx, model, instance.id, rec.hwnd, visible])
 
-  const focus = () => model.call('embed.focus', { hwnd: rec.hwnd }).catch((e) => ctx.notifications.toast({ kind: 'warning', title: 'Focus failed', body: errorText(e) }))
+  const focus = () => model.call('embed.focus', { hwnd: rec.hwnd }).catch((e) => ctx.notifications.toast({ kind: 'warning', title: 'Focus failed', subtitle: rec.title || rec.processName, body: errorText(e) }))
   const popOut = async () => {
     setState({ ...state, last: { hwnd: rec.hwnd, pid: rec.pid, title: rec.title, processName: rec.processName } } as unknown as JsonValue)
     await model.detach(instance.id)
@@ -280,7 +280,7 @@ function PickerView({ ctx, instance, config, setState, setTitle, model, state }:
       } else {
         const r = await model.launch(appKey, app)
         if (r.boundToQuadflow) {
-          ctx.notifications.toast({ kind: 'info', title: `${exeName(app.path)} started`, body: 'It will close when QuadFlow closes.' })
+          ctx.notifications.toast({ kind: 'info', title: `${exeName(app.path)} started`, subtitle: app.path, body: 'It will close when QuadFlow closes.', icon: 'play' })
         }
       }
       await refresh()
@@ -305,7 +305,12 @@ function PickerView({ ctx, instance, config, setState, setTitle, model, state }:
     if (!state.setupFor || !target) return
     await model.setLink(state.setupFor, target)
     setState({ ...state, setupFor: undefined } as unknown as JsonValue)
-    ctx.notifications.toast({ kind: 'success', title: 'Toolbar button linked', body: target.kind === 'app' ? exeName(target.path) : target.windowTitle || target.processName })
+    ctx.notifications.toast({
+      kind: 'success',
+      title: 'Toolbar button linked',
+      body: target.kind === 'app' ? exeName(target.path) : target.windowTitle || target.processName,
+      actions: [{ label: target.kind === 'app' ? 'Launch' : 'Focus', command: 'external-apps/activate-link', args: { toolConfigId: state.setupFor }, icon: target.kind === 'app' ? 'play' : 'external', primary: true }],
+    })
   }
 
   const focusWindow = (w: WindowInfo) =>

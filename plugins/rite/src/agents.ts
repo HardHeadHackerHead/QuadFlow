@@ -7,24 +7,34 @@
  *
  * Runs from activation (`onProject`), without the tile; rite itself is started only once there
  * is an agent to watch.
+ *
+ * It also wakes idle agents for new messages (wake.ts): hooks only run inside a turn, so an agent
+ * that has finished its turn would otherwise never see a reply.
  */
 import type { AgentLaunchedWith, PluginContext } from '@quadflow/plugin-api'
 import { dmChannel, isMyDm, isSystem, mentions, type RiteMessage } from './model'
 import { rite, start, useRite } from './store'
+import { decide, memory, nudgeText, record, type Pending, type Phase, type WakeMemory } from './wake'
 
-const POLL_MS = 10_000
+const POLL_MS = 5_000
+/** Between typing the nudge and pressing Enter, so the agent's prompt takes the text first. */
+const SUBMIT_DELAY_MS = 150
 
 interface Tracked {
   agents: Map<string, AgentLaunchedWith>
   unread: Map<string, number>
+  /** Per agent name (survives the agent moving to another terminal). */
+  wake: Map<string, WakeMemory>
   timer: ReturnType<typeof setInterval> | null
 }
 
 const shared: Tracked = ((globalThis as Record<string, unknown>).__qfRiteAgents ??= {
   agents: new Map(),
   unread: new Map(),
+  wake: new Map(),
   timer: null,
 }) as Tracked
+shared.wake ??= new Map()
 
 /** Start following the plugin's agents (idempotent; replaces a previous copy's timer). */
 export function trackAgents(ctx: PluginContext): () => void {
@@ -62,8 +72,11 @@ async function sync(ctx: PluginContext): Promise<void> {
     if (ready && ![...live.values()].some((x) => x.agentName === a.agentName)) void release(ctx, a.agentName)
   }
   shared.agents = live
+  const waking = ready && ctx.settings.get<boolean>('wakeIdleAgents') !== false && ctx.api.has('terminals.write')
+  const phases = waking ? await phasesOf(ctx, list.map((a) => a.agentName)) : {}
   for (const a of list) {
-    const unread = ready ? await unreadFor(ctx, a.agentName) : 0
+    const pending = ready ? await pendingFor(ctx, a.agentName) : []
+    const unread = pending.length
     shared.unread.set(a.terminalId, unread)
     ctx.ui.decorate(
       a.terminalId,
@@ -78,28 +91,74 @@ async function sync(ctx: PluginContext): Promise<void> {
       },
       'agent',
     )
+    const p = phases[a.agentName]
+    if (waking && p) await wake(ctx, a, p.phase, p.at, pending)
   }
 }
 
-/** Unread direct messages and mentions for `agent`. */
-async function unreadFor(ctx: PluginContext, agent: string): Promise<number> {
+/** Nudge `a` if it is idle with new messages for it (see wake.ts). */
+async function wake(ctx: PluginContext, a: AgentLaunchedWith, phase: Phase, phaseAt: number, pending: Pending[]): Promise<void> {
+  let mem = shared.wake.get(a.agentName)
+  if (!mem) shared.wake.set(a.agentName, (mem = memory()))
+  const now = Date.now()
+  const d = decide(phase, phaseAt, pending, mem, now)
+  if (d.kind === 'capped') {
+    if (!mem.capped) {
+      mem.capped = true
+      ctx.log.warn(`rite: ${a.agentName} was woken for messages too often in the last hour; not waking it again for now`)
+      ctx.notifications.toast({
+        kind: 'warning',
+        title: `Rite: stopped waking ${a.agentName}`,
+        subtitle: `@${a.agentName}`,
+        body: 'It was woken for messages too often in the last hour. Its messages wait until its next turn.',
+        actions: [{ label: 'Open Rite', command: 'rite/open', icon: 'chat', primary: true }],
+        duration: 8000,
+      })
+    }
+    return
+  }
+  if (d.kind !== 'nudge') return
+  record(mem, d.messages, now, phaseAt)
+  try {
+    await ctx.terminals.write(a.terminalId, nudgeText(a.agentName, d.messages))
+    await new Promise((r) => setTimeout(r, SUBMIT_DELAY_MS))
+    await ctx.terminals.write(a.terminalId, '\r')
+    ctx.log.info(`rite: woke ${a.agentName} for ${d.messages.length} message(s)`)
+  } catch (e) {
+    ctx.log.warn(`rite: could not wake ${a.agentName}:`, e)
+  }
+}
+
+/** Each agent's phase, as its hooks recorded it (sidecar `phase`). */
+async function phasesOf(ctx: PluginContext, agents: string[]): Promise<Record<string, { phase: Phase; at: number }>> {
+  if (agents.length === 0) return {}
+  try {
+    return await ctx.sidecar.request<Record<string, { phase: Phase; at: number }>>('phase', { agents }, { timeoutMs: 5_000 })
+  } catch {
+    return {}
+  }
+}
+
+/** Unread direct messages and mentions for `agent`, oldest first. */
+async function pendingFor(ctx: PluginContext, agent: string): Promise<Pending[]> {
   try {
     const inbox = await rite<{ channels?: { channel: string; messages?: RiteMessage[] }[] }>(
       ctx,
       ['inbox', '--all', '--limit-per-channel', '50'],
       { as: agent },
     )
-    let n = 0
+    const out: Pending[] = []
     for (const ch of inbox.channels ?? []) {
+      const dm = ch.channel.startsWith('_dm_')
       for (const m of ch.messages ?? []) {
         if (m.agent === agent || isSystem(m)) continue
         // rite lists every DM channel, other agents' too: only the agent's own count.
-        if (isMyDm(ch.channel, agent) || (!ch.channel.startsWith('_dm_') && mentions(m, agent))) n++
+        if (dm ? isMyDm(ch.channel, agent) : mentions(m, agent)) out.push({ id: m.id, from: m.agent, channel: dm ? null : ch.channel })
       }
     }
-    return n
+    return out.sort((x, y) => (x.id < y.id ? -1 : 1))
   } catch {
-    return 0
+    return []
   }
 }
 

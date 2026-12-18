@@ -36,17 +36,26 @@ function trackProject(ctx: PluginContext) {
   // OAuth: when the host cannot open the browser for the sidecar, it asks us to.
   void youtubeLiveApi
     .onOpenUrl(({ url }) => {
-      ctx.shell.openExternal(url).catch((e) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the browser', body: String(e) }))
+      ctx.shell.openExternal(url).catch((e) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the browser', subtitle: 'YouTube sign-in', body: String(e) }))
     })
     .then((off) => watching.push(off))
 }
 
-async function simulate(ctx: PluginContext, run: () => Promise<unknown>) {
+async function simulate(ctx: PluginContext, what: string, command: string, run: () => Promise<unknown>) {
   bindContext(ctx)
   try {
     await run()
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'YouTube Live', body: String(e) })
+    ctx.notifications.toast({
+      kind: 'error',
+      title: `Could not simulate ${what}`,
+      body: String(e),
+      actions: [
+        { label: 'Try again', command: `youtube-live/${command}`, icon: 'refresh', primary: true },
+        { label: 'Settings', command: 'youtube-live/open-settings', icon: 'settings' },
+      ],
+      duration: 8000,
+    })
   }
 }
 
@@ -94,9 +103,9 @@ export default definePlugin({
       await ctx.ui.openTile('settings', { placement: 'flyout' })
     },
     // Demo events (no stream, no network): try the overlay before going live.
-    'test-idea': (ctx) => simulate(ctx, () => youtubeLiveApi.testIdea()),
-    'test-slot-pull': (ctx) => simulate(ctx, () => youtubeLiveApi.testSlotPull()),
-    'test-alert': (ctx) => simulate(ctx, () => youtubeLiveApi.testAlert()),
-    'test-subscriber': (ctx) => simulate(ctx, () => youtubeLiveApi.testSubscriber()),
+    'test-idea': (ctx) => simulate(ctx, 'a chat idea', 'test-idea', () => youtubeLiveApi.testIdea()),
+    'test-slot-pull': (ctx) => simulate(ctx, 'a slot pull', 'test-slot-pull', () => youtubeLiveApi.testSlotPull()),
+    'test-alert': (ctx) => simulate(ctx, 'an alert', 'test-alert', () => youtubeLiveApi.testAlert()),
+    'test-subscriber': (ctx) => simulate(ctx, 'a subscriber', 'test-subscriber', () => youtubeLiveApi.testSubscriber()),
   },
 })

@@ -3335,6 +3335,23 @@ export type PaletteProviderSpec = {
 	title: string,
 };
 
+/**  The pane's header bar: shown, hidden while unfocused, or floating over the content on hover. */
+export type PaneHeader = "always" | "auto" | "overlay";
+
+export type PaneSpec = PaneSpec_Serialize | PaneSpec_Deserialize;
+
+export type PaneSpec_Deserialize = {
+	/**  `[width, height]` in pixels; without it a divider stops at 20% of its split. */
+	minSize?: [number, number] | null,
+	header?: PaneHeader | null,
+};
+
+export type PaneSpec_Serialize = {
+	/**  `[width, height]` in pixels; without it a divider stops at 20% of its split. */
+	minSize?: [number, number] | null,
+	header?: PaneHeader | null,
+};
+
 /**
  *  A validated permission string, e.g. `data:issues:write`, `shell:exec:git`.
  *  Ordered and compared by its canonical string.
@@ -5515,6 +5532,8 @@ export type Tile_Deserialize = {
 	templateable?: boolean,
 	miniWidget?: boolean,
 	flyout?: FlyoutSpec_Deserialize | null,
+	/**  API 1.15 — pane behaviour (minimum size, header bar). */
+	pane?: PaneSpec_Deserialize | null,
 	configSchema?: JsonValue | null,
 	instanceMultiple?: boolean,
 	defaultToolConfig?: DefaultToolConfig_Deserialize | null,
@@ -5532,6 +5551,8 @@ export type Tile_Serialize = {
 	templateable: boolean,
 	miniWidget: boolean,
 	flyout?: FlyoutSpec_Serialize | null,
+	/**  API 1.15 — pane behaviour (minimum size, header bar). */
+	pane?: PaneSpec_Serialize | null,
 	configSchema?: JsonValue | null,
 	instanceMultiple: boolean,
 	defaultToolConfig?: DefaultToolConfig_Serialize | null,

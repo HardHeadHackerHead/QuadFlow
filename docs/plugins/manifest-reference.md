@@ -126,6 +126,7 @@ Exactly one of: `binaries`, or `runtime` + `entry`.
 | `templateable` | boolean |  | Offered in workspace templates; default `false` |
 | `miniWidget` | boolean |  | UI module exports a mini toolbar widget for this tile; default `false` |
 | `flyout` | [object](#tile-flyout) |  |  |
+| `pane` | [object](#tile-pane) |  | API 1.15 — how the tile behaves as a pane in the layout |
 | `configSchema` | JSON Schema |  | Per tool-config settings (e.g. executable path for TUI) |
 | `instanceMultiple` | boolean |  | Allow multiple tool configs of this tile (e.g. many TUI tools); default `true` |
 | `defaultToolConfig` | [defaultToolConfig](#defaulttoolconfig) |  |  |
@@ -139,6 +140,18 @@ No other fields are allowed.
 |---|---|---|---|
 | `defaultSize` | integer[] |  | min 2 item(s) |
 | `minSize` | integer[] |  | min 2 item(s) |
+
+No other fields are allowed.
+
+<a id="tile-pane"></a>
+### `tile.pane`
+
+API 1.15 — how the tile behaves as a pane in the layout.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `minSize` | integer[] |  | [width, height] in pixels the pane can be shrunk to. Without it a divider stops at 20% of its split; min 2 item(s) |
+| `header` | `always` \| `auto` \| `overlay` |  | always: the header bar is shown. auto: hidden while the pane is not focused (hover its top edge to see it). overlay: always hidden, floats over the content on hover. The user can override it per pane; default `always` |
 
 No other fields are allowed.
 

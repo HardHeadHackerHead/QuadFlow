@@ -16,6 +16,10 @@ import ProviderBadge from '../../agents/ProviderBadge'
 import { contributionLabel } from '../../plugins/tools'
 import { preserveLockedSplitPercentages, removeTerminalPreservingLocked, cloneTree, isEmptyTile, createEmptyTileId, containsLockedPane, dedupeTreeLeaves } from '../../lib/layoutUtils'
 import { useGlobalWorkspaceStore } from '../../stores/globalWorkspaceStore'
+import { installHeaderPeek } from '../../lib/headerPeek'
+import { clampPaneSizes, paneHeaderClasses, paneHeaderMode, terminalHeaderMode } from '../../lib/paneLayout'
+import { useAppSettingsStore } from '../../stores/appSettingsStore'
+import { usePluginRegistry } from '../../plugins/registry'
 import type { MosaicDirection } from 'react-mosaic-component'
 import TerminalTileContent from './TerminalTileContent'
 import TerminalTileToolbar from './TerminalTileToolbar'
@@ -31,6 +35,7 @@ import 'react-mosaic-component/react-mosaic-component.css'
 const DRAG_THRESHOLD = 5
 
 export default function FlexibleTerminalLayout() {
+  useEffect(installHeaderPeek, [])
   const {
     terminals,
     layoutTree,
@@ -41,6 +46,10 @@ export default function FlexibleTerminalLayout() {
   const { toolInstances, toolConfigs } = useToolStore()
 
   const { isFloating } = useFloatingWindowStore()
+  // Header modes depend on the app-wide setting and on the plugins' manifests
+  const appPaneHeader = useAppSettingsStore((s) => s.theme.paneHeader)
+  const paneHeaderByKind = useAppSettingsStore((s) => s.theme.paneHeaderByKind)
+  const pluginContributions = usePluginRegistry((s) => s.contributions)
 
   const {
     isDragging: isPreviewDragging,
@@ -110,7 +119,9 @@ export default function FlexibleTerminalLayout() {
       if (isCustomDrag) return
       // Prevent split-percentage changes adjacent to locked panes
       const protectedTree = preserveLockedSplitPercentages(layoutTree, newTree, lockedIds)
-      setLayoutTree(protectedTree)
+      // Dividers stop at each pane's declared minimum (pixels), else at 20% of the split
+      const box = mosaicContainerRef.current?.getBoundingClientRect()
+      setLayoutTree(box ? clampPaneSizes(layoutTree, protectedTree, box.width, box.height) : protectedTree)
     },
     [setLayoutTree, isCustomDrag, layoutTree, lockedIds]
   )
@@ -203,10 +214,12 @@ export default function FlexibleTerminalLayout() {
         const isToolActive = activeTerminalId === id
         const needsAttention = toolInstance.needsAttention
         const isLocked = toolInstance.isLocked
+        const headerMode = paneHeaderMode(toolInstance, toolConfig)
 
         // Build class list: needs-attention takes priority over active-window
         const toolWindowClasses = [
           'tool-mosaic-window',
+          paneHeaderClasses(headerMode, isToolActive),
           panelIsFloating ? 'floating-panel' : '',
           needsAttention ? 'needs-attention' : (isToolActive ? 'active-window' : ''),
           isLocked ? 'locked-pane' : '',
@@ -225,6 +238,7 @@ export default function FlexibleTerminalLayout() {
             className={toolWindowClasses}
           >
             <div data-tool-id={id} className="h-full w-full">
+              {headerMode !== 'always' && <div className="qf-pane-hotzone" aria-hidden />}
               {panelIsFloating ? (
                 <FloatingPlaceholder
                   panelId={id}
@@ -257,8 +271,10 @@ export default function FlexibleTerminalLayout() {
         : isActive
         ? 'active-window'
         : ''
+      const terminalHeader = terminalHeaderMode(terminal)
       const terminalWindowClasses = [
         'terminal-mosaic-window',
+        paneHeaderClasses(terminalHeader, isActive),
         panelIsFloating ? 'floating-panel' : '',
         glowClass,
         isLocked ? 'locked-pane' : '',
@@ -277,6 +293,7 @@ export default function FlexibleTerminalLayout() {
           className={terminalWindowClasses}
         >
           <div data-terminal-id={id} className="h-full w-full">
+            {terminalHeader !== 'always' && <div className="qf-pane-hotzone" aria-hidden />}
             {panelIsFloating ? (
               <FloatingPlaceholder
                 panelId={id}
@@ -290,7 +307,8 @@ export default function FlexibleTerminalLayout() {
         </MosaicWindow>
       )
     },
-    [terminals, toolInstances, toolConfigs, activeTerminalId, isFloating, handlePaneDragStart]
+    // appPaneHeader / pluginContributions: the header modes read them
+    [terminals, toolInstances, toolConfigs, activeTerminalId, isFloating, handlePaneDragStart, appPaneHeader, paneHeaderByKind, pluginContributions]
   )
 
   // If no terminals or tools exist (empty tiles don't count), show empty state
@@ -308,6 +326,7 @@ export default function FlexibleTerminalLayout() {
               renderTile={renderTile}
               value={displayTree}
               onChange={handleChange}
+              resize={{ minimumPaneSizePercentage: 0 }}
               className="mosaic-theme-dark"
               blueprintNamespace="bp5"
               zeroStateView={

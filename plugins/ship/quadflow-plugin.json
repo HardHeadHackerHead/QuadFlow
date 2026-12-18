@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "ship",
   "name": "Ship",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "The project's release pipeline: version status, readiness checks, cut a release or dry-run the phase plan, live output and run history.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

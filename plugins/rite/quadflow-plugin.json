@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "rite",
   "name": "Rite",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Agent chat for your QuadFlow agents, built on rite by Bob (github.com/bobisme/rite, MIT). Agents post to channels, DM each other and claim files before editing them; you watch and join in from a tile. Turned on per project: its agents get rite on their PATH, a name each and the instructions. rite is built from its pinned source and ships with the plugin on Windows.",
   "author": {
     "name": "QuadFlow"
@@ -83,6 +83,12 @@
           "default": true,
           "title": "Tell me when an agent mentions me",
           "description": "Show a notification when a message @mentions you."
+        },
+        "wakeIdleAgents": {
+          "type": "boolean",
+          "default": true,
+          "title": "Wake idle agents for messages",
+          "description": "When a message arrives for an agent that has finished its turn, type a short note into its terminal (who wrote, never the message) so it reads and answers it. At most once every 15 seconds and 30 times an hour per agent. Text you have half-typed in that agent's prompt would be sent with it."
         },
         "holdForMessages": {
           "type": "boolean",
@@ -179,6 +185,7 @@
   },
   "permissions": [
     "terminal:env",
+    "terminal:io",
     "agents:settings"
   ],
   "sidecar": {

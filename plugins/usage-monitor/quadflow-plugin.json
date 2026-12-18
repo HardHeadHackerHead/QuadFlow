@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "usage-monitor",
   "name": "Usage Monitor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Account usage and rate-limit windows (session, weekly, …) of every agent provider that reports them, as a tile and a toolbar mini widget, with background refresh and warning thresholds.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",
@@ -28,6 +28,7 @@
         "defaultToolConfig": { "order": 16, "color": "#06b6d4" }
       }
     ],
+    "commands": [{ "id": "open", "title": "Open Usage Monitor", "category": "Usage Monitor", "palette": false }],
     "settingsPages": [{ "id": "usage-monitor", "title": "Usage Monitor", "icon": "assets/icon.svg", "custom": true }],
     "settings": {
       "type": "object",

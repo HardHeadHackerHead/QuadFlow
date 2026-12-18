@@ -255,7 +255,25 @@ export const CHECKS: ApiCheck[] = [
     },
   },
   // notifications
-  { group: 'notifications', name: 'toast', expect: 'ok', run: async (ctx) => (ctx.notifications.toast({ title: 'Hello', body: 'Toast from a plugin', kind: 'success' }), 'shown') },
+  {
+    group: 'notifications',
+    name: 'toast',
+    expect: 'ok',
+    run: async (ctx) => {
+      // Rich toast (API 1.14): older hosts show only title, body and kind. The host adds the
+      // plugin's name as the label; an `id` updates the same card when shown again.
+      ctx.notifications.toast({
+        id: 'hello',
+        kind: 'success',
+        title: 'Hello',
+        subtitle: 'Toast from a plugin',
+        body: 'Toast from a plugin',
+        icon: 'bell',
+        actions: [{ label: 'Ping', command: 'hello/ping', args: { from: 'toast' }, icon: 'play', primary: true }],
+      })
+      return 'shown'
+    },
+  },
   { group: 'notifications', name: 'system', expect: 'ok', run: async (ctx) => (await ctx.notifications.system({ title: 'Hello', body: 'System notification from a plugin' }), 'sent') },
   // fs
   {

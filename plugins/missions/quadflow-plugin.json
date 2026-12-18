@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "missions",
   "name": "Missions",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Multi-agent missions: teams of agents working a shared set of issues, proposals, merge queue, messages and activity, mission templates and agent definitions.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

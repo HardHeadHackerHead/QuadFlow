@@ -77,11 +77,11 @@ export default function PromotionProfileEditor({ plan }: PromotionProfileEditorP
       // Auto-advance to executing
       await updatePlan(plan.id, { status: 'executing' as PlanStatus })
     } catch (error) {
-      ctx.notifications.toast({ kind: 'error', title: 'Promotion failed', body: error instanceof Error ? error.message : String(error) })
+      ctx.notifications.toast({ kind: 'error', title: 'Promotion failed', subtitle: plan.title, body: error instanceof Error ? error.message : String(error) })
     } finally {
       setIsPromoting(false)
     }
-  }, [ctx, plan.id, promoteAllSteps, updatePlan])
+  }, [ctx, plan.id, plan.title, promoteAllSteps, updatePlan])
 
   const handleRunSkill = useCallback(async (command: string, skillId: string) => {
     setRunningSkill(skillId)

@@ -16,18 +16,65 @@ export interface OverlayBridge {
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error'
 
+/** A button on a toast. */
+export interface ToastAction {
+  label: string
+  onClick: () => void
+  /** An icon name of this kit (`ICONS`); with `iconOnly` the label becomes the tooltip. */
+  icon?: string
+  iconOnly?: boolean
+  /** The filled, accented button (at most one). */
+  primary?: boolean
+  /** Keep the toast open after the click (default: it closes). */
+  keepOpen?: boolean
+}
+
 export interface ToastOptions {
-  message: string
+  /** The body line. */
+  message?: string
   title?: string
   kind?: ToastKind
-  /** ms; 0 = sticky. Default 4000. */
+  /** ms; 0 = sticky. Default 4000 (6000 with actions). */
   duration?: number
+  /** One button (the original form; `actions` takes several). */
   action?: { label: string; onClick: () => void }
+  /**
+   * Same `id` = the same toast: showing it again updates it in place (no new card, timer
+   * restarted), e.g. a now-playing card or a progress toast. `dismissToast(id)` closes it.
+   */
+  id?: string
+  /** A small all-caps line above the title ("NOW PLAYING"). */
+  label?: string
+  /** A second line under the title, before the message. */
+  subtitle?: string
+  /** An image (cover art, avatar) shown instead of the icon; any `<img>` URL. */
+  image?: string
+  /** `square` (rounded corners, default) or `round`. */
+  imageShape?: 'square' | 'round'
+  /** An icon name of this kit shown instead of the kind's icon. */
+  icon?: string
+  /** CSS color for the stripe, label, buttons and bars (default: the kind's color). */
+  accent?: string
+  /** A second color: the media variant blends from `accent` to it. */
+  accent2?: string
+  actions?: ToastAction[]
+  /** Clicking the card itself (then it closes). */
+  onClick?: () => void
+  /** 0…1 shows a progress bar; `null`/absent none. */
+  progress?: number | null
+  /** Show the time left as a shrinking bar (needs a duration). */
+  countdown?: boolean
+  /** Show the close button (default true). */
+  dismissible?: boolean
+  /** `media`: a large image, colors from `accent`/`accent2` (music, video, photos). */
+  variant?: 'default' | 'media'
 }
 
 export interface UiHostBridge {
   overlay?: OverlayBridge
   toast?: (t: ToastOptions) => void
+  /** Close a toast shown with an `id` (routed like `toast`). */
+  dismissToast?: (id: string) => void
 }
 
 const bridge: UiHostBridge = {}

@@ -1,14 +1,14 @@
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { MosaicBranch, MosaicNode } from 'react-mosaic-component'
 import { useDragPreviewStore, DropPosition, HoveredDropZone } from '../../stores/dragPreviewStore'
 import {
   calculateDropZone,
   computePreviewTree,
-  getTerminalIdsFromTree,
   findPathToTile,
   removeTerminalFromTree,
   cloneTree,
 } from '../../lib/layoutUtils'
+import { isEmptyLeaf, isTermLeaf, isToolLeaf } from '../../lib/layoutIds'
 
 interface DropZoneDetectorProps {
   layoutTree: MosaicNode<string> | null
@@ -20,9 +20,35 @@ interface TileInfo {
   path: MosaicBranch[]
 }
 
-// Debounce delay in ms - prevents jittery updates
-const DEBOUNCE_DELAY = 50
+/** Leaves a pane can be dropped onto (not a global workspace or the project frame). */
+const isDropTarget = (id: string) => isTermLeaf(id) || isToolLeaf(id) || isEmptyLeaf(id)
 
+/** Each leaf's rectangle inside `box`, from the tree's split percentages. */
+function leafRects(node: MosaicNode<string> | null, box: DOMRect, path: MosaicBranch[] = [], out: TileInfo[] = []): TileInfo[] {
+  if (node === null) return out
+  if (typeof node === 'string') {
+    out.push({ id: node, bounds: box, path })
+    return out
+  }
+  const p = (node.splitPercentage ?? 50) / 100
+  if (node.direction === 'row') {
+    const w = box.width * p
+    leafRects(node.first, new DOMRect(box.x, box.y, w, box.height), [...path, 'first'], out)
+    leafRects(node.second, new DOMRect(box.x + w, box.y, box.width - w, box.height), [...path, 'second'], out)
+  } else {
+    const h = box.height * p
+    leafRects(node.first, new DOMRect(box.x, box.y, box.width, h), [...path, 'first'], out)
+    leafRects(node.second, new DOMRect(box.x, box.y + h, box.width, box.height - h), [...path, 'second'], out)
+  }
+  return out
+}
+
+/**
+ * Drop zones for a pane drag. The targets are measured ONCE per drag from the layout without
+ * the preview (for a layout drag: the tree with the dragged pane taken out), never from the live
+ * preview: re-measuring the preview moved the target away from the cursor as soon as the preview
+ * opened a gap, the preview reverted, the target came back — and the drop kept sliding in and out.
+ */
 export default function DropZoneDetector({ layoutTree }: DropZoneDetectorProps) {
   const {
     isDragging,
@@ -35,135 +61,74 @@ export default function DropZoneDetector({ layoutTree }: DropZoneDetectorProps) 
   } = useDragPreviewStore()
 
   const lastZoneRef = useRef<string | null>(null)
-  const debounceTimerRef = useRef<number | null>(null)
-  const [tileInfos, setTileInfos] = useState<TileInfo[]>([])
+  const [rootBox, setRootBox] = useState<DOMRect | null>(null)
 
-  // Get all visible tiles and their bounds
-  const updateTileInfos = useCallback(() => {
-    const infos: TileInfo[] = []
-    const tileIds = getTerminalIdsFromTree(layoutTree)
-
-    // Find tiles by their data attributes
-    for (const id of tileIds) {
-      // Skip the tile being dragged during layout drags (it appears at preview position)
-      if (dragSource === 'layout' && id === draggedTileId) continue
-      // Find the mosaic-tile container that has our terminal/tool
-      const terminalEl = document.querySelector(`[data-terminal-id="${id}"]`)
-      const toolEl = document.querySelector(`[data-tool-id="${id}"]`)
-      const element = terminalEl || toolEl
-
-      if (element) {
-        // Get the parent mosaic-tile container for accurate bounds
-        const tileContainer = element.closest('.mosaic-tile')
-        if (tileContainer) {
-          const rect = tileContainer.getBoundingClientRect()
-          if (rect.width > 0 && rect.height > 0) {
-            const path = findPathToTile(layoutTree, id)
-            if (path) {
-              infos.push({ id, bounds: rect, path })
-            }
-          }
-        }
-      }
-    }
-
-    setTileInfos(infos)
-  }, [layoutTree, dragSource, draggedTileId])
-
-  // Update tile infos when drag starts and periodically during drag
+  // The layout's box, measured at drag start (and on window resize).
   useEffect(() => {
     if (!isDragging) {
-      setTileInfos([])
+      setRootBox(null)
       return
     }
+    const measure = () => {
+      const root = document.querySelector('.mosaic-layout .mosaic-root') ?? document.querySelector('.mosaic-layout')
+      setRootBox(root ? root.getBoundingClientRect() : null)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [isDragging])
 
-    // Initial update
-    updateTileInfos()
+  // The tree the drop zones apply to: what computePreviewTree inserts into.
+  const baseTree = useMemo(() => {
+    const tree = originalTree ?? layoutTree
+    if (!isDragging || !draggedTileId) return null
+    return dragSource === 'minimized' ? tree : removeTerminalFromTree(cloneTree(tree), draggedTileId)
+  }, [isDragging, draggedTileId, dragSource, originalTree, layoutTree])
 
-    // Update periodically in case layout shifts
-    const interval = setInterval(updateTileInfos, 200)
+  const tileInfos = useMemo(
+    () => (rootBox && baseTree ? leafRects(baseTree, rootBox).filter((t) => isDropTarget(t.id) && t.id !== draggedTileId) : []),
+    [rootBox, baseTree, draggedTileId],
+  )
 
-    return () => clearInterval(interval)
-  }, [isDragging, updateTileInfos])
-
-  // Handle mouse move during drag with debouncing
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
       if (!isDragging || !draggedTileId || tileInfos.length === 0) return
-
       const { clientX: x, clientY: y } = e
 
-      // Clear any pending debounce
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
+      let newZone: HoveredDropZone | null = null
+      for (const { id, bounds } of tileInfos) {
+        if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
+          const position = calculateDropZone(x, y, bounds)
+          if (position) newZone = { path: findPathToTile(originalTree, id) ?? [], position, targetTileId: id }
+          break
+        }
       }
 
-      // Debounce the zone detection
-      debounceTimerRef.current = window.setTimeout(() => {
-        let newZone: HoveredDropZone | null = null
+      const zoneKey = newZone ? `${newZone.targetTileId}-${newZone.position}` : null
+      if (zoneKey === lastZoneRef.current) return
+      lastZoneRef.current = zoneKey
+      setHoveredDropZone(newZone)
 
-        // Check each tile for drop zone
-        for (const tileInfo of tileInfos) {
-          const { id, bounds, path } = tileInfo
-
-          // Check if mouse is over this tile
-          if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
-            const position = calculateDropZone(x, y, bounds)
-            if (position) {
-              newZone = { path, position, targetTileId: id }
-            }
-            break
-          }
-        }
-
-        // Create zone key for comparison
-        const zoneKey = newZone
-          ? `${newZone.targetTileId}-${newZone.position}`
-          : null
-
-        // Only update if zone changed
-        if (zoneKey !== lastZoneRef.current) {
-          lastZoneRef.current = zoneKey
-          setHoveredDropZone(newZone)
-
-          // Compute preview tree when zone changes
-          if (newZone && originalTree) {
-            const preview = computePreviewTree(
-              originalTree,
-              draggedTileId,
-              newZone,
-              dragSource === 'minimized'
-            )
-            setPreviewTree(preview)
-          } else if (dragSource === 'layout' && originalTree && draggedTileId) {
-            // For layout drags, keep showing tree with tile removed when no zone hovered
-            const removedTree = removeTerminalFromTree(cloneTree(originalTree), draggedTileId)
-            setPreviewTree(removedTree)
-          } else {
-            // No zone hovered, clear preview (snap back to original)
-            setPreviewTree(null)
-          }
-        }
-      }, DEBOUNCE_DELAY)
+      if (newZone && originalTree) {
+        setPreviewTree(computePreviewTree(originalTree, draggedTileId, newZone, dragSource === 'minimized'))
+      } else if (dragSource === 'layout' && originalTree && draggedTileId) {
+        // Layout drags keep showing the tree with the pane taken out while no zone is hovered
+        setPreviewTree(removeTerminalFromTree(cloneTree(originalTree), draggedTileId))
+      } else {
+        // No zone hovered, clear preview (snap back to original)
+        setPreviewTree(null)
+      }
     },
     [isDragging, draggedTileId, dragSource, originalTree, tileInfos, setHoveredDropZone, setPreviewTree]
   )
 
-  // Set up mouse move listener during drag
   useEffect(() => {
     if (!isDragging) {
       lastZoneRef.current = null
       return
     }
-
     window.addEventListener('mousemove', handleMouseMove)
-
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
-      }
-    }
+    return () => window.removeEventListener('mousemove', handleMouseMove)
   }, [isDragging, handleMouseMove])
 
   // Render drop zone indicators

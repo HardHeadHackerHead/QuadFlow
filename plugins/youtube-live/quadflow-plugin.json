@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "youtube-live",
   "name": "YouTube Live",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Streamer kit: a YouTube Live chat overlay with !idea capture (promote to issues), points and a slot machine, leaderboards, live polls, alerts and spoken announcements.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

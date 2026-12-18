@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "editor",
   "name": "Editor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A CodeMirror file editor pane, one tile per file. Opened from file links and the file explorer (command editor/open { path }).",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

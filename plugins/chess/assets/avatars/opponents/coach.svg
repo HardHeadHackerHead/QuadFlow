@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="coach-bg" x2="30%" y2="100%"><stop stop-color="#99e34f"/><stop offset="1" stop-color="#14622f"/></linearGradient></defs>
+<path fill="url(#coach-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#ffda58" stroke="#173831" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 65Q5 45 32 43Q59 45 59 65"/>
+<path fill="#a85732" stroke="#352431" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M14 23Q5 24 13 35L16 36Q19 48 32 48Q45 48 48 36L51 35Q59 24 50 23V15H14Z"/>
+<circle fill="#352431" cx="24" cy="30" r="3"/>
+<circle fill="#352431" cx="40" cy="30" r="3"/>
+<path fill="#fff5dc" d="M23 36Q32 39 41 36Q33 50 23 36"/>
+<path fill="#165046" stroke="#112e32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M13 23Q12 5 32 5Q52 5 51 23Z"/>
+<path fill="#ffda58" d="M26 10H29V13H31V10H34V13H36V10H39V15L37 16V20H28V16L26 15Z"/>
+<path fill="#3eb675" stroke="#112e32" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 21H52Q37 30 12 24Z"/>
+<path fill="none" stroke="#173831" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M20 46L32 57 44 46"/>
+<path fill="#e6fcff" stroke="#173831" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M29 52H43V57H37A5 5 0 1 1 29 52Z"/>
+</svg>

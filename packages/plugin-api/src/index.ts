@@ -804,8 +804,69 @@ export interface SecretsApi {
 // §6.6 Notifications, fs, shell, http, clipboard
 // ---------------------------------------------------------------------------
 
+/** A button on a toast: runs one of this plugin's commands (`<plugin>/<command>`) with `args`. */
+export interface ToastActionInput {
+  label: string
+  command: string
+  args?: JsonValue
+  /** API 1.14 — an icon of `@quadflow/ui` (`play`, `pause`, `skip-next`, `music`, `bell`, …). */
+  icon?: string
+  /** API 1.14 — show only the icon (the label becomes the tooltip). */
+  iconOnly?: boolean
+  /** API 1.14 — the filled, accented button. */
+  primary?: boolean
+  /** API 1.14 — keep the toast open after the click. */
+  keepOpen?: boolean
+}
+
+/**
+ * {@link NotificationsApi.toast}. `title`, `body`, `kind` and `action` work on every host; the
+ * rest arrived with API 1.14 and older hosts ignore them (`api.has('notifications.dismissToast')`
+ * tells you the host has them).
+ */
+export interface ToastInput {
+  title: string
+  body?: string
+  kind?: 'info' | 'success' | 'warning' | 'error'
+  action?: { label: string; command: string; args?: JsonValue }
+  /** Same `id` = the same toast: showing it again updates it in place and restarts its timer. Per plugin. */
+  id?: string
+  /** A small all-caps line above the title ("NOW PLAYING"). */
+  label?: string
+  /** A second line under the title. */
+  subtitle?: string
+  /**
+   * An image instead of the icon (cover art, avatar): a `data:image/…` URL, a path inside the
+   * plugin (`assets/logo.png`), or an `https:` URL on a host the plugin has `network:` permission
+   * for. Trusted plugins may also pass `blob:` and any `https:` URL.
+   */
+  image?: string
+  imageShape?: 'square' | 'round'
+  /** An icon of `@quadflow/ui` instead of the kind's. */
+  icon?: string
+  /** CSS colors: the stripe, label, buttons and bars; the media variant blends `accent` → `accent2`. */
+  accent?: string
+  accent2?: string
+  /** Up to 4 buttons (after `action`, if given). */
+  actions?: ToastActionInput[]
+  /** Clicking the card runs this command, then closes it. */
+  click?: { command: string; args?: JsonValue }
+  /** ms; 0 = until dismissed. Default 4000, 6000 with buttons. */
+  duration?: number
+  /** 0…1: a progress bar (update it by showing the same `id` again). */
+  progress?: number | null
+  /** A shrinking bar showing the time left. */
+  countdown?: boolean
+  /** The close button (default true). */
+  dismissible?: boolean
+  /** `media`: a large image and colors from `accent`/`accent2` (now playing, photos). */
+  variant?: 'default' | 'media'
+}
+
 export interface NotificationsApi {
-  toast(t: { title: string; body?: string; kind?: 'info' | 'success' | 'warning' | 'error'; action?: { label: string; command: string } }): void
+  toast(t: ToastInput): void
+  /** API 1.14 — close this plugin's toast shown with `id`. */
+  dismissToast(id: string): void
   /** `notifications` */
   system(n: { title: string; body?: string }): Promise<void>
   /** Tile glow / taskbar flash. */

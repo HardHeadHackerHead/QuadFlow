@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">
+  <defs><linearGradient id="wood" ><stop offset="0" stop-color="#b9804b"/><stop offset="0.25" stop-color="#fff6d7"/><stop offset="0.5" stop-color="#fffdf1"/><stop offset="0.75" stop-color="#d79e5d"/><stop offset="1" stop-color="#fff1b9"/></linearGradient></defs><g stroke="#392220" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" fill="url(#wood)">
+  <path d="M17 22Q19 29 12 34H33Q26 29 28 22Z"/>
+  <path d="M16 22C5 16 18 10 22.5 5L26 8 20 15 22 17 28.5 10Q38 18 29 22Z"/><circle cx="22.5" cy="5" r="2.6"/>
+  <path d="M14 20Q22.5 18 31 20Q36 22 31 24H14Q9 22 14 20Z"/>
+  <path d="M12 33H33Q37 33 36 36Q40 38 38 41H7Q5 38 9 36Q8 33 12 33Z"/>
+  <path d="M10 36H35" fill="none" stroke="#804824" stroke-width="1.2"/>
+  <path d="M10 39H35" fill="none" stroke="#af702e" stroke-width="1.2"/></g>
+</svg>

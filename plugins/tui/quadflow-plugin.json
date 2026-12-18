@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "tui",
   "name": "TUI Tool",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Run any terminal (TUI) program in a tile: lazygit, htop, a REPL… Each tool config sets the executable, arguments, working directory and init commands; in a flyout the program keeps running while the flyout is closed.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

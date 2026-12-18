@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "discord-bot",
   "name": "Discord Bot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Experimental (on hold): mirror terminal sessions into Discord threads and send replies from a Discord role back into the terminal.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+bin/
+release/
+sidecar/target/
+*.log
+test/harness/out/

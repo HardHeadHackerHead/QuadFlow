@@ -135,7 +135,7 @@ export function ShipTile({ ctx }: TileProps) {
               const restored = await model.restoreBackups()
               if (restored == null) return
               ctx.notifications.toast({
-                kind: 'info',
+                kind: restored.length ? 'success' : 'info',
                 title: restored.length === 0 ? 'No orphan backups found' : `Restored ${restored.length} backup(s)`,
                 body: restored.length ? restored.join('\n') : undefined,
               })
@@ -658,7 +658,7 @@ function RunHistorySection({
                     <button
                       onClick={(e) => {
                         e.stopPropagation()
-                        ctx.shell.openExternal(r.releaseUrl!).catch((err) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the release', body: String(err?.message ?? err) }))
+                        ctx.shell.openExternal(r.releaseUrl!).catch((err) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the release', subtitle: `v${r.version}`, body: String(err?.message ?? err) }))
                       }}
                       className="text-vibe-primary hover:underline"
                     >
@@ -873,7 +873,7 @@ function InitView({ ctx }: { ctx: PluginContext }) {
   const handleCreate = (t: ShipTemplateInfo_Serialize) => {
     const missing = t.params.filter((p) => p.required && !(paramValues[p.key] ?? '').trim())
     if (missing.length > 0) {
-      ctx.notifications.toast({ kind: 'warning', title: 'Missing parameters', body: 'Please fill in: ' + missing.map((p) => p.label).join(', ') })
+      ctx.notifications.toast({ kind: 'warning', title: 'Missing parameters', subtitle: t.label, body: 'Please fill in: ' + missing.map((p) => p.label).join(', ') })
       return
     }
     const params = Object.fromEntries(Object.entries(paramValues).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ''))

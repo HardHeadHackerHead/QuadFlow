@@ -332,6 +332,26 @@
             }
           }
         },
+        "pane": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "API 1.15 — how the tile behaves as a pane in the layout.",
+          "properties": {
+            "minSize": {
+              "type": "array",
+              "description": "[width, height] in pixels the pane can be shrunk to. Without it a divider stops at 20% of its split.",
+              "items": { "type": "integer", "minimum": 0 },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "header": {
+              "type": "string",
+              "enum": ["always", "auto", "overlay"],
+              "default": "always",
+              "description": "always: the header bar is shown. auto: hidden while the pane is not focused (hover its top edge to see it). overlay: always hidden, floats over the content on hover. The user can override it per pane."
+            }
+          }
+        },
         "configSchema": {
           "$ref": "#/$defs/jsonSchemaObject",
           "description": "Per tool-config settings (e.g. executable path for TUI)."

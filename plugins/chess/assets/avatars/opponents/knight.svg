@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="knight-bg" x2="30%" y2="100%"><stop stop-color="#c1deec"/><stop offset="1" stop-color="#435e85"/></linearGradient></defs>
+<path fill="url(#knight-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#b82e43" stroke="#262643" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M29 17Q32 1 47 7Q59 12 56 30L49 22 49 28 40 17Z"/>
+<path fill="#233047" d="M11 58L16 51 13 49 19 42 13 42 20 33 14 34 20 20 28 16 45 19 55 38 48 46 36 41 40 58Z"/>
+<path fill="#c98047" d="M17 55Q28 39 23 25L41 21 52 38 47 43 34 37 30 41 35 55Z"/>
+<circle fill="#233047" cx="39" cy="29" r="2.7"/>
+<circle fill="#233047" cx="47" cy="37" r="2"/>
+<path fill="#daeefc" stroke="#233047" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M15 33Q14 12 31 12Q44 11 48 24L34 25 25 39Z"/>
+<path fill="#7b9abd" d="M19 32Q19 16 32 15L28 28 25 36Z"/>
+<circle fill="#ffcd57" cx="26" cy="27" r="4"/>
+<path fill="#233047" d="M12 53H42L45 60H9Z"/>
+</svg>

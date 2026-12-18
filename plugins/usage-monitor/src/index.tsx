@@ -22,6 +22,12 @@ export default definePlugin({
   deactivate() {
     unbind()
   },
+  commands: {
+    // Toast button ("usage is high"): show the Usage Monitor.
+    open: async (ctx) => {
+      await ctx.ui.openTile('usage-monitor')
+    },
+  },
   tiles: { 'usage-monitor': UsageMonitorTile },
   miniWidgets: { 'usage-monitor': UsageMiniWidget },
   settingsPages: { 'usage-monitor': UsageMonitorSettingsPage },

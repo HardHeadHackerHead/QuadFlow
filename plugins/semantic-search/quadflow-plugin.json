@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "semantic-search",
   "name": "Semantic Search",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Search past agent sessions by meaning. Indexes the session transcripts of every agent provider (and folders you add) into local embeddings — a small sentence-transformer run on your machine by a native sidecar; nothing leaves your computer except the one-time model download.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

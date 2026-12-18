@@ -7,6 +7,7 @@ import {
   MosaicNode,
   MosaicBranch,
 } from 'react-mosaic-component'
+import { useAppSettingsStore } from '../../stores/appSettingsStore'
 import { useGlobalWorkspaceStore } from '../../stores/globalWorkspaceStore'
 import { useDragPreviewStore } from '../../stores/dragPreviewStore'
 import { dedupeTreeLeaves } from '../../lib/layoutUtils'
@@ -32,7 +33,10 @@ import GlobalWorkspaceTile from './GlobalWorkspaceTile'
 export default function FrameMosaic() {
   const workspaces = useGlobalWorkspaceStore(s => s.workspaces)
   const frameTree = useGlobalWorkspaceStore(s => s.frameTree)
-  const globallyEnabled = useGlobalWorkspaceStore(s => s.globallyEnabled)
+  // Off unless the user turned global workspaces on (Settings → General → Workspaces)
+  const frameEnabled = useGlobalWorkspaceStore(s => s.globallyEnabled)
+  const featureOn = useAppSettingsStore(s => s.session.showGlobalWorkspaces)
+  const globallyEnabled = frameEnabled && featureOn
   const setFrameTree = useGlobalWorkspaceStore(s => s.setFrameTree)
 
   // react-dnd needs its provider mounted with a real DOM element to scope to —

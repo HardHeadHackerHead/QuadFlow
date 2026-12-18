@@ -33,11 +33,12 @@ async function newIssue(ctx: PluginContext) {
     const issue = toIssue(await ctx.data.issues.create({ title: title.trim() }))
     const root = ctx.project.current()?.root
     if (root) m.issues.apply(root, issue)
+    const ref = ctx.data.issues.displayRef({ number: issue.displayNumber })
     ctx.notifications.toast({
       kind: 'success',
-      title: `Created ${ctx.data.issues.displayRef({ number: issue.displayNumber })}`,
+      title: `Created ${ref}`,
       body: issue.title,
-      action: { label: 'Open Issues', command: 'issues/open' },
+      action: { label: 'Open issue', command: 'issues/open-issue', args: { ref } },
     })
   } catch (e) {
     reportError(ctx, 'Could not create the issue', e)

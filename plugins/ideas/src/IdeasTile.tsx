@@ -122,7 +122,7 @@ export function IdeasTile({ ctx }: TileProps) {
     try {
       await fn(...a)
     } catch (e) {
-      ctx.notifications.toast({ kind: 'error', title: 'Ideas', body: e instanceof Error ? e.message : String(e) })
+      ctx.notifications.toast({ kind: 'error', title: 'Change not saved', body: e instanceof Error ? e.message : String(e) })
     }
   }
   const addIdea = guard((content: string) => model.create(content))
@@ -534,7 +534,12 @@ export function IdeasTile({ ctx }: TileProps) {
         setPromoteSuccess(false)
       }, 1500)
     } catch (e) {
-      ctx.notifications.toast({ kind: 'error', title: 'Could not create the issue', body: e instanceof Error ? e.message : String(e) })
+      ctx.notifications.toast({
+        kind: 'error',
+        title: 'Could not create the issue',
+        subtitle: promoteTitle.trim() || undefined,
+        body: e instanceof Error ? e.message : String(e),
+      })
     } finally {
       setIsPromoting(false)
     }

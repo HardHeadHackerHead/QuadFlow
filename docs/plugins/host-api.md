@@ -65,7 +65,7 @@ Permissions: see [permissions.md](permissions.md). "—" means no permission nee
 | `ctx.storage` | `get/set/delete/keys`, scope `global` or `project` (1 MiB per value, 50 MiB per plugin) | — |
 | `ctx.settings` | `get` (sync), `getAll`, `set`, `onDidChange` — values of `contributes.settings`, validated against its schema | — |
 | `ctx.secrets` | `get/set/delete` in the OS keychain, namespaced to the plugin | `secrets` |
-| `ctx.notifications` | `toast`, `system` (OS notification), `attention(instanceId, on)`; 1.11: `projectAttention(id, item \| null, { projectRoot })` / `projectAttentionList()` — a per-project "waiting for you" item: sidebar badge, and a toast with **Go there** when that project is not open (also from a CLI-mode sidecar) | `notifications` for `system` |
+| `ctx.notifications` | `toast` (1.14: rich toasts, see below), `dismissToast` (1.14), `system` (OS notification), `attention(instanceId, on)`; 1.11: `projectAttention(id, item \| null, { projectRoot })` / `projectAttentionList()` — a per-project "waiting for you" item: sidebar badge, and a toast with **Go there** when that project is not open (also from a CLI-mode sidecar) | `notifications` for `system` |
 | `ctx.fs` | `readText/readBytes/writeText/writeBytes/list/stat/remove/mkdir/watch`, `readRange`/`tail` (1.5: incremental reads of append-only files) in a scope: `project`, `pluginData`, `projectPluginData`, `projectPluginLocal`, `home`, `absolute`; 1.11: a trailing `{ projectRoot }` picks the project of the project scopes (default the active one) | `fs:read|write:project|home|any`; plugin scopes need none |
 | `ctx.shell` | `exec`, `spawn` (program by name, argv, no shell), `openExternal`, `revealInFileManager` | `shell:exec:<program>`, `shell:open-external` |
 | `ctx.http` | `fetch(url, init)` (runs in Rust; redirects returned, not followed) | `network:<host>` / `network:*` |
@@ -201,6 +201,44 @@ function Composer({ ctx, instance }: TileProps) {
 Without the hook: `ctx.ui.onFileDrop((e) => …)` with `e.kind` `enter` / `over` / `leave` / `drop`,
 `e.paths`, `e.instanceId` (compare with your tile's `instance.id`), `e.terminalId` for a terminal
 view, and `e.x` / `e.y` (CSS px). Drops on a plain terminal type the paths into it instead.
+
+## Rich toasts (API 1.14)
+
+`ctx.notifications.toast` takes more than a title and a line. Every field below is optional and
+older hosts ignore them (feature-detect with `ctx.api.has('notifications.dismissToast')`):
+
+| Field | |
+| --- | --- |
+| `id` | Same id = the same toast: showing it again updates it in place and restarts its timer (progress, now playing). `dismissToast(id)` closes it. Ids are per plugin. |
+| `label` | A small all-caps line above the title ("NOW PLAYING"). |
+| `subtitle` | A second line under the title (the `body` follows). |
+| `image`, `imageShape` | An image instead of the icon: a `data:image/…` URL, a file in the plugin (`assets/logo.png`), or an `https:` URL on a host the plugin has `network:` permission for (trusted plugins: any `https:` or `blob:` URL). `square` (default) or `round`. |
+| `icon` | A `@quadflow/ui` icon instead of the kind's (`music`, `bell`, `play`, `pause`, `skip-next`, …). |
+| `accent`, `accent2` | CSS colors (plain colors only) for the stripe, label, buttons and bars; the media variant blends from one to the other. |
+| `actions` | Up to 4 buttons, each running one of the plugin's commands with `args`: `{ label, command, args?, icon?, iconOnly?, primary?, keepOpen? }`. |
+| `click` | `{ command, args? }` run when the card itself is clicked. |
+| `duration` | ms; `0` keeps it until dismissed. Default 4000 (6000 with buttons). Hovering pauses the timer. |
+| `progress` | `0…1` draws a progress bar; show the same `id` again to move it. |
+| `countdown` | A bar that shrinks over the duration. |
+| `dismissible` | `false` hides the close button. |
+| `variant` | `media`: a large image on a background in the accent colors, round icon buttons (music, video, photos). |
+
+```ts
+ctx.notifications.toast({
+  id: 'now-playing',
+  variant: 'media',
+  label: 'Now playing',
+  title: 'Two Nodes Deep',
+  subtitle: 'Quad H · 3:36',
+  image: coverDataUrl,
+  accent: '#f97316',
+  accent2: '#3b82f6',
+  actions: [{ label: 'Next', command: 'music/next', icon: 'skip-next', primary: true }],
+  click: { command: 'music/open-player' },
+  duration: 6000,
+  countdown: true,
+})
+```
 
 ## Badges on tiles and agent settings (API 1.13)
 

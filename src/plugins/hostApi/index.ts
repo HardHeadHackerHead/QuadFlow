@@ -31,7 +31,8 @@ import type {
   WorkspaceInfo,
 } from '@quadflow/plugin-api'
 import { HostError, PLUGIN_API_VERSION } from '@quadflow/plugin-api'
-import { getThemeSnapshot, onThemeChange, toast } from '@quadflow/ui'
+import { dismissToast, getThemeSnapshot, onThemeChange, toast, type ToastOptions } from '@quadflow/ui'
+import { pluginUrl } from '../urls'
 import { listen } from '@tauri-apps/api/event'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -65,7 +66,7 @@ const LOCAL_METHODS = [
   'project.current', 'project.onDidChange', 'workspace.current', 'workspace.onDidChange',
   'events.on', 'events.emit', 'events.onPlugin',
   'settings.get', 'settings.onDidChange',
-  'notifications.toast', 'notifications.attention',
+  'notifications.toast', 'notifications.dismissToast', 'notifications.attention',
   'data.issues.displayRef',
   'terminals.attach',
   'commands.register', 'commands.execute',
@@ -185,6 +186,92 @@ function streamCall<T, E>(t: HostTransport, topic: string, params: Record<string
 // ---------------------------------------------------------------------------
 
 const commandHandlers = new Map<string, (args?: JsonValue) => unknown>()
+
+// ---------------------------------------------------------------------------
+// notifications.toast (API 1.14 rich toasts). Everything a plugin passes is checked here: text is
+// clamped, colors must be plain CSS colors (no url()), and images must be something the plugin
+// may load anyway, so a sandboxed plugin cannot use a toast to reach the network.
+// ---------------------------------------------------------------------------
+
+const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.length ? v.slice(0, max) : undefined)
+const COLOR = /^(#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([0-9a-z\s.,%/+-]{1,80}\)|[a-z]{3,20})$/i
+const color = (v: unknown): string | undefined => (typeof v === 'string' && COLOR.test(v.trim()) ? v.trim() : undefined)
+const ICON_NAME = /^[a-z][a-z0-9-]{0,40}$/
+
+export function toastImage(v: unknown, pluginId: string, trusted: boolean, permissions: readonly string[]): string | undefined {
+  if (typeof v !== 'string' || !v || v.length > 3_000_000) return undefined
+  if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i.test(v)) return v
+  if (v.startsWith('blob:')) return trusted ? v : undefined
+  if (/^https:\/\//i.test(v)) {
+    if (trusted) return v
+    try {
+      const host = new URL(v).host
+      return permissions.includes('network:*') || permissions.includes(`network:${host}`) ? v : undefined
+    } catch {
+      return undefined
+    }
+  }
+  // a file inside the plugin
+  if (/^[a-z0-9_][a-z0-9_./-]*\.(png|jpe?g|gif|webp|avif|svg)$/i.test(v) && !v.split('/').includes('..')) return pluginUrl(pluginId, v)
+  return undefined
+}
+
+type ToastIn = Parameters<PluginContext['notifications']['toast']>[0]
+
+/** A plugin's name and brand color (its first tile's / toolbar item's tool color), for its toasts. */
+interface ToastIdentity {
+  name?: string
+  color?: string
+}
+
+function toastIdentity(manifest: { name?: string; contributes?: unknown } | undefined | null): ToastIdentity {
+  const c = (manifest?.contributes ?? {}) as { tiles?: { defaultToolConfig?: { color?: string } }[]; toolbarItems?: { defaultToolConfig?: { color?: string } }[] }
+  const colors = [...(c.tiles ?? []), ...(c.toolbarItems ?? [])].map((x) => x.defaultToolConfig?.color)
+  return { name: manifest?.name, color: color(colors.find(Boolean)) }
+}
+
+function kitToast(n: ToastIn, pluginId: string, trusted: boolean, permissions: readonly string[], who: ToastIdentity = {}): ToastOptions {
+  const run = (cmd: { command: string; args?: JsonValue }) => () =>
+    void executeCommand(cmd.command, cmd.args).catch((e) => console.error(`[plugins] ${pluginId}: toast command ${cmd.command} failed`, e))
+  const kind = n.kind && ['info', 'success', 'warning', 'error'].includes(n.kind) ? n.kind : undefined
+  const duration = typeof n.duration === 'number' && Number.isFinite(n.duration) ? Math.min(600_000, Math.max(0, n.duration)) : undefined
+  const progress = typeof n.progress === 'number' && Number.isFinite(n.progress) ? Math.min(1, Math.max(0, n.progress)) : undefined
+  return {
+    id: typeof n.id === 'string' && n.id.length <= 200 ? `${pluginId}:${n.id}` : undefined,
+    title: str(n.title, 200),
+    message: str(n.body, 600) ?? '',
+    kind,
+    duration,
+    action: n.action && typeof n.action.command === 'string' ? { label: str(n.action.label, 40) ?? 'Open', onClick: run(n.action) } : undefined,
+    // Who it is from: the plugin's name, unless the toast names something itself.
+    label: str(n.label, 40) ?? (n.variant === 'media' ? undefined : str(who.name, 40)),
+    subtitle: str(n.subtitle, 200),
+    image: toastImage(n.image, pluginId, trusted, permissions),
+    imageShape: n.imageShape === 'round' ? 'round' : undefined,
+    icon: typeof n.icon === 'string' && ICON_NAME.test(n.icon) ? n.icon : undefined,
+    // Neutral toasts wear the plugin's color; success / warning / error keep theirs.
+    accent: color(n.accent) ?? (!kind || kind === 'info' ? who.color : undefined),
+    accent2: color(n.accent2),
+    actions: Array.isArray(n.actions)
+      ? n.actions
+          .filter((a) => a && typeof a.command === 'string')
+          .slice(0, 4)
+          .map((a) => ({
+            label: str(a.label, 40) ?? a.command,
+            onClick: run(a),
+            icon: typeof a.icon === 'string' && ICON_NAME.test(a.icon) ? a.icon : undefined,
+            iconOnly: !!a.iconOnly,
+            primary: !!a.primary,
+            keepOpen: !!a.keepOpen,
+          }))
+      : undefined,
+    onClick: n.click && typeof n.click.command === 'string' ? run(n.click) : undefined,
+    progress,
+    countdown: !!n.countdown,
+    dismissible: n.dismissible !== false,
+    variant: n.variant === 'media' ? 'media' : 'default',
+  }
+}
 
 /** Run `<plugin>/<command>` (also used by the shell, e.g. the project attention toast). */
 export async function executeCommand(id: string, args?: JsonValue): Promise<unknown> {
@@ -655,12 +742,10 @@ async function buildContext(info: PluginInfo): Promise<PluginContext> {
     notifications: {
       toast: (n) => {
         ensureToaster()
-        toast({
-          title: n.title,
-          message: n.body ?? '',
-          kind: n.kind,
-          action: n.action ? { label: n.action.label, onClick: () => void executeCommand(n.action!.command).catch(log.error) } : undefined,
-        })
+        toast(kitToast(n, id, info.isolation === 'trusted', info.manifest?.permissions ?? [], toastIdentity(info.manifest)))
+      },
+      dismissToast: (toastId) => {
+        if (typeof toastId === 'string' && toastId.length <= 200) dismissToast(`${id}:${toastId}`)
       },
       system: (n) => voidInv('notifications.system', { title: n.title, body: n.body }),
       attention: (instanceId, on) => getTile(instanceId)?.setAttention(on),

@@ -10,12 +10,12 @@ interface ProjectSidebarState {
   isCollapsed: boolean
   width: number
   searchQuery: string
-  dividerPercent: number
   sortBy: ProjectSortBy
   sortDir: SortDir
   hiddenProjectIds: string[]
   keepTerminalsAlive: boolean
-  workspacesOnTop: boolean
+  /** Pinned projects are listed first. */
+  pinnedProjectIds: string[]
 
   toggle: () => void
   open: () => void
@@ -23,14 +23,13 @@ interface ProjectSidebarState {
   setWidth: (width: number) => void
   toggleCollapse: () => void
   setSearchQuery: (query: string) => void
-  setDividerPercent: (pct: number) => void
   setSortBy: (sortBy: ProjectSortBy) => void
   toggleSortDir: () => void
   hideProject: (id: string) => void
   unhideProject: (id: string) => void
   toggleProjectHidden: (id: string) => void
   setKeepTerminalsAlive: (keep: boolean) => void
-  toggleWorkspacesOnTop: () => void
+  toggleProjectPinned: (id: string) => void
 }
 
 const MIN_WIDTH = 180
@@ -44,12 +43,11 @@ export const useProjectSidebarStore = create<ProjectSidebarState>()(
       isCollapsed: true,
       width: DEFAULT_WIDTH,
       searchQuery: '',
-      dividerPercent: 60,
       sortBy: 'recent' as ProjectSortBy,
       sortDir: 'desc' as SortDir,
       hiddenProjectIds: [],
       keepTerminalsAlive: false,
-      workspacesOnTop: true,
+      pinnedProjectIds: [],
 
       toggle: () => set((s) => ({ isOpen: true, isCollapsed: !s.isCollapsed })),
       open: () => set({ isOpen: true, isCollapsed: false }),
@@ -57,7 +55,6 @@ export const useProjectSidebarStore = create<ProjectSidebarState>()(
       setWidth: (width) => set({ width: Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width)) }),
       toggleCollapse: () => set((s) => ({ isCollapsed: !s.isCollapsed })),
       setSearchQuery: (searchQuery) => set({ searchQuery }),
-      setDividerPercent: (pct) => set({ dividerPercent: Math.max(20, Math.min(80, pct)) }),
       setSortBy: (sortBy) => set({ sortBy }),
       toggleSortDir: () => set((s) => ({ sortDir: s.sortDir === 'asc' ? 'desc' : 'asc' })),
       hideProject: (id) => set((s) => ({
@@ -72,7 +69,11 @@ export const useProjectSidebarStore = create<ProjectSidebarState>()(
           : [...s.hiddenProjectIds, id],
       })),
       setKeepTerminalsAlive: (keepTerminalsAlive) => set({ keepTerminalsAlive }),
-      toggleWorkspacesOnTop: () => set((s) => ({ workspacesOnTop: !s.workspacesOnTop })),
+      toggleProjectPinned: (id) => set((s) => ({
+        pinnedProjectIds: s.pinnedProjectIds.includes(id)
+          ? s.pinnedProjectIds.filter((pid) => pid !== id)
+          : [...s.pinnedProjectIds, id],
+      })),
     }),
     {
       name: 'quadflow-project-sidebar',
@@ -80,8 +81,7 @@ export const useProjectSidebarStore = create<ProjectSidebarState>()(
       partialize: (state) => ({
         isCollapsed: state.isCollapsed,
         width: state.width,
-        dividerPercent: state.dividerPercent,
-        workspacesOnTop: state.workspacesOnTop,
+        pinnedProjectIds: state.pinnedProjectIds,
         sortBy: state.sortBy,
         sortDir: state.sortDir,
         hiddenProjectIds: state.hiddenProjectIds,

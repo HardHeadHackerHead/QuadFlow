@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "issues",
   "name": "Issues",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Track bugs and tasks: list and kanban views, epics, labels, acceptance criteria, dependencies and a dependency graph, agent assignment (work on an issue with an agent).",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

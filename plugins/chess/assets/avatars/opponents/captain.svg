@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="captain-bg" x2="30%" y2="100%"><stop stop-color="#53d4ff"/><stop offset="1" stop-color="#06418d"/></linearGradient></defs>
+<path fill="url(#captain-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#172039" d="M5 62Q8 44 32 44Q56 44 59 62Z"/>
+<path fill="#a43924" stroke="#321d2c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M13 23H51Q56 51 32 60Q8 51 13 23Z"/>
+<path fill="#ffb372" d="M15 22H49V34L40 42 32 38 24 42 15 34Z"/>
+<path fill="#172039" d="M17 23L35 30Q34 41 44 38Q50 36 48 28H40L26 22Z"/>
+<circle fill="#172039" cx="23" cy="32" r="3"/>
+<path fill="none" stroke="#fff3cd" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M26 44Q32 49 38 43"/>
+<path fill="#e8433b" d="M11 27V16H53V27Q32 23 11 27"/>
+<path fill="#172039" stroke="#ffcb61" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M11 23L5 12 19 15Q32 -6 45 15L59 12 53 23Q32 19 11 23Z"/>
+<path fill="#fff2cc" d="M26 18Q24 13 32 7L34 9 30 14 32 15 36 11Q40 14 38 18Z"/>
+<path fill="none" stroke="#ffd456" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M13 35A5 5 0 1 0 15 43"/>
+</svg>

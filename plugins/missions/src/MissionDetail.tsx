@@ -478,7 +478,14 @@ function MergeTab({ ctx, model, mission }: { ctx: PluginContext; model: Missions
                       setMerging(e.id)
                       const r = await attempt(ctx, 'Merge failed', () => model.merge(mission.id, e.id))
                       setMerging(null)
-                      if (r) ctx.notifications.toast({ kind: r.success ? 'success' : 'error', title: r.success ? 'Merged' : 'Merge failed', body: r.message })
+                      if (r)
+                        ctx.notifications.toast({
+                          kind: r.success ? 'success' : 'error',
+                          title: r.success ? 'Merged' : 'Merge failed',
+                          subtitle: e.branchName,
+                          body: r.message,
+                          duration: r.success ? undefined : 8000,
+                        })
                     }}
                     className={`${smallBtn} bg-teal-600/20 text-teal-400 hover:bg-teal-600/30`}
                   >

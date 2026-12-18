@@ -62,8 +62,9 @@ export default function SpecEditorView({ plan }: SpecEditorViewProps) {
   }, [])
 
   const handleImportFile = useCallback(async () => {
+    let selected: string[] | null = null
     try {
-      const selected = await ctx.ui.pickFile({ filters: [{ name: 'Markdown', extensions: ['md', 'txt', 'markdown'] }] })
+      selected = await ctx.ui.pickFile({ filters: [{ name: 'Markdown', extensions: ['md', 'txt', 'markdown'] }] })
       if (selected && selected[0]) {
         // Picked paths join this plugin's `absolute` fs allowlist for the session.
         const content = await ctx.fs.readText(selected[0], 'absolute')
@@ -71,7 +72,7 @@ export default function SpecEditorView({ plan }: SpecEditorViewProps) {
         setIsEditing(true)
       }
     } catch (err) {
-      ctx.notifications.toast({ kind: 'error', title: 'Could not import the file', body: err instanceof Error ? err.message : String(err) })
+      ctx.notifications.toast({ kind: 'error', title: 'Could not import the file', subtitle: selected?.[0] ?? undefined, body: err instanceof Error ? err.message : String(err) })
     }
   }, [ctx])
 

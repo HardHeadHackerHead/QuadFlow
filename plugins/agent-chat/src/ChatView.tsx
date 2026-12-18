@@ -220,7 +220,7 @@ function Chat(p: { ctx: PluginContext; terminalId: string; providerId: string; s
         status={live.status}
         onRename={providerId === 'claude-code' && live.idleTyping ? rename : null}
         artifacts={{ count: artifacts.total, open: artsOpen, onToggle: () => setArtsOpen((v) => !v) }}
-        onGallery={() => void openGallery(ctx).catch((e: unknown) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the gallery', body: e instanceof Error ? e.message : String(e) }))}
+        onGallery={() => void openGallery(ctx).catch((e: unknown) => ctx.notifications.toast({ kind: 'error', title: 'Could not open the gallery', body: e instanceof Error ? e.message : String(e), actions: [{ label: 'Retry', command: 'agent-chat/open-gallery', icon: 'refresh', primary: true }], duration: 8000 }))}
       />
       {rewind.dialog}
       <div className={`qf-ac__stage${drilled ? ' qf-ac__stage--drilled' : ''}`}>

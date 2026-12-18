@@ -46,6 +46,9 @@ const steps = [
   ['snitch plugin build', 'npm', ['run', 'build', '--workspace', 'plugins/snitch']],
   ['plugin index drift', 'npm', ['run', 'check:index']],
   ['release config', 'npm', ['run', 'check:release']],
+  ['music plugin typecheck', 'npm', ['run', 'typecheck', '--workspace', 'plugins/music']],
+  ['music plugin tests', 'npm', ['test', '--workspace', 'plugins/music']],
+  ['music plugin build', 'npm', ['run', 'build', '--workspace', 'plugins/music']],
   ['clippy', 'cargo', ['clippy', '-p', 'quadflow-core']],
 ]
 

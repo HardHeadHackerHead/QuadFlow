@@ -49,7 +49,14 @@ async function openUrl(ctx: PluginContext, args?: JsonValue) {
     if (linkedScriptTabId) state.linkedScriptTabId = linkedScriptTabId
     await openTileWithState(ctx, 'preview', state, { placement: 'split-active' })
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not open Web Preview', body: e instanceof Error ? e.message : String(e) })
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Could not open Web Preview',
+      subtitle: target,
+      body: e instanceof Error ? e.message : String(e),
+      duration: 8000,
+      actions: [{ label: 'Retry', command: 'web-preview/open-url', args: linkedScriptTabId ? { url: target, linkedScriptTabId } : { url: target }, icon: 'refresh', primary: true }],
+    })
   }
 }
 

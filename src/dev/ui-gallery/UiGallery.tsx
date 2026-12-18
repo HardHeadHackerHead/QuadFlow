@@ -55,6 +55,7 @@ import {
   Tag,
   Textarea,
   Toaster,
+  ToastView,
   Toolbar,
   Tooltip,
   toast,
@@ -300,7 +301,18 @@ function Showcase() {
               Toast {k}
             </Button>
           ))}
+          <Button size="sm" onClick={() => toast({ ...GALLERY_MEDIA_TOAST, id: 'now-playing', actions: [{ label: 'Next', icon: 'skip-next', primary: true, onClick: () => {} }] })}>
+            Media toast
+          </Button>
         </Row>
+        <div className="flex flex-wrap items-start gap-3" data-testid="toast-gallery">
+          <ToastView kind="success" title="Deployed" message="quadflow-web is live on Railway." onDismiss={() => {}} />
+          <ToastView kind="error" title="Build failed" message="2 tests failed in plugins/music." actions={[{ label: 'Open log', primary: true, onClick: () => {} }, { label: 'Retry', icon: 'refresh', onClick: () => {} }]} onDismiss={() => {}} />
+          <ToastView kind="info" icon="bell" label="Rite" title="@bright-puffin mentioned you" message="Can I take plugins/music after you?" accent="#22d3ee" actions={[{ label: 'Reply', primary: true, onClick: () => {} }]} onDismiss={() => {}} />
+          <ToastView title="Downloading 3 of 12" subtitle="Small Dev Rhapsody" icon="music" accent="#a855f7" progress={0.42} onDismiss={() => {}} />
+          <ToastView title="Quad H" message="Shared a playlist with you" image={GALLERY_COVER} imageShape="round" accent="#f97316" onDismiss={() => {}} />
+          <ToastView {...GALLERY_MEDIA_TOAST} countdown countdownMs={600000} onDismiss={() => {}} />
+        </div>
       </Section>
 
       <Section title="Cards, panels, toolbar, scroll">
@@ -550,6 +562,28 @@ function Column({ theme }: { theme: 'dark' | 'light' }) {
       </div>
     </div>
   )
+}
+
+
+/** A stand-in cover (an SVG gradient) for the toast examples. */
+const GALLERY_COVER =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="48" r="22" fill="none" stroke="#fff" stroke-width="5" opacity=".85"/><circle cx="48" cy="48" r="5" fill="#fff"/></svg>',
+  )
+
+const GALLERY_MEDIA_TOAST = {
+  variant: 'media' as const,
+  label: 'Now playing',
+  title: 'Skål to the Build',
+  subtitle: 'Quad H · 4:10',
+  image: GALLERY_COVER,
+  accent: 'hsl(28 88% 62%)',
+  accent2: 'hsl(205 80% 60%)',
+  actions: [
+    { label: 'Pause', icon: 'pause', onClick: () => {} },
+    { label: 'Next', icon: 'skip-next', primary: true, onClick: () => {} },
+  ],
 }
 
 export default function UiGallery() {

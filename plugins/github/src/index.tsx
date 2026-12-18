@@ -80,8 +80,23 @@ async function createCheckpoint(ctx: PluginContext) {
   if (!name?.trim()) return
   const store = githubModel(ctx).checkpoints
   const cp = await store.getState().createCheckpoint(name.trim(), undefined, root)
-  if (cp) ctx.notifications.toast({ kind: 'success', title: `Checkpoint "${cp.name}" created`, body: cp.tagName })
-  else ctx.notifications.toast({ kind: 'error', title: 'Could not create the checkpoint', body: store.getState().error ?? undefined })
+  if (cp) {
+    ctx.notifications.toast({
+      kind: 'success',
+      title: `Checkpoint "${cp.name}" created`,
+      body: cp.tagName,
+      actions: [{ label: 'Show checkpoints', command: 'github/open-checkpoints', icon: 'github', primary: true }],
+    })
+  } else {
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Could not create the checkpoint',
+      subtitle: name.trim(),
+      body: store.getState().error ?? undefined,
+      actions: [{ label: 'Try again', command: 'github/create-checkpoint', icon: 'refresh', primary: true }],
+      duration: 8000,
+    })
+  }
 }
 
 async function commitAll(ctx: PluginContext) {
@@ -92,9 +107,25 @@ async function commitAll(ctx: PluginContext) {
   const store = githubModel(ctx).gitStatus
   await store.getState().stageAll(root)
   await store.getState().commit(root, message.trim())
-  const err = store.getState().getStatus(root).error
-  if (err) ctx.notifications.toast({ kind: 'error', title: 'Commit failed', body: err })
-  else ctx.notifications.toast({ kind: 'success', title: 'Committed', body: message.trim() })
+  const { error: err, branch } = store.getState().getStatus(root)
+  if (err) {
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Commit failed',
+      subtitle: branch || undefined,
+      body: err,
+      actions: [{ label: 'View status', command: 'github/open-tab', args: { tab: 'status' }, icon: 'github', primary: true }],
+      duration: 8000,
+    })
+  } else {
+    ctx.notifications.toast({
+      kind: 'success',
+      title: 'Committed',
+      subtitle: branch || undefined,
+      body: message.trim(),
+      actions: [{ label: 'Push', command: 'github/push', icon: 'ship', primary: true }],
+    })
+  }
 }
 
 async function push(ctx: PluginContext) {
@@ -103,9 +134,22 @@ async function push(ctx: PluginContext) {
   const store = githubModel(ctx).gitStatus
   await store.getState().refresh(root)
   await store.getState().push(root)
-  const err = store.getState().getStatus(root).error
-  if (err) ctx.notifications.toast({ kind: 'error', title: 'Push failed', body: err })
-  else ctx.notifications.toast({ kind: 'success', title: 'Pushed' })
+  const { error: err, branch } = store.getState().getStatus(root)
+  if (err) {
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Push failed',
+      subtitle: branch || undefined,
+      body: err,
+      actions: [
+        { label: 'Retry', command: 'github/push', icon: 'refresh', primary: true },
+        { label: 'View status', command: 'github/open-tab', args: { tab: 'status' }, icon: 'github' },
+      ],
+      duration: 8000,
+    })
+  } else {
+    ctx.notifications.toast({ kind: 'success', title: 'Pushed', subtitle: branch || undefined })
+  }
 }
 
 async function refreshStatus(ctx: PluginContext) {

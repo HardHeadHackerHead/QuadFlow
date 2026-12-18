@@ -23,6 +23,8 @@ import type {
   ScriptGroup_Serialize,
   ScriptInput_Deserialize,
   TerminalEnvironment_Serialize,
+  ToastActionInput,
+  ToastInput,
 } from '@quadflow/plugin-api'
 import { createCollection, launchAgent, type Collection } from '@quadflow/plugin-kit'
 import { AUTO_FIX, MAX_RUNS, OUTPUT_TAIL } from './constants'
@@ -202,7 +204,13 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
   const patchRun = (id: string, patch: Partial<Run>) =>
     runsStore.setState((s) => ({ runs: s.runs.map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
   const getRun = (id: string) => runsStore.getState().runs.find((r) => r.id === id)
-  const toastError = (title: string, e: unknown) => ctx.notifications.toast({ kind: 'error', title, body: errText(e) })
+  const toastError = (title: string, e: unknown, extra: Partial<ToastInput> = {}) =>
+    ctx.notifications.toast({ kind: 'error', title, body: errText(e), duration: 8000, ...extra })
+  /** Toast buttons for a run target: show the output panel, and run it again when it is a saved script. */
+  const runActions = (t: RunTarget): ToastActionInput[] => [
+    { label: 'Show output', command: 'scripts/open', icon: 'terminal', primary: true },
+    ...(t.type === 'saved' ? [{ label: 'Run again', command: 'scripts/run-script', args: { scriptId: t.script.id }, icon: 'refresh' }] : []),
+  ]
 
   async function reloadDetected() {
     const root = ctx.project.current()?.root ?? null
@@ -226,7 +234,15 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
     try {
       const list = detect ? await ctx.data.scripts.environments.detect() : await ctx.data.scripts.environments.list()
       env.setState({ list })
-      if (detect) ctx.notifications.toast({ kind: 'success', title: `${list.filter((e) => e.available).length} terminal environments found` })
+      if (detect) {
+        const n = list.filter((e) => e.available).length
+        ctx.notifications.toast({
+          kind: 'success',
+          title: `${n} terminal environments found`,
+          subtitle: list.filter((e) => e.available).map((e) => e.name).slice(0, 4).join(', ') || undefined,
+          icon: 'terminal',
+        })
+      }
     } catch (e) {
       if (detect) toastError('Could not detect environments', e)
       else ctx.log.warn('environments.list failed:', e)
@@ -410,7 +426,7 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
     } catch (e) {
       patchRun(run.id, { status: 'failed', error: errText(e) })
       inner.resolveExit(null)
-      toastError(`Cannot run "${t.script.name}"`, e)
+      toastError(`Cannot run "${t.script.name}"`, e, { subtitle: t.script.command, actions: runActions(t) })
       return getRun(run.id) ?? null
     }
 
@@ -431,7 +447,10 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
       const p = await prepare(t, root, false)
       await ctx.terminals.spawn({ ...p.spawn, initCommands: p.lines, placement: 'split-active', title: t.script.name })
     } catch (e) {
-      toastError(`Cannot run "${t.script.name}"`, e)
+      toastError(`Cannot run "${t.script.name}"`, e, {
+        subtitle: t.script.command,
+        ...(t.type === 'saved' ? { actions: [{ label: 'Run again', command: 'scripts/run-script', args: { scriptId: t.script.id }, icon: 'refresh', primary: true }] } : {}),
+      })
     }
   }
 
@@ -450,7 +469,12 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
     const byId = new Map(scripts.use.getState().items.map((s) => [s.id, s]))
     const members = [...(group.members ?? [])].sort((a, b) => a.order - b.order)
     const missing = members.filter((m) => !byId.has(m.scriptId)).length
-    if (missing) ctx.notifications.toast({ kind: 'warning', title: `${group.name}: ${missing} missing script(s) skipped` })
+    if (missing)
+      ctx.notifications.toast({
+        kind: 'warning',
+        title: `${group.name}: ${missing} missing script(s) skipped`,
+        actions: [{ label: 'Open Scripts', command: 'scripts/open', icon: 'terminal' }],
+      })
     const targets = members.flatMap((m) => {
       const s = byId.get(m.scriptId)
       return s ? [{ m, t: { type: 'saved', script: s } as RunTarget }] : []
@@ -462,7 +486,17 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
         const code = await waitExit(r.id)
         const after = getRun(r.id)
         if (after?.status === 'stopped' || (code !== null && code !== 0)) {
-          ctx.notifications.toast({ kind: 'warning', title: `${group.name} stopped`, body: `"${r.label}" did not finish successfully.` })
+          ctx.notifications.toast({
+            kind: 'error',
+            title: `${group.name} stopped`,
+            subtitle: code !== null && code !== 0 ? `${r.label} · exit code ${code}` : r.label,
+            body: `"${r.label}" did not finish successfully.`,
+            actions: [
+              { label: 'Show output', command: 'scripts/open', icon: 'terminal', primary: true },
+              { label: 'Run again', command: 'scripts/run-script', args: { groupId: group.id }, icon: 'refresh' },
+            ],
+            duration: 8000,
+          })
           return
         }
       }
@@ -553,7 +587,12 @@ export function scriptsModel(ctx: PluginContext): ScriptsModel {
 
   async function runWithAutoFix(t: RunTarget) {
     if (autoFix.getState().active) {
-      ctx.notifications.toast({ kind: 'warning', title: 'Auto-fix is already running' })
+      ctx.notifications.toast({
+        kind: 'warning',
+        title: 'Auto-fix is already running',
+        subtitle: autoFix.getState().label || undefined,
+        actions: [{ label: 'Show progress', command: 'scripts/open', icon: 'eye' }],
+      })
       return
     }
     autoFixStopped = false

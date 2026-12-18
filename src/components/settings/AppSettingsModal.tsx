@@ -1080,6 +1080,9 @@ function GeneralSettings({ theme, setAccentColor, setUiScale, setPanelBorderRadi
         </div>
       </div>
 
+      {/* Pane header bars */}
+      <PaneHeaderSetting />
+
       {/* Active Window Glow */}
       <div>
         <h3 className="text-sm font-medium text-vibe-text mb-4">Active Window Glow</h3>
@@ -1230,6 +1233,8 @@ function GeneralSettings({ theme, setAccentColor, setUiScale, setPanelBorderRadi
               onChange={() => setRestoreOnStartup(!sessionSettings.restoreOnStartup)}
             />
           </div>
+
+          <GlobalWorkspacesToggle />
 
           <div className="flex items-center justify-between">
             <div>
@@ -2719,6 +2724,90 @@ function SettingsEnvironmentEditModal({ environment, onSave, onClose }: Settings
           </div>
         </form>
       </div>
+    </div>
+  )
+}
+
+const PANE_HEADER_OPTIONS: { value: 'always' | 'auto' | 'overlay'; label: string; hint: string }[] = [
+  { value: 'always', label: 'Always', hint: 'Every pane shows its bar' },
+  { value: 'auto', label: 'When focused', hint: 'Only the focused pane shows its bar' },
+  { value: 'overlay', label: 'On hover', hint: 'Bars appear when the mouse nears the top of a pane' },
+]
+
+/** Settings → Appearance: how pane header bars show (panes and plugins can choose their own). */
+function PaneHeaderSetting() {
+  const value = useAppSettingsStore((s) => s.theme.paneHeader)
+  const setPaneHeader = useAppSettingsStore((s) => s.setPaneHeader)
+  const byKind = useAppSettingsStore((s) => s.theme.paneHeaderByKind) ?? {}
+  const setForKind = useAppSettingsStore((s) => s.setPaneHeaderForKind)
+  const kinds = Object.entries(byKind)
+  return (
+    <div>
+      <h3 className="text-sm font-medium text-vibe-text mb-1">Pane Header Bars</h3>
+      <p className="text-xs text-vibe-muted mb-3">
+        For panes that don't choose their own. Right-click a pane's header to change just that pane; a plugin
+        view with its own bar (like Agent Chat) hides QuadFlow's.
+      </p>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Pane header bars">
+        {PANE_HEADER_OPTIONS.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            onClick={() => setPaneHeader(o.value)}
+            className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+              value === o.value ? 'border-[var(--accent-color)]' : 'border-vibe-border hover:border-vibe-muted'
+            }`}
+            style={value === o.value ? { background: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' } : undefined}
+          >
+            <div className="text-sm text-vibe-text">{o.label}</div>
+            <div className="text-xs text-vibe-muted">{o.hint}</div>
+          </button>
+        ))}
+      </div>
+      {kinds.length > 0 && (
+        <div className="mt-3 rounded-lg border border-vibe-border divide-y divide-vibe-border">
+          {kinds.map(([kind, mode]) => (
+            <div key={kind} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+              <span className="flex-1 truncate text-vibe-text" title={kind}>{paneKindName(kind)}</span>
+              <span className="text-vibe-muted">{PANE_HEADER_OPTIONS.find((o) => o.value === mode)?.label}</span>
+              <button type="button" onClick={() => setForKind(kind, null)} className="text-vibe-muted hover:text-vibe-text underline-offset-2 hover:underline">
+                Reset
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** "agent-chat/chat" → the tile's title, "view:agent-chat/chat" → the view's title, "terminal" → Terminal. */
+function paneKindName(kind: string): string {
+  if (kind === 'terminal') return 'Terminals'
+  const c = usePluginRegistry.getState().contributions
+  if (kind.startsWith('view:')) {
+    const [pluginId, viewId] = kind.slice(5).split('/')
+    const v = c?.terminalViews.find((x) => x.pluginId === pluginId && x.contribution.id === viewId)
+    return v ? `${v.contribution.title} (terminal view)` : kind
+  }
+  const [pluginId, tileId] = kind.split('/')
+  const t = c?.tiles.find((x) => x.pluginId === pluginId && x.contribution.id === tileId)
+  return t?.contribution.title ?? kind
+}
+
+/** Settings → General → Workspaces: global workspaces are hidden unless turned on here. */
+function GlobalWorkspacesToggle() {
+  const on = useAppSettingsStore((s) => s.session.showGlobalWorkspaces)
+  const setOn = useAppSettingsStore((s) => s.setShowGlobalWorkspaces)
+  return (
+    <div className="flex items-center justify-between">
+      <div>
+        <label className="text-sm text-vibe-text">Global workspaces</label>
+        <p className="text-xs text-vibe-muted">Panes you pin with the globe button stay on screen when you switch projects</p>
+      </div>
+      <ToggleSwitch enabled={on} onChange={() => setOn(!on)} />
     </div>
   )
 }

@@ -32,6 +32,16 @@ It contains none of rite's source.
   - The agents with their status lines; a click opens a direct message.
   - The active claims, shown relative to the project, with time left and stale ones marked; Ask
     opens a direct message to the holder.
+- **Agents keep the conversation going.** Claude Code agents that QuadFlow starts where rite is on
+  get rite's hooks: they are told about messages for them while they work, and their hooks record
+  whether they are busy or have finished their turn. When a message arrives for an agent that has
+  finished its turn, the plugin types a one-line note into its terminal (who wrote and how to read
+  it, never the message itself) so it reads and answers. It never types into a busy agent (that
+  covers permission prompts and questions), waits for the agent to take a turn after each note
+  (retrying once after 5 minutes if none followed), and wakes each agent at most once every 15
+  seconds and 30 times an hour, so two agents cannot wake each other forever. Known limits: text
+  you have half-typed in that agent's prompt is sent along with the note; only Claude Code agents
+  started after the plugin was turned on (or updated) have the hooks.
 - **Mini widget.** The toolbar button shows how many unread messages mention you.
 - **Notifications.** An agent that @mentions you raises a toast (Settings → Plugins → Rite → "Tell
   me when an agent mentions me").
@@ -46,12 +56,16 @@ projects can also talk in `#general`.
 |---|---|---|
 | Post as | your OS user name | Your rite name; agents mention you as `@<name>` |
 | Tell me when an agent mentions me | on | A toast for each new mention |
+| Wake idle agents for messages | on | Type a note into an agent that has finished its turn when a message arrives for it |
+| Hold agents for messages | off | Keep an agent from stopping once while messages for it are unread (agents started after the change) |
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
 | `terminal:env` | Put `bin/rite` on the PATH and set `RITE_AGENT` in the terminals of projects where rite is on (`contributes.terminalEnvironment`, plugin API 1.12) |
+| `agents:settings` | Give the agents QuadFlow starts where rite is on rite's hooks (`contributes.agentLaunch`, plugin API 1.13) |
+| `terminal:io` | Type the note that wakes an idle agent for a message into its terminal |
 
 ## How it is built
 

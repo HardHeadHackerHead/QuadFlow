@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="owl-bg" x2="30%" y2="100%"><stop stop-color="#f4ae46"/><stop offset="1" stop-color="#71301b"/></linearGradient></defs>
+<path fill="url(#owl-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#50242a" d="M8 41L10 15 32 22 54 15 56 41Q54 55 32 59Q10 55 8 41"/>
+<path fill="#c37336" d="M11 37Q10 14 32 26Q54 14 53 37L45 48 32 57 19 48Z"/>
+<circle fill="#fff0bf" stroke="#271d31" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" cx="21" cy="34" r="10.5"/>
+<circle fill="#fff0bf" stroke="#271d31" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" cx="43" cy="34" r="10.5"/>
+<circle fill="#271d31" cx="23" cy="34" r="4"/>
+<circle fill="#271d31" cx="41" cy="34" r="4"/>
+<path fill="#ffbb23" stroke="#50242a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M26 41L32 37 38 41 32 49Z"/>
+<path fill="#271d31" d="M17 14H47V24Q32 19 17 24Z"/>
+<path fill="#403350" stroke="#201933" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12L32 4 59 12 32 20Z"/>
+<path fill="none" stroke="#ffda62" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M32 12L54 15V27"/>
+<circle fill="#ffda62" cx="54" cy="27" r="3"/>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="duchess-bg" x2="30%" y2="100%"><stop stop-color="#bb68eb"/><stop offset="1" stop-color="#42104f"/></linearGradient></defs>
+<path fill="url(#duchess-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#351330" d="M9 64Q11 44 32 44Q53 44 55 64"/>
+<path fill="#fff4e6" stroke="#49163d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M32 55Q23 56 21 50Q11 52 12 42Q4 39 10 31L32 39 54 31Q60 39 52 42Q53 52 43 50Q41 56 32 55Z"/>
+<path fill="#ffcf69" stroke="#49163d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M16 22H48Q50 42 32 49Q14 42 16 22Z"/>
+<path fill="#49163d" d="M17 27L29 30Q24 37 17 27M47 27L35 30Q40 37 47 27M26 39Q31 34 34 39Z"/>
+<path fill="#ffcd43" stroke="#49163d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M17 23L12 9 24 16 32 5 40 16 52 9 47 23Z"/>
+<circle fill="#ffed98" cx="32" cy="6" r="4"/>
+<path fill="#ab226a" d="M27 18L32 13 37 18 32 23Z"/>
+<path fill="#e55092" stroke="#49163d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M39 58L30 40Q45 30 58 44Z"/>
+<path fill="none" stroke="#ffe381" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M39 54L38 39M41 54L51 41"/>
+</svg>

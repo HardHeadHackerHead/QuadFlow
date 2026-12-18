@@ -1,0 +1,174 @@
+{
+  "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
+  "id": "railway",
+  "name": "Railway",
+  "version": "0.2.0",
+  "description": "Your Railway projects in a tile: service status, deployments, live logs, variables, domains and metrics. Redeploy, restart or roll back, get told when a deploy fails, and hand a failed build to a coding agent.",
+  "author": {
+    "name": "QuadFlow"
+  },
+  "license": "AGPL-3.0-only",
+  "icon": "assets/icon.svg",
+  "category": "development",
+  "apiVersion": "^1.13.0",
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "ui": {
+    "entry": "dist/index.js",
+    "style": "dist/index.css"
+  },
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {
+    "tiles": [
+      {
+        "id": "railway",
+        "title": "Railway",
+        "description": "Railway projects, services, deployments, logs, variables, domains and metrics.",
+        "icon": "assets/icon.svg",
+        "category": "development",
+        "modes": [
+          "pane",
+          "flyout"
+        ],
+        "instanceMultiple": false,
+        "templateable": true,
+        "miniWidget": true,
+        "flyout": {
+          "defaultSize": [
+            760,
+            640
+          ]
+        },
+        "defaultToolConfig": {
+          "color": "#a855f7"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Railway: Open",
+        "category": "Railway",
+        "keywords": [
+          "railway",
+          "deploy",
+          "hosting"
+        ]
+      },
+      {
+        "id": "open-linked",
+        "title": "Railway: Open This Project's Services",
+        "category": "Railway",
+        "keywords": [
+          "railway",
+          "linked"
+        ],
+        "when": "project"
+      },
+      {
+        "id": "open-failing",
+        "title": "Railway: Show Failing Deploy",
+        "category": "Railway",
+        "keywords": [
+          "railway",
+          "failed",
+          "crashed"
+        ]
+      },
+      {
+        "id": "fix-failing",
+        "title": "Railway: Fix Failing Deploy with an Agent",
+        "category": "Railway",
+        "keywords": [
+          "railway",
+          "fix",
+          "agent",
+          "build"
+        ],
+        "when": "project"
+      },
+      {
+        "id": "open-dashboard",
+        "title": "Railway: Open Dashboard in Browser",
+        "category": "Railway",
+        "keywords": [
+          "railway",
+          "dashboard",
+          "browser"
+        ]
+      },
+      {
+        "id": "refresh",
+        "title": "Railway: Refresh",
+        "category": "Railway",
+        "keywords": [
+          "railway",
+          "status"
+        ]
+      },
+      {
+        "id": "open-at",
+        "title": "Railway: Open at",
+        "category": "Railway",
+        "palette": false
+      }
+    ],
+    "paletteProviders": [
+      {
+        "id": "railway",
+        "title": "Railway"
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "watch": {
+          "type": "string",
+          "enum": [
+            "linked",
+            "all",
+            "off"
+          ],
+          "default": "linked",
+          "title": "Watch deploys",
+          "description": "Which projects QuadFlow checks in the background: the Railway project linked to the open QuadFlow project (1 request per check), all your projects (1 request per project; at most every 5 minutes), or none."
+        },
+        "pollSeconds": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 3600,
+          "default": 60,
+          "title": "Check every (seconds)",
+          "description": "How often the watched projects are checked."
+        },
+        "notifyOnFailure": {
+          "type": "boolean",
+          "default": true,
+          "title": "Tell me when a deploy fails",
+          "description": "A notification when a watched deployment fails or crashes."
+        },
+        "staleDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 365,
+          "default": 7,
+          "title": "Forget failures after (days)",
+          "description": "A failed deploy older than this stops counting as failing (no red badge, no failing list) until the service deploys again. 0 = never."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "permissions": [
+    "network:backboard.railway.com",
+    "secrets",
+    "shell:open-external",
+    "clipboard:write",
+    "agents:launch"
+  ]
+}

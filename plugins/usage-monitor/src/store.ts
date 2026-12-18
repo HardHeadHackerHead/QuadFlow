@@ -15,6 +15,7 @@ import {
   maxPercent,
   newlyCritical,
   normalizeSettings,
+  resetLabel,
   type ProviderUsage,
   type UsageMonitorSettings,
   type UsageProvider,
@@ -136,10 +137,16 @@ async function refreshProvider(ctx: PluginContext, p: UsageProvider, force: bool
     })
     const crossed = newlyCritical(prev, snapshot, settings.criticalThreshold)
     if (crossed.length > 0) {
+      const top = crossed.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a))
       ctx.notifications.toast({
+        id: `usage-high:${p.id}`,
         kind: 'warning',
         title: `${p.name} usage is high`,
+        subtitle: resetLabel(top) ?? undefined,
         body: crossed.map((w) => `${w.label}: ${Math.round(w.usedPercent)}% used`).join('\n'),
+        progress: Math.min(1, Math.max(0, top.usedPercent / 100)),
+        actions: [{ label: 'Open Usage Monitor', command: 'usage-monitor/open', icon: 'eye', primary: true }],
+        duration: 8000,
       })
     }
   } catch (e) {

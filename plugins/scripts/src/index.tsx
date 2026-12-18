@@ -39,7 +39,13 @@ async function runScript(ctx: PluginContext, args?: JsonValue) {
     reveal(ctx)
     await m.start({ type: 'saved', script: s })
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not run the script', body: e instanceof Error ? e.message : String(e) })
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Could not run the script',
+      body: e instanceof Error ? e.message : String(e),
+      actions: [{ label: 'Open Scripts', command: 'scripts/open', icon: 'terminal', primary: true }],
+      duration: 8000,
+    })
   }
 }
 
@@ -84,7 +90,11 @@ export default definePlugin({
     },
     'stop-all': async (ctx) => {
       const n = await scriptsModel(ctx).stopAll()
-      ctx.notifications.toast({ kind: 'info', title: n === 0 ? 'No script is running' : `Stopped ${n} script(s)` })
+      ctx.notifications.toast(
+        n === 0
+          ? { kind: 'info', title: 'No script is running' }
+          : { kind: 'success', title: `Stopped ${n} script(s)`, icon: 'pause', actions: [{ label: 'Show output', command: 'scripts/open', icon: 'terminal' }] },
+      )
     },
     'run-script': (ctx, args) => runScript(ctx, args),
     open: (ctx) => reveal(ctx),

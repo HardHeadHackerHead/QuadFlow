@@ -30,7 +30,14 @@ async function newProject(ctx: PluginContext) {
     const p = await discoveryModel(ctx).create(title.trim())
     await openProjects(ctx, p.id)
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not create the project', body: e instanceof Error ? e.message : String(e) })
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Could not create the project',
+      subtitle: title.trim(),
+      body: e instanceof Error ? e.message : String(e),
+      duration: 8000,
+      actions: [{ label: 'Try again', command: 'discovery/new-project', icon: 'refresh', primary: true }],
+    })
   }
 }
 

@@ -94,7 +94,7 @@ export function SearchTile({ ctx, mode: tileMode, instance, setState, visible }:
     try {
       await ctx.agents.launch({ providerId: hit.providerId, resumeSessionId: hit.sessionId, placement: 'split-active' })
     } catch (e) {
-      ctx.notifications.toast({ kind: 'error', title: 'Could not resume the session', body: errorText(e) })
+      ctx.notifications.toast({ kind: 'error', title: 'Could not resume the session', subtitle: `${providerName(hit.providerId)}${projectLabel(hit.project) ? ` · ${projectLabel(hit.project)}` : ''}`, body: errorText(e) })
     }
   }
 
@@ -107,7 +107,7 @@ export function SearchTile({ ctx, mode: tileMode, instance, setState, visible }:
     try {
       await ctx.agents.launch({ providerId: p.id, prompt: text, autoSubmit: false, placement: 'split-active' })
     } catch (e) {
-      ctx.notifications.toast({ kind: 'error', title: 'Could not start the agent', body: errorText(e) })
+      ctx.notifications.toast({ kind: 'error', title: 'Could not start the agent', subtitle: p.displayName, body: errorText(e) })
     }
   }
 

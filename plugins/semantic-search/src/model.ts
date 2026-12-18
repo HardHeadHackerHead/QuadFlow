@@ -198,7 +198,7 @@ export class SemanticModel {
         const dl = p as unknown as DownloadState
         this.store.setState({ download: dl.done && !dl.error ? null : dl })
         if (dl.done) {
-          if (dl.error) this.ctx.notifications.toast({ kind: 'error', title: 'Model download failed', body: dl.error })
+          if (dl.error) this.ctx.notifications.toast({ kind: 'error', title: 'Model download failed', subtitle: dl.file ? `${dl.modelId} · ${dl.file}` : dl.modelId, body: dl.error, duration: 8000 })
           void this.refresh()
         }
       }),

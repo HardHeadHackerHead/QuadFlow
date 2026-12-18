@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { AnchoredMenu } from '../common/TopLayer'
 import { ToolInstance, ToolConfig } from '../../types'
 import { useToolStore } from '../../stores/toolStore'
 import { useTerminalStore } from '../../stores/terminalStore'
@@ -7,6 +8,9 @@ import { useGlobalWorkspaceStore } from '../../stores/globalWorkspaceStore'
 import { removeTerminalPreservingLocked } from '../../lib/layoutUtils'
 import { ToolIcon, contributionLabel } from '../../plugins/tools'
 import TileDecorations from '../layout/TileDecorations'
+import { kindDefaultHeaderMode, kindHeaderMode, setKindHeaderMode, setUserHeaderMode, toolPaneKind, userHeaderMode } from '../../lib/paneLayout'
+import { useAppSettingsStore } from '../../stores/appSettingsStore'
+import { HeaderModeMenu } from '../layout/HeaderModeMenu'
 
 interface ToolTileToolbarProps {
   instance: ToolInstance
@@ -97,6 +101,12 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
 
   const isGlobal = instance.scope === 'global'
   const [showPinMenu, setShowPinMenu] = useState(false)
+  const pinBtnRef = useRef<HTMLButtonElement>(null)
+  const closePinMenu = useCallback(() => setShowPinMenu(false), [])
+  const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number } | null>(null)
+  useAppSettingsStore((s) => s.theme.paneHeaderByKind) // re-render when a kind's choice changes
+  const showGlobalWorkspaces = useAppSettingsStore((s) => s.session.showGlobalWorkspaces)
+  const paneKind = toolPaneKind(config)
   const workspacesList = useGlobalWorkspaceStore(s => s.workspaces)
 
   // Strip from project tree, then pin into the chosen workspace.
@@ -147,10 +157,15 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
   // Return a native element - react-mosaic will wrap with connectDragSource
   return (
     <div
-      className={`flex items-center justify-between gap-2 px-2 py-1.5 bg-vibe-surface border-b select-none ${
+      className={`flex items-center justify-between gap-2 px-2 py-1.5 bg-vibe-surface border-b select-none ${headerMenu ? 'qf-header-menu-open ' : ''}${
         instance.isLocked ? 'cursor-not-allowed border-amber-500/50' : 'cursor-grab active:cursor-grabbing border-vibe-border'
       }`}
       onClick={handleFocus}
+      onContextMenu={isGlobal ? undefined : (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setHeaderMenu({ x: e.clientX, y: e.clientY })
+      }}
       onMouseDown={(e) => {
         if (instance.isLocked) return
         if ((e.target as HTMLElement).closest('button')) return
@@ -216,10 +231,12 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
           </svg>
         </button>
 
-        {/* Pin to / unpin from a global workspace */}
+        {/* Pin to / unpin from a global workspace (when that feature is on) */}
+        {showGlobalWorkspaces && (
         <div className="relative">
           <button
-            onClick={handleClickPin}
+            ref={pinBtnRef}
+              onClick={handleClickPin}
             className={`p-1 rounded transition-colors ${
               isGlobal
                 ? 'text-cyan-300 bg-cyan-500/25 hover:bg-cyan-500/40 ring-1 ring-cyan-400/50'
@@ -244,12 +261,7 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
             )}
           </button>
           {showPinMenu && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowPinMenu(false)} />
-              <div
-                className="absolute right-0 top-full mt-1 z-50 min-w-[180px] bg-vibe-surface border border-vibe-border rounded shadow-lg py-1"
-                onClick={(e) => e.stopPropagation()}
-              >
+            <AnchoredMenu anchor={pinBtnRef} onClose={closePinMenu} className="min-w-[180px] bg-vibe-surface border border-vibe-border rounded-lg shadow-xl py-1">
                 <div className="px-3 py-1 text-xs text-vibe-muted uppercase tracking-wide">
                   Pin to workspace
                 </div>
@@ -269,10 +281,10 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
                 >
                   + New workspace…
                 </button>
-              </div>
-            </>
+              </AnchoredMenu>
           )}
         </div>
+        )}
 
         {/* Lock button */}
         <button
@@ -321,6 +333,19 @@ export default function ToolTileToolbar({ instance, config, onPaneDragStart }: T
           </svg>
         </button>
       </div>
+
+      {headerMenu && (
+        <HeaderModeMenu
+          at={headerMenu}
+          kindLabel={paneKind.label}
+          paneMode={userHeaderMode(instance)}
+          kindMode={kindHeaderMode(paneKind)}
+          kindDefault={kindDefaultHeaderMode(paneKind)}
+          onPane={(mode) => { setHeaderMenu(null); setUserHeaderMode(instance, mode) }}
+          onKind={(mode) => { setHeaderMenu(null); setKindHeaderMode(paneKind, mode) }}
+          onClose={() => setHeaderMenu(null)}
+        />
+      )}
     </div>
   )
 }

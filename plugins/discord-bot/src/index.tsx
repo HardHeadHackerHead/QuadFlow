@@ -28,15 +28,26 @@ async function toggleShare(ctx: PluginContext, args?: JsonValue) {
   if (!a) return
   const model = discordModel(ctx)
   const sharing = !model.isMirrored(a.terminalId)
+  const again = { command: 'discord-bot/toggle-share', args: { terminalId: a.terminalId, title: a.title } }
+  const open = { label: 'Open Discord Bot', command: 'discord-bot/open' }
+  const rich = ctx.api.has('notifications.dismissToast')
   try {
     await model.toggle(a.terminalId, a.title)
-    ctx.notifications.toast({ kind: 'success', title: sharing ? 'Sharing terminal to Discord' : 'Stopped sharing on Discord' })
+    ctx.notifications.toast({
+      kind: 'success',
+      title: sharing ? 'Sharing terminal to Discord' : 'Stopped sharing on Discord',
+      subtitle: a.title,
+      // Undo: the same command flips it back.
+      actions: [{ ...again, label: sharing ? 'Stop sharing' : 'Share again', icon: sharing ? 'close' : 'play' }],
+    })
   } catch (e) {
     ctx.notifications.toast({
       kind: 'error',
       title: 'Discord share failed',
+      subtitle: a.title,
       body: e instanceof Error ? e.message : String(e),
-      action: { label: 'Open Discord Bot', command: 'discord-bot/open' },
+      duration: 8000,
+      ...(rich ? { actions: [{ ...again, label: 'Retry', icon: 'refresh', primary: true }, { ...open, icon: 'settings' }] } : { action: open }),
     })
   }
 }

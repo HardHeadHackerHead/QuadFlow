@@ -26,12 +26,29 @@ async function dryRun(ctx: PluginContext) {
   }
   const config = await ctx.data.ship.configGet().catch(() => null)
   if (!config) {
-    ctx.notifications.toast({ kind: 'warning', title: 'No ship pipeline', body: 'Configure one in the Ship tool first.', action: { label: 'Open Ship', command: 'ship/open' } })
+    const open = { label: 'Open Ship', command: 'ship/open' }
+    ctx.notifications.toast({
+      kind: 'warning',
+      title: 'No ship pipeline',
+      body: 'Configure one in the Ship tool first.',
+      // Rich hosts (API 1.14) get both ways to set it up; older ones the single button.
+      ...(ctx.api.has('notifications.dismissToast')
+        ? { actions: [{ ...open, icon: 'ship', primary: true }, { label: 'Set up with an agent', command: 'ship/configure', icon: 'terminal' }] }
+        : { action: open }),
+    })
     return
   }
   await openShip(ctx)
   const run = await shipModel(ctx).run(config.versionFiles.length > 0 ? 'patch' : 'deploy', { dryRun: true })
-  if (run) ctx.notifications.toast({ kind: 'info', title: `Dry run: ${run.phases.length} phases`, body: `v${run.version}` })
+  if (run)
+    ctx.notifications.toast({
+      kind: 'info',
+      icon: 'ship',
+      title: `Dry run: ${run.phases.length} phases`,
+      subtitle: `v${run.version} · nothing was changed`,
+      // Older hosts show no subtitle: the version goes in the body there.
+      body: ctx.api.has('notifications.dismissToast') ? undefined : `v${run.version}`,
+    })
 }
 
 async function searchRuns(query: string, ctx: PluginContext): Promise<PaletteItem[]> {

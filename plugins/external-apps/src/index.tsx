@@ -8,7 +8,8 @@
  *  - toolbar item `link` → command `activate-link`: focus the linked window or
  *    launch/focus the linked program; an unlinked button opens the tile to
  *    choose its target;
- *  - commands `embed-window`, `detach-all`, `reset-links`;
+ *  - commands `embed-window`, `detach-all`, `reset-links`, `relink` ({ toolConfigId }:
+ *    choose a new target for one toolbar button; used by toast buttons);
  *  - settings `dropToEmbed` / `dropRequiresHotkey`: drag a window onto
  *    QuadFlow (holding Ctrl+Shift) to embed it in a new tile.
  *
@@ -55,14 +56,30 @@ async function activateLink(ctx: PluginContext, args?: JsonValue) {
         ctx.notifications.toast({
           kind: 'warning',
           title: `${target.processName} is not running`,
+          subtitle: target.windowTitle || undefined,
           body: 'Run “External Apps: Reset Toolbar Links” to link the button to another window.',
+          actions: [
+            { label: 'Try again', command: 'external-apps/activate-link', args: { toolConfigId: id }, icon: 'refresh', primary: true },
+            { label: 'Link another window', command: 'external-apps/relink', args: { toolConfigId: id }, icon: 'edit' },
+          ],
+          duration: 8000,
         })
       }
     } else {
       await model.launch(`link:${id}`, target)
     }
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: target.kind === 'app' ? `Could not launch ${exeName(target.path)}` : 'Could not focus the window', body: errorText(e) })
+    ctx.notifications.toast({
+      kind: 'error',
+      title: target.kind === 'app' ? `Could not launch ${exeName(target.path)}` : 'Could not focus the window',
+      subtitle: target.kind === 'app' ? target.path : target.windowTitle || target.processName,
+      body: errorText(e),
+      actions: [
+        { label: 'Try again', command: 'external-apps/activate-link', args: { toolConfigId: id }, icon: 'refresh', primary: true },
+        { label: 'Change link', command: 'external-apps/relink', args: { toolConfigId: id }, icon: 'edit' },
+      ],
+      duration: 8000,
+    })
   }
 }
 
@@ -120,6 +137,10 @@ export default definePlugin({
   commands: {
     'activate-link': (ctx, args) => activateLink(ctx, args),
     'embed-window': (ctx) => openTile(ctx, {}),
+    relink: async (ctx, args) => {
+      const id = toolConfigIdOf(args)
+      if (id) await openTile(ctx, { setupFor: id })
+    },
     'detach-all': async (ctx) => {
       const model = externalAppsModel(ctx)
       await model.call('embed.detachAll')

@@ -1,0 +1,27 @@
+{
+  "name": "@quadflow-plugins/railway",
+  "version": "0.2.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p . && quadflow-plugin build --no-sidecar",
+    "dev": "quadflow-plugin dev",
+    "typecheck": "tsc -p .",
+    "test": "node --test --experimental-strip-types --no-warnings test/*.test.ts",
+    "check:schema": "node scripts/check-schema.mjs",
+    "pack": "quadflow-plugin pack"
+  },
+  "devDependencies": {
+    "@quadflow/plugin-build": "*"
+  },
+  "peerDependencies": {
+    "@quadflow/plugin-api": "*",
+    "@quadflow/ui": "*",
+    "react": "^18.3.1",
+    "zustand": "^5.0.3"
+  },
+  "quadflow": {
+    "bundle": "none"
+  }
+}

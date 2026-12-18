@@ -25,7 +25,13 @@ async function newConversation(ctx: PluginContext) {
     const c = await chatModel(ctx).createConversation({ title: 'New Conversation' })
     await openChat(ctx, c.id)
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not create a conversation', body: errorMessage(e) })
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'Could not create a conversation',
+      body: errorMessage(e),
+      actions: [{ label: 'Retry', command: 'chat/new-conversation', icon: 'refresh', primary: true }],
+      duration: 8000,
+    })
   }
 }
 

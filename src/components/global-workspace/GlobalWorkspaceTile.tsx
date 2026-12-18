@@ -11,6 +11,9 @@ import { useDragPreviewStore } from '../../stores/dragPreviewStore'
 import { useTerminalStore } from '../../stores/terminalStore'
 import { removeTerminalPreservingLocked, dedupeTreeLeaves } from '../../lib/layoutUtils'
 import { isTileTool } from '../../types'
+import { paneHeaderClasses, paneHeaderMode, terminalHeaderMode } from '../../lib/paneLayout'
+import { useAppSettingsStore } from '../../stores/appSettingsStore'
+import { usePluginRegistry } from '../../plugins/registry'
 import ToolTileContent from '../tools/ToolTileContent'
 import ToolTileToolbar from '../tools/ToolTileToolbar'
 import TerminalTileContent from '../layout/TerminalTileContent'
@@ -42,6 +45,10 @@ export default function GlobalWorkspaceTile({ workspaceId, path }: Props) {
   // terminal's scope flips between 'session' and 'global' — without this the
   // pin button wouldn't update its label/icon after a pin.
   const terminals = useTerminalStore(s => s.terminals)
+  const activeTerminalId = useTerminalStore(s => s.activeTerminalId)
+  const appPaneHeader = useAppSettingsStore(s => s.theme.paneHeader)
+  const paneHeaderByKind = useAppSettingsStore(s => s.theme.paneHeaderByKind)
+  const pluginContributions = usePluginRegistry(s => s.contributions)
   const isDragging = useDragPreviewStore(s => s.isDragging)
   const dragSource = useDragPreviewStore(s => s.dragSource)
 
@@ -77,10 +84,12 @@ export default function GlobalWorkspaceTile({ workspaceId, path }: Props) {
         const config = instance ? toolConfigs.get(instance.configId) : undefined
 
         if (!instance) return <div className="h-full w-full bg-vibe-bg" />
+        const headerMode = paneHeaderMode(instance, config)
 
         const classes = [
           'tool-mosaic-window',
           'global-tool-mosaic-window',
+          paneHeaderClasses(headerMode, activeTerminalId === id),
           instance.needsAttention ? 'needs-attention' : '',
           instance.isLocked ? 'locked-pane' : '',
         ].filter(Boolean).join(' ')
@@ -98,6 +107,7 @@ export default function GlobalWorkspaceTile({ workspaceId, path }: Props) {
             className={classes}
           >
             <div data-tool-id={id} data-global="true" data-workspace-id={workspaceId} className="h-full w-full">
+              {headerMode !== 'always' && <div className="qf-pane-hotzone" aria-hidden />}
               <ToolTileContent instance={instance} config={config} />
             </div>
           </MosaicWindow>
@@ -110,9 +120,11 @@ export default function GlobalWorkspaceTile({ workspaceId, path }: Props) {
       const terminal = terminals.get(id)
       if (!terminal) return <div className="h-full w-full bg-vibe-bg" />
 
+      const terminalHeader = terminalHeaderMode(terminal)
       const termClasses = [
         'terminal-mosaic-window',
         'global-tool-mosaic-window',
+        paneHeaderClasses(terminalHeader, activeTerminalId === id),
         terminal.needsAttention ? 'needs-attention' : '',
         terminal.isIdle ? 'is-idle' : '',
         terminal.isLocked ? 'locked-pane' : '',
@@ -131,12 +143,14 @@ export default function GlobalWorkspaceTile({ workspaceId, path }: Props) {
           className={termClasses}
         >
           <div data-terminal-id={id} data-global="true" data-workspace-id={workspaceId} className="h-full w-full">
+            {terminalHeader !== 'always' && <div className="qf-pane-hotzone" aria-hidden />}
             <TerminalTileContent terminal={terminal} />
           </div>
         </MosaicWindow>
       )
     },
-    [globalToolInstances, toolConfigs, terminals, handleInnerPaneDragStart, workspaceId],
+    // appPaneHeader / pluginContributions: the header modes read them
+    [globalToolInstances, toolConfigs, terminals, activeTerminalId, handleInnerPaneDragStart, workspaceId, appPaneHeader, paneHeaderByKind, pluginContributions],
   )
 
   // Cross-region drop: project mosaic tile dragged onto this workspace. We

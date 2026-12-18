@@ -78,6 +78,10 @@ export interface ThemeSettings {
   idleGlowColor: string // Color for idle terminal glow (default blue #3b82f6)
   idleTimeoutSeconds: number // Seconds before a terminal is considered idle (10-300, default 60)
   idleGlowEnabled: boolean // Whether idle glow is enabled (default true)
+  /** Header bars of panes that do not choose their own: always | auto (hidden while not focused) | overlay (on hover) */
+  paneHeader: 'always' | 'auto' | 'overlay'
+  /** The user's header mode per kind of pane (`<pluginId>/<tileId>`, `view:<plugin>/<view>`, `terminal`). */
+  paneHeaderByKind: Record<string, 'always' | 'auto' | 'overlay'>
 }
 
 // Editor settings (placeholder for future)
@@ -100,6 +104,8 @@ export interface SessionSettings {
   restoreOnStartup: boolean
   autoSaveEnabled: boolean
   autoSaveIntervalMs: number // milliseconds, 500-10000
+  /** Global workspaces (panes that stay when switching projects): hidden unless turned on. */
+  showGlobalWorkspaces: boolean
 }
 
 // File browser display mode
@@ -241,6 +247,9 @@ interface AppSettingsActions {
   setUiScale: (scale: number) => void
   setPanelBorderRadius: (radius: number) => void
   setPanelGap: (gap: number) => void
+  setPaneHeader: (mode: ThemeSettings['paneHeader']) => void
+  /** null clears the choice for that kind */
+  setPaneHeaderForKind: (kind: string, mode: ThemeSettings['paneHeader'] | null) => void
   setGlowIntensity: (intensity: GlowIntensity) => void
   setReduceMotion: (reduce: boolean) => void
   setAttentionGlowColor: (color: string) => void
@@ -271,6 +280,7 @@ interface AppSettingsActions {
   // Session settings
   setDefaultWorkingDirectory: (dir: string) => void
   setRestoreOnStartup: (enabled: boolean) => void
+  setShowGlobalWorkspaces: (show: boolean) => void
   setAutoSaveEnabled: (enabled: boolean) => void
   setAutoSaveInterval: (ms: number) => void
 
@@ -349,6 +359,8 @@ const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   idleGlowColor: '#3b82f6', // blue
   idleTimeoutSeconds: 60,
   idleGlowEnabled: true,
+  paneHeader: 'always',
+  paneHeaderByKind: {},
 }
 
 const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
@@ -368,6 +380,7 @@ const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   restoreOnStartup: true,
   autoSaveEnabled: true,
   autoSaveIntervalMs: 1000,
+  showGlobalWorkspaces: false,
 }
 
 const DEFAULT_AI_AGENT_SETTINGS: AIAgentSettings = {
@@ -725,6 +738,21 @@ export const useAppSettingsStore = create<AppSettingsStore>((set, get) => ({
     get().applyThemeToDOM()
   },
 
+  setPaneHeader: (mode) => {
+    set((state) => ({ theme: { ...state.theme, paneHeader: mode } }))
+    get().saveSettings()
+  },
+
+  setPaneHeaderForKind: (kind, mode) => {
+    set((state) => {
+      const byKind = { ...(state.theme.paneHeaderByKind ?? {}) }
+      if (mode) byKind[kind] = mode
+      else delete byKind[kind]
+      return { theme: { ...state.theme, paneHeaderByKind: byKind } }
+    })
+    get().saveSettings()
+  },
+
   setGlowIntensity: (intensity) => {
     set((state) => ({
       theme: { ...state.theme, glowIntensity: intensity }
@@ -924,6 +952,11 @@ export const useAppSettingsStore = create<AppSettingsStore>((set, get) => ({
     set((state) => ({
       session: { ...state.session, defaultWorkingDirectory: dir }
     }))
+    get().saveSettings()
+  },
+
+  setShowGlobalWorkspaces: (show) => {
+    set((state) => ({ session: { ...state.session, showGlobalWorkspaces: show } }))
     get().saveSettings()
   },
 

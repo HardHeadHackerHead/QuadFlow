@@ -78,20 +78,20 @@ export function ProjectsTile({ ctx }: TileProps) {
   const dismissCorrupt = () => setCorruptDismissed(true)
   const focusId = model.ui((s) => s.focusId)
 
-  const guard = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...a: A): Promise<R | undefined> => {
+  const guard = <A extends unknown[], R>(title: string, fn: (...a: A) => Promise<R>) => async (...a: A): Promise<R | undefined> => {
     try {
       return await fn(...a)
     } catch (e) {
-      ctx.notifications.toast({ kind: 'error', title: 'Projects', body: e instanceof Error ? e.message : String(e) })
+      ctx.notifications.toast({ kind: 'error', title, subtitle: 'Discovery projects', body: e instanceof Error ? e.message : String(e) })
       return undefined
     }
   }
-  const createProject = guard(model.create)
-  const updateProject = guard(model.update)
-  const deleteProject = guard(model.remove)
-  const addItem = guard(model.addItem)
-  const updateItem = guard(model.updateItem)
-  const deleteItem = guard(model.deleteItem)
+  const createProject = guard('Could not create the project', model.create)
+  const updateProject = guard('Could not save the project', model.update)
+  const deleteProject = guard('Could not delete the project', model.remove)
+  const addItem = guard('Could not add the item', model.addItem)
+  const updateItem = guard('Could not save the item', model.updateItem)
+  const deleteItem = guard('Could not delete the item', model.deleteItem)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState('')

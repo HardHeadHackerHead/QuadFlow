@@ -26,7 +26,15 @@ async function insight(ctx: PluginContext) {
   if (!model.store.getState().metrics) await model.scan()
   await model.requestLlmInsight()
   const err = model.store.getState().llmError
-  if (err) ctx.notifications.toast({ kind: 'error', title: 'AI insight unavailable', body: err })
+  if (err)
+    ctx.notifications.toast({
+      kind: 'error',
+      title: 'AI insight unavailable',
+      subtitle: ctx.project.current()?.name,
+      body: err,
+      actions: [{ label: 'Try again', command: 'code-quality/insight', icon: 'refresh', primary: true }],
+      duration: 8000,
+    })
 }
 
 export default definePlugin({

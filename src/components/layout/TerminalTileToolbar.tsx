@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { AnchoredMenu, TopLayer } from '../common/TopLayer'
 import type { AgentApprovalMode } from '../../generated/bindings'
 import { TerminalState } from '../../types'
 import { APPROVAL_MODE_INFO, providerColor, providerShortName, useProviderInfo } from '../../agents/providers'
@@ -18,6 +19,9 @@ import { runPluginCommand } from '../../plugins/commands'
 import StoredPromptsModal from '../terminal/StoredPromptsModal'
 import TerminalViewSwitcher from './TerminalViewSwitcher'
 import TileDecorations from './TileDecorations'
+import { kindDefaultHeaderMode, kindHeaderMode, setKindHeaderMode, setTerminalHeaderMode, terminalPaneKind, terminalUserHeaderMode } from '../../lib/paneLayout'
+import { useAppSettingsStore } from '../../stores/appSettingsStore'
+import { HeaderModeMenu } from './HeaderModeMenu'
 
 // Width breakpoints for progressive element hiding
 const BP_COMPACT = 350   // hide model badge, regen title, context usage
@@ -38,6 +42,10 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
     updateTerminal,
     toggleTerminalLock,
   } = useTerminalStore()
+  const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number } | null>(null)
+  useAppSettingsStore((s) => s.theme.paneHeaderByKind) // re-render when a kind's choice changes
+  const showGlobalWorkspaces = useAppSettingsStore((s) => s.session.showGlobalWorkspaces)
+  const paneKind = terminalPaneKind(terminal)
   const { popOutPanel, isFloating } = useFloatingWindowStore()
   const isActive = activeTerminalId === terminal.id
   const isPoppedOut = isFloating(terminal.id)
@@ -70,17 +78,11 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
     return () => ro.disconnect()
   }, [])
 
-  // Close overflow menu on outside click
-  useEffect(() => {
-    if (!overflowOpen) return
-    const handleClick = (e: MouseEvent) => {
-      if (overflowRef.current && !overflowRef.current.contains(e.target as Node)) {
-        setOverflowOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [overflowOpen])
+  // Menus are drawn in the top layer (above every pane); they close on outside clicks themselves
+  const overflowBtnRef = useRef<HTMLButtonElement>(null)
+  const pinBtnRef = useRef<HTMLButtonElement>(null)
+  const closeOverflow = useCallback(() => setOverflowOpen(false), [])
+  const closePinMenu = useCallback(() => setShowPinMenu(false), [])
 
   const showCompact = toolbarWidth > BP_COMPACT
   const showNarrow = toolbarWidth > BP_NARROW
@@ -266,8 +268,14 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
         terminal.isLocked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
       } ${
         terminal.isLocked ? 'border-amber-500/50' : (isActive ? 'border-vibe-primary' : 'border-vibe-border')
-      }`}
+      }${headerMenu ? ' qf-header-menu-open' : ''}`}
       onClick={handleFocus}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest('input')) return
+        e.preventDefault()
+        e.stopPropagation()
+        setHeaderMenu({ x: e.clientX, y: e.clientY })
+      }}
       onMouseDown={(e) => {
         if (terminal.isLocked) return
         if ((e.target as HTMLElement).closest('button')) return
@@ -392,6 +400,7 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
         {/* Overflow menu */}
         <div className="relative" ref={overflowRef}>
           <button
+            ref={overflowBtnRef}
             onClick={(e) => { e.stopPropagation(); setOverflowOpen(!overflowOpen) }}
             className={`p-1 rounded transition-colors ${
               overflowOpen
@@ -408,7 +417,7 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
           </button>
 
           {overflowOpen && (
-            <div className="absolute right-0 top-full mt-1 z-50 bg-vibe-surface border border-vibe-border rounded-lg shadow-xl py-1 min-w-[180px]">
+            <AnchoredMenu anchor={overflowBtnRef} onClose={closeOverflow} className="bg-vibe-surface border border-vibe-border rounded-lg shadow-xl py-1 min-w-[180px]">
               {/* Regenerate title */}
               <button
                 onClick={(e) => { handleRegenerateTitle(e); setOverflowOpen(false) }}
@@ -490,7 +499,8 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
                 {isPoppedOut ? 'Already floating' : 'Pop out'}
               </button>
 
-              {/* Pin to / unpin from a global workspace */}
+              {/* Pin to / unpin from a global workspace (when that feature is on) */}
+              {showGlobalWorkspaces && (
               <button
                 onClick={(e) => { handleClickPin(e); setOverflowOpen(false) }}
                 className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs transition-colors ${
@@ -514,6 +524,7 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
                 )}
                 {isGlobal ? 'Move to project workspace' : 'Pin to global workspace'}
               </button>
+              )}
 
               {/* Stored Prompts */}
               <button
@@ -566,14 +577,15 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
                   {c.contribution.title}
                 </button>
               ))}
-            </div>
+            </AnchoredMenu>
           )}
         </div>
 
         {/* Pin to / unpin from a global workspace — visible at non-narrow widths */}
-        {showNarrow && (
+        {showNarrow && showGlobalWorkspaces && (
           <div className="relative">
             <button
+              ref={pinBtnRef}
               onClick={handleClickPin}
               className={`p-1 rounded transition-colors ${
                 isGlobal
@@ -600,12 +612,7 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
               )}
             </button>
             {showPinMenu && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowPinMenu(false)} />
-                <div
-                  className="absolute right-0 top-full mt-1 z-50 min-w-[180px] bg-vibe-surface border border-vibe-border rounded shadow-lg py-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
+              <AnchoredMenu anchor={pinBtnRef} onClose={closePinMenu} className="min-w-[180px] bg-vibe-surface border border-vibe-border rounded-lg shadow-xl py-1">
                   <div className="px-3 py-1 text-xs text-vibe-muted uppercase tracking-wide">
                     Pin to workspace
                   </div>
@@ -625,8 +632,7 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
                   >
                     + New workspace…
                   </button>
-                </div>
-              </>
+                </AnchoredMenu>
             )}
           </div>
         )}
@@ -658,11 +664,25 @@ export default function TerminalTileToolbar({ terminal, onPaneDragStart }: Termi
         </button>
       </div>
     </div>
+    {headerMenu && (
+      <HeaderModeMenu
+        at={headerMenu}
+        kindLabel={paneKind.label}
+        paneMode={terminalUserHeaderMode(terminal)}
+        kindMode={kindHeaderMode(paneKind)}
+        kindDefault={kindDefaultHeaderMode(paneKind)}
+        onPane={(mode) => { setHeaderMenu(null); setTerminalHeaderMode(terminal, mode) }}
+        onKind={(mode) => { setHeaderMenu(null); setKindHeaderMode(paneKind, mode) }}
+        onClose={() => setHeaderMenu(null)}
+      />
+    )}
+    <TopLayer>
     <StoredPromptsModal
       isOpen={showStoredPrompts}
       onClose={() => setShowStoredPrompts(false)}
       targetTerminalId={terminal.id}
     />
+    </TopLayer>
     </>
   )
 }

@@ -64,3 +64,6 @@ src-tauri/resources/plugin-runtime/*
 
 # local-titles sidecar: standalone crate with its own target dir
 plugins/local-titles/sidecar/target/
+
+# Snitch skills, downloaded by QuadFlow (snitchplugin.com)
+.claude/skills/snitch*/

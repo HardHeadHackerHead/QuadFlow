@@ -1,0 +1,187 @@
+{
+  "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
+  "id": "chess",
+  "name": "Chess",
+  "version": "0.1.0",
+  "description": "Play chess in a tile: against a bot with five levels, or against one of your coding agents (it plays through `quadflow chess`). The rules and the bot run in a small Rust sidecar; your game is saved and picks up where you left it.",
+  "author": {
+    "name": "QuadFlow"
+  },
+  "license": "AGPL-3.0-only",
+  "icon": "assets/icon.svg",
+  "category": "other",
+  "apiVersion": "^1.0.0",
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "ui": {
+    "entry": "dist/index.js",
+    "style": "dist/index.css"
+  },
+  "activation": [
+    "onTile",
+    "onCommand",
+    "onCli"
+  ],
+  "contributes": {
+    "tiles": [
+      {
+        "id": "board",
+        "title": "Chess",
+        "description": "Play chess against a bot, from beginner to strong.",
+        "icon": "assets/icon.svg",
+        "category": "other",
+        "modes": [
+          "pane",
+          "flyout"
+        ],
+        "instanceMultiple": false,
+        "flyout": {
+          "defaultSize": [
+            760,
+            600
+          ]
+        },
+        "defaultToolConfig": {
+          "color": "#b58863"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Chess: Play against the bot",
+        "category": "Chess",
+        "keywords": [
+          "chess",
+          "game",
+          "bot"
+        ]
+      },
+      {
+        "id": "new-game",
+        "title": "Chess: New game",
+        "category": "Chess",
+        "keywords": [
+          "chess",
+          "restart"
+        ]
+      }
+    ],
+    "settings": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 3,
+          "title": "Bot level",
+          "description": "1 = beginner (makes mistakes), 5 = strongest (thinks up to 3 seconds a move). Applies to the next bot move."
+        },
+        "playAs": {
+          "type": "string",
+          "enum": [
+            "white",
+            "black",
+            "random"
+          ],
+          "default": "white",
+          "title": "Play as",
+          "description": "Your color in new games."
+        },
+        "showLegalMoves": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show legal moves",
+          "description": "Mark the squares a picked-up piece can move to."
+        },
+        "showCoordinates": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show coordinates",
+          "description": "Files and ranks along the board's edges."
+        },
+        "pieceSet": {
+          "type": "string",
+          "enum": [
+            "original",
+            "flow",
+            "prism",
+            "classic"
+          ],
+          "default": "original",
+          "title": "Piece style",
+          "description": "Original, QuadFlow, Prism or Classic."
+        },
+        "boardTheme": {
+          "type": "string",
+          "enum": [
+            "wood",
+            "green",
+            "blue",
+            "slate",
+            "purple",
+            "quadflow"
+          ],
+          "default": "wood",
+          "title": "Board style",
+          "description": "Wood, Tournament (green), Ice, Slate, Amethyst, or QuadFlow (follows the app theme)."
+        },
+        "opponent": {
+          "type": "string",
+          "enum": [
+            "bot",
+            "agent"
+          ],
+          "default": "bot",
+          "title": "Opponent",
+          "description": "Who you play in new games: the built-in bot, or a coding agent (through `quadflow chess`)."
+        },
+        "sounds": {
+          "type": "boolean",
+          "default": true,
+          "title": "Sounds",
+          "description": "Play sounds for moves, captures, check and the end of a game."
+        }
+      },
+      "additionalProperties": false
+    },
+    "cliCommands": [
+      {
+        "name": "chess",
+        "summary": "Play chess against the person in the Chess tile (status, join, wait, move, resign)",
+        "docs": "docs/agent.md",
+        "handler": {
+          "type": "sidecar"
+        }
+      }
+    ],
+    "agentContextDocs": [
+      {
+        "id": "chess",
+        "title": "Chess: play against the person",
+        "file": "docs/agent.md",
+        "default": false
+      }
+    ]
+  },
+  "sidecar": {
+    "binaries": {
+      "windows-x86_64": "bin/chess-sidecar.exe",
+      "windows-aarch64": "bin/chess-sidecar.exe",
+      "macos-x86_64": "bin/chess-sidecar",
+      "macos-aarch64": "bin/chess-sidecar",
+      "linux-x86_64": "bin/chess-sidecar",
+      "linux-aarch64": "bin/chess-sidecar"
+    },
+    "activation": "onDemand",
+    "restart": "onCrash"
+  },
+  "permissions": [
+    "agents:read",
+    "agents:launch"
+  ]
+}

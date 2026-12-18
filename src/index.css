@@ -329,6 +329,15 @@ html, body, #root {
   cursor: grabbing;
 }
 
+/* Every pane body is its own stacking layer (react-mosaic gives it z-index 1), so what a pane draws
+   over the app — a plugin's lightbox or dialog, a menu not rendered through TopLayer — would sit under
+   the panes after it. The pane in use (hovered, or holding focus) is raised above its neighbours.
+   Menus of the shell itself go through src/components/common/TopLayer.tsx instead. */
+.mosaic-theme-dark .mosaic-tile:hover,
+.mosaic-theme-dark .mosaic-tile:focus-within {
+  z-index: 20;
+}
+
 /* Mosaic split/resize bars */
 .mosaic-theme-dark .mosaic-split {
   background: transparent;
@@ -413,6 +422,63 @@ html, body, #root {
 /* Ensure toolbar wrapper spans full width */
 .mosaic-window-toolbar-draggable {
   width: 100%;
+}
+
+/* Pane header modes (manifest `pane.header`, API 1.15; the user can override per pane).
+   overlay: the bar is hidden and floats over the content while the top edge is hovered.
+   auto: like overlay while the pane is not focused, a normal bar while it is.
+   Terminals follow the same rules (app setting, the shown view's plugin, or the user's choice). */
+.mosaic-window.header-overlay,
+.mosaic-window.header-auto {
+  position: relative;
+}
+.mosaic-window.header-overlay .mosaic-window-body,
+.mosaic-window.header-auto .mosaic-window-body {
+  position: relative;
+}
+.mosaic-window.header-overlay .mosaic-window-toolbar,
+.mosaic-window.header-auto:not(.is-focused) .mosaic-window-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.mosaic-window.header-overlay.qf-header-peek .mosaic-window-toolbar,
+.mosaic-window.header-auto.qf-header-peek:not(.is-focused) .mosaic-window-toolbar,
+.mosaic-window.header-overlay:has(.qf-pane-hotzone:hover) .mosaic-window-toolbar,
+.mosaic-window.header-overlay .mosaic-window-toolbar:hover,
+.mosaic-window.header-overlay .mosaic-window-toolbar:focus-within,
+.mosaic-window.header-overlay .mosaic-window-toolbar:has(.qf-header-menu-open),
+.mosaic-window.header-auto:not(.is-focused):has(.qf-pane-hotzone:hover) .mosaic-window-toolbar,
+.mosaic-window.header-auto:not(.is-focused) .mosaic-window-toolbar:hover,
+.mosaic-window.header-auto:not(.is-focused) .mosaic-window-toolbar:focus-within,
+.mosaic-window.header-auto:not(.is-focused) .mosaic-window-toolbar:has(.qf-header-menu-open) {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+/* Hover strip along the top edge that brings the hidden bar in. */
+.qf-pane-hotzone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 29;
+}
+.mosaic-window.header-auto.is-focused .qf-pane-hotzone {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mosaic-window .mosaic-window-toolbar {
+    transition: none;
+  }
 }
 
 /* Active/focused window indicator - accent glow (normal) */

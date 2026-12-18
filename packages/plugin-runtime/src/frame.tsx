@@ -127,7 +127,27 @@ async function main() {
   ctx.ui.onThemeChange((t) => applyFrameTheme(t as RpcTheme))
   configureUi({
     overlay: { register: (id) => ctx.overlay.register(id, true), unregister: (id) => ctx.overlay.register(id, false) },
-    toast: (t) => ctx.notifications.toast({ title: t.title ?? '', body: t.message, kind: t.kind }),
+    // Kit toasts go to the host (callbacks cannot cross the frame: buttons need `ctx.notifications.toast` commands).
+    toast: (t) =>
+      ctx.notifications.toast({
+        title: t.title ?? '',
+        body: t.message,
+        kind: t.kind,
+        id: t.id,
+        label: t.label,
+        subtitle: t.subtitle,
+        image: t.image,
+        imageShape: t.imageShape,
+        icon: t.icon,
+        accent: t.accent,
+        accent2: t.accent2,
+        duration: t.duration,
+        progress: t.progress,
+        countdown: t.countdown,
+        dismissible: t.dismissible,
+        variant: t.variant,
+      }),
+    dismissToast: (id) => ctx.notifications.dismissToast?.(id),
   })
   window.addEventListener('error', (e) => ctx.log.error('uncaught:', e.message))
   window.addEventListener('unhandledrejection', (e) => ctx.log.error('unhandled rejection:', message(e.reason)))

@@ -187,6 +187,9 @@ pub struct Tile {
     pub mini_widget: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flyout: Option<FlyoutSpec>,
+    /// API 1.15 — pane behaviour (minimum size, header bar).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<PaneSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(type = Option<crate::model::JsonValue>)]
     pub config_schema: Option<Value>,
@@ -204,6 +207,25 @@ pub struct FlyoutSpec {
     pub default_size: Option<[u32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_size: Option<[u32; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PaneSpec {
+    /// `[width, height]` in pixels; without it a divider stops at 20% of its split.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_size: Option<[u32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<PaneHeader>,
+}
+
+/// The pane's header bar: shown, hidden while unfocused, or floating over the content on hover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PaneHeader {
+    Always,
+    Auto,
+    Overlay,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]

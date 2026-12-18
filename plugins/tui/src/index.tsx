@@ -26,7 +26,7 @@ async function runCommand(ctx: PluginContext) {
   try {
     await openTileWithState(ctx, 'run', { program: { ...parsed, workingDirectory: '', initCommands: [] } }, { placement: 'split-active' })
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not open the tile', body: e instanceof Error ? e.message : String(e) })
+    ctx.notifications.toast({ kind: 'error', title: 'Could not open the tile', subtitle: parsed.executablePath, body: e instanceof Error ? e.message : String(e) })
   }
 }
 

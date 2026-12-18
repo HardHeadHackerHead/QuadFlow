@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="storyteller-bg" x2="30%" y2="100%"><stop stop-color="#ffb999"/><stop offset="1" stop-color="#d64a6c"/></linearGradient></defs>
+<path fill="url(#storyteller-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#652441" d="M5 54Q12 45 11 29Q11 9 32 9Q53 9 53 29Q52 45 59 54Q32 66 5 54"/>
+<path fill="#ac3750" d="M9 51Q17 44 15 28Q15 14 32 14Q49 14 49 28Q47 44 55 51Z"/>
+<path fill="#ffcca0" stroke="#652441" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 26Q25 25 30 17Q36 25 48 26Q48 46 32 47Q16 46 16 26Z"/>
+<circle fill="#50203b" cx="24" cy="31" r="2.6"/>
+<circle fill="#50203b" cx="40" cy="31" r="2.6"/>
+<path fill="none" stroke="#9e3349" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M28 37Q32 41 36 37"/>
+<path fill="#ffda59" stroke="#652441" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 16L19 6 28 10 32 3 36 10 45 6 42 16Z"/>
+<path fill="#402450" d="M8 42L32 49 56 42 53 57 32 63 11 57Z"/>
+<path fill="#fff0c9" stroke="#652441" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M32 47Q21 40 10 40L14 54Q24 53 32 59Q40 53 50 54L54 40Q43 40 32 47Z"/>
+<path fill="none" stroke="#ba704d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M32 48V58"/>
+</svg>

@@ -40,7 +40,7 @@ async function openTerminal() {
 
 async function showSidebar() {
   await waitUntil(async () => {
-    if (await s.page.locator('button[title="New workspace"]').first().isVisible().catch(() => false)) return true;
+    if (await s.page.locator('button[title="New workspace in this project"]').first().isVisible().catch(() => false)) return true;
     await s.press("Control+Shift+B");
     await sleep(500);
     return false;
@@ -75,8 +75,8 @@ test("workspace A: one terminal", async () => {
 
 test("workspace B: blank + two terminals", async () => {
   await showSidebar();
-  await s.page.locator('button[title="New workspace"]').first().click();
-  await s.page.getByText("Blank Workspace", { exact: true }).click();
+  await s.page.locator('button[title="New workspace in this project"]').first().click();
+  await s.page.getByText("Blank workspace", { exact: true }).click();
   await waitUntil(async () => (await tileCount()) === 0, { msg: "blank workspace" });
   await openTerminal();
   await openTerminal();
@@ -103,10 +103,10 @@ test("switching back and forth (also rapidly) keeps each layout", async () => {
 });
 
 test("rename a workspace", async () => {
-  const row = s.page.locator("div.group", { hasText: "Workspace 2" }).filter({ has: s.page.locator('button[title="Rename"]') }).first();
-  await row.hover();
-  await row.locator('button[title="Rename"]').click();
-  const input = s.page.locator('div.group input[type="text"]').first();
+  // right-click the workspace's tab in the active project's card → Rename
+  await s.page.locator('[data-testid="workspace-strip"] button', { hasText: "Workspace 2" }).first().click({ button: "right" });
+  await s.page.getByRole("button", { name: "Rename", exact: true }).click();
+  const input = s.page.locator('[data-testid="workspace-strip"] input').first();
   await input.waitFor({ timeout: 10_000 });
   await input.fill("QA Workspace");
   await input.press("Enter");

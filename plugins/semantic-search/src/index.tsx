@@ -36,16 +36,105 @@ async function openSearch(ctx: PluginContext, query?: string) {
   }
 }
 
+const INDEX_TOAST = 'index'
+/** `search` with an empty query opens the tile without asking for one. */
+const SHOW = { query: '' }
+let followingIndex: (() => void) | null = null
+
+/**
+ * Keep the indexing toast current: one card that shows the progress and ends with the result.
+ * Only on hosts with rich toasts (API 1.14); older ones keep the single "started" toast.
+ */
+function followIndex(ctx: PluginContext, title: string) {
+  if (!ctx.api.has('notifications.dismissToast') || followingIndex) return
+  const model = semanticModel(ctx)
+  const release = model.retain()
+  let seenRunning = false
+  let lastShown = -1
+  let lastAt = 0
+  const stop = () => {
+    unsub()
+    release()
+    clearTimeout(limit)
+    followingIndex = null
+  }
+  const unsub = model.store.subscribe((st) => {
+    const status = st.status
+    if (!status) return
+    if (status.state === 'running') {
+      seenRunning = true
+      const p = status.progress
+      const fraction = p && p.total > 0 ? Math.min(1, p.current / p.total) : undefined
+      const now = Date.now()
+      const percent = fraction !== undefined ? Math.round(fraction * 100) : -1
+      // Progress arrives often: update the card at most twice a second, and when the percent moved.
+      if (now - lastAt < 500 || (percent === lastShown && now - lastAt < 5000)) return
+      lastShown = percent
+      lastAt = now
+      ctx.notifications.toast({
+        id: INDEX_TOAST,
+        kind: 'info',
+        icon: 'search',
+        title,
+        subtitle: p && p.total > 0 ? `${p.current} of ${p.total} sessions` : p?.phase,
+        progress: fraction ?? null,
+        duration: 15_000,
+        actions: [{ label: 'Show', command: 'semantic-search/search', args: SHOW, icon: 'eye' }],
+      })
+      return
+    }
+    if (!seenRunning) return
+    stop()
+    const indexed = status.lastRunIndexed
+    const failed = status.lastRunFailed
+    const total = status.stats?.sessions
+    ctx.notifications.toast({
+      id: INDEX_TOAST,
+      kind: status.lastError ? 'error' : failed ? 'warning' : 'success',
+      title: status.lastError ? 'Indexing failed' : 'Agent sessions indexed',
+      subtitle: `${indexed} indexed${failed ? `, ${failed} failed` : ''}${total !== undefined ? ` · ${total} in the index` : ''}`,
+      body: status.lastError ?? undefined,
+      progress: null,
+      duration: status.lastError ? 8000 : undefined,
+      actions: [
+        status.lastError
+          ? { label: 'Show', command: 'semantic-search/search', args: SHOW, icon: 'eye', primary: true }
+          : { label: 'Search', command: 'semantic-search/search', icon: 'search', primary: true },
+      ],
+    })
+  })
+  // Never hold the sidecar listener forever: a job that never shows as running (it finished
+  // before the first status) or never reports back ends the watch.
+  const limit = setTimeout(stop, 3 * 3600_000)
+  setTimeout(() => {
+    if (!seenRunning && followingIndex === stop) stop()
+  }, 60_000)
+  followingIndex = stop
+}
+
 async function startIndex(ctx: PluginContext, full: boolean) {
   try {
     const started = await semanticModel(ctx).index(full)
+    const title = started ? (full ? 'Rebuilding the semantic index' : 'Indexing agent sessions') : 'Indexing is already running'
     ctx.notifications.toast({
-      kind: started ? 'info' : 'warning',
-      title: started ? (full ? 'Rebuilding the semantic index' : 'Indexing agent sessions') : 'Indexing is already running',
-      action: { label: 'Show', command: 'semantic-search/search' },
+      id: INDEX_TOAST,
+      kind: 'info',
+      icon: 'search',
+      title,
+      action: { label: 'Show', command: 'semantic-search/search', args: SHOW },
     })
+    followIndex(ctx, started ? title : 'Indexing agent sessions')
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not start indexing', body: errorText(e) })
+    ctx.notifications.toast({
+      id: INDEX_TOAST,
+      kind: 'error',
+      title: 'Could not start indexing',
+      body: errorText(e),
+      duration: 8000,
+      ...(ctx.api.has('notifications.dismissToast')
+        ? { actions: [{ label: 'Retry', command: full ? 'semantic-search/reindex' : 'semantic-search/index', icon: 'refresh', primary: true }] }
+        : {}),
+    })
   }
 }
 
@@ -102,6 +191,9 @@ export default definePlugin({
     if (readSettings(ctx).indexMode !== 'manual' && ctx.api.has('sidecar.request')) {
       void semanticModel(ctx).refresh()
     }
+  },
+  deactivate() {
+    followingIndex?.()
   },
   tiles: { search: Tile },
   settingsPages: { 'semantic-search': SettingsPage },

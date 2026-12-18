@@ -146,10 +146,14 @@ function listen(ctx: PluginContext): void {
     const forMe = m.agent !== me && (mentions(m, me) || isMyDm(m.channel, me))
     if (fresh && forMe && !shared.toasted.has(m.id) && ctx.settings.get<boolean>('notifyMentions') !== false) {
       shared.toasted.add(m.id)
+      const dm = isMyDm(m.channel, me)
       ctx.notifications.toast({
         kind: 'info',
-        title: isMyDm(m.channel, me) ? `${m.agent} sent you a message` : `${m.agent} mentioned you in #${m.channel}`,
+        label: dm ? 'Direct message' : 'Mention',
+        title: dm ? `${m.agent} sent you a message` : `${m.agent} mentioned you in #${m.channel}`,
+        subtitle: dm ? `@${m.agent}` : `#${m.channel}`,
         body: m.body.length > 160 ? `${m.body.slice(0, 157)}…` : m.body,
+        icon: 'chat',
         action: { label: 'Open', command: 'rite/open' },
       })
     }

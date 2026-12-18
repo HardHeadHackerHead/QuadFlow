@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="pawnsworth-bg" x2="30%" y2="100%"><stop stop-color="#fff3bb"/><stop offset="1" stop-color="#d68b22"/></linearGradient></defs>
+<path fill="url(#pawnsworth-bg)" d="M0 0H64V64H0Z"/>
+<path fill="#fff5d9" stroke="#492537" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M23 40Q24 49 13 55V60H51V55Q40 49 41 40Z"/>
+<circle fill="#fff8e3" stroke="#492537" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" cx="32" cy="30" r="17"/>
+<path fill="#492537" d="M15 19Q14 15 21 15Q19 4 32 4Q45 4 43 15Q50 15 49 19Z"/>
+<path fill="#cf5940" d="M22 12H42V15H22Z"/>
+<path fill="none" stroke="#492537" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 26L24 24M46 34Q52 45 44 50"/>
+<circle fill="#492537" cx="23" cy="30" r="2.6"/>
+<circle fill="#b4e2e6" stroke="#492537" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" cx="40" cy="30" r="7"/>
+<circle fill="#492537" cx="40" cy="30" r="2.6"/>
+<path fill="#492537" d="M32 36C26 30 24 41 17 35Q22 46 32 39Q42 46 47 35C40 41 38 30 32 36"/>
+<path fill="#ad3542" d="M20 45L32 49 44 45V55L32 52 20 55Z"/>
+</svg>

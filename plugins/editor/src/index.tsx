@@ -21,7 +21,7 @@ async function open(ctx: PluginContext, args?: JsonValue) {
     if (path) await openFile(ctx, path)
     else await promptAndOpen(ctx)
   } catch (e) {
-    ctx.notifications.toast({ kind: 'error', title: 'Could not open the file', body: e instanceof Error ? e.message : String(e) })
+    ctx.notifications.toast({ kind: 'error', title: 'Could not open the file', subtitle: path ?? undefined, body: e instanceof Error ? e.message : String(e) })
   }
 }
 

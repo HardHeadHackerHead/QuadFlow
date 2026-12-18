@@ -14,6 +14,8 @@ export interface TerminalViewState {
   split?: number
   /** Plugin-owned state per view key (the view tile's `setState`). */
   states?: Record<string, JsonValue>
+  /** The user's header-bar choice for this terminal pane (`always` | `auto` | `overlay`); absent = the default. */
+  header?: 'always' | 'auto' | 'overlay'
 }
 
 // Re-export layout types

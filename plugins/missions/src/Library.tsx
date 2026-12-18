@@ -185,7 +185,7 @@ function TemplateEditor({ ctx, model, template, onClose }: { ctx: PluginContext;
     )
     setBusy(false)
     if (saved) {
-      ctx.notifications.toast({ kind: 'success', title: t?.builtIn ? `Saved a custom copy of "${t.name}"` : 'Template saved' })
+      ctx.notifications.toast({ kind: 'success', title: t?.builtIn ? `Saved a custom copy of "${t.name}"` : 'Template saved', subtitle: f.name.trim() })
       onClose()
     }
   }
@@ -368,7 +368,7 @@ function AgentEditor({ ctx, model, def, onClose }: { ctx: PluginContext; model: 
     )
     setBusy(false)
     if (saved) {
-      ctx.notifications.toast({ kind: 'success', title: d?.builtin ? `Saved a custom copy of "${d.name}"` : 'Agent definition saved' })
+      ctx.notifications.toast({ kind: 'success', title: d?.builtin ? `Saved a custom copy of "${d.name}"` : 'Agent definition saved', subtitle: f.name.trim() })
       onClose()
     }
   }

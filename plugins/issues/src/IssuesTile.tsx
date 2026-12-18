@@ -137,7 +137,8 @@ function IssuesView({ model, hasProject }: { model: IssuesModel; hasProject: boo
     })
     if (!ok || !created) return
     setViewState({ view: 'list' })
-    ctx.notifications.toast({ kind: 'success', title: `Created ${formatRef((created as Issue).displayNumber)}` })
+    const ref = formatRef((created as Issue).displayNumber)
+    ctx.notifications.toast({ kind: 'success', title: `Created ${ref}`, subtitle: (created as Issue).title, action: { label: 'Open issue', command: 'issues/open-issue', args: { ref } } })
   }
 
   const handleUpdateIssue = async (data: IssueFormData) => {

@@ -12,8 +12,12 @@
 //!   `rite watch --all --format json`;
 //!   every record it prints goes to the tile as the `ui/message` notification, and its end as
 //!   `ui/watchEnded`.
+//! - `phase { agents: [name…] }` → `{ <name>: { phase: "busy"|"idle"|"unknown", at } }`: where
+//!   each agent is in its turn, as its rite hooks last recorded it (`hook.rs`).
 //!
 //! stdout is the protocol channel: log with `eprintln!` or `host.log`.
+//!
+//! `rite-sidecar channel` is not the sidecar either: it is a Claude Code channel server (`channel.rs`).
 //!
 //! `rite-sidecar hook <event>` is not the sidecar: it is the agent hook QuadFlow runs from the
 //! settings of agents it starts where rite is on (`hook.rs`).
@@ -23,6 +27,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
+mod channel;
 mod hook;
 
 use quadflow_sidecar::{Host, RpcError, Server, Value};
@@ -179,8 +184,22 @@ fn watch(host: &Host, state: &Arc<Mutex<Watch>>, params: &Value) -> Result<Value
     Ok(json!({ "watching": true, "agent": agent, "started": true }))
 }
 
+/// The phase of each named agent (see `hook::State`).
+fn phases(params: &Value) -> Result<Value, RpcError> {
+    let agents = string_list(params.get("agents"))?;
+    let mut out = serde_json::Map::new();
+    for agent in agents.iter().filter(|a| hook::valid_name(a)).take(64) {
+        let s = hook::State::load(agent);
+        out.insert(agent.clone(), json!({ "phase": s.phase.as_str(), "at": s.phase_at }));
+    }
+    Ok(Value::Object(out))
+}
+
 fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("channel") {
+        return channel::main();
+    }
     if args.first().map(String::as_str) == Some("hook") {
         hook::main(args.get(1).map(String::as_str).unwrap_or_default());
         return Ok(());
@@ -205,6 +224,7 @@ fn main() -> std::io::Result<()> {
         })
         .on_request("run", |_host, p| run(&p))
         .on_request("watch", move |host, p| watch(host, &for_watch, &p))
+        .on_request("phase", |_host, p| phases(&p))
         .on_shutdown(move |_host, _p| {
             for_shutdown.lock().unwrap_or_else(|e| e.into_inner()).stop();
             Ok(Value::Null)
@@ -223,6 +243,13 @@ mod tests {
         assert!(string_list(Some(&json!(["send", "general", "hi"]))).is_ok());
         assert!(string_list(Some(&json!(["send", 1]))).is_err());
         assert!(string_list(None).is_err());
+    }
+
+    #[test]
+    fn phases_skip_bad_names() {
+        let v = phases(&json!({ "agents": ["nobody-here-123", "../x"] })).unwrap();
+        assert_eq!(v["nobody-here-123"]["phase"], "unknown");
+        assert!(v.get("../x").is_none());
     }
 
     #[test]

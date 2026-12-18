@@ -2,7 +2,7 @@
   "$schema": "../../packages/plugin-api/schema/quadflow-plugin.schema.json",
   "id": "snitch",
   "name": "Snitch",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Snitch's evidence-based Agent Skills in your projects: security, UX, accessibility and SEO audits, writing and strategy, film and cloud hardening. One switch per group (and per skill), launch buttons with a focus, running audits, a report viewer with staleness and SARIF findings, and fix verification. The skills are by Snitch (snitchplugin.com, MIT with Commons Clause) and are downloaded from its GitHub repository at a pinned commit; they are not part of QuadFlow.",
   "author": { "name": "QuadFlow" },
   "license": "AGPL-3.0-only",

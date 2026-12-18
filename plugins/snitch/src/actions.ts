@@ -71,7 +71,7 @@ export async function launchSkill(ctx: PluginContext, skill: string, o: LaunchOp
 export function launch(ctx: PluginContext, skill: string, o: LaunchOptions = {}): void {
   launchSkill(ctx, skill, o).catch((e) => {
     ctx.log.warn(`launch /${skill}:`, e)
-    ctx.notifications.toast({ title: 'Could not start the agent', body: errorText(e), kind: 'error' })
+    ctx.notifications.toast({ title: 'Could not start the agent', subtitle: `/${skill}`, body: errorText(e), kind: 'error' })
   })
 }
 

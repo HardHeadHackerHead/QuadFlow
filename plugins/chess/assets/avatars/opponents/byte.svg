@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="byte-bg" x2="30%" y2="100%"><stop stop-color="#42f4eb"/><stop offset="1" stop-color="#007784"/></linearGradient></defs>
+<path fill="url(#byte-bg)" d="M0 0H64V64H0Z"/>
+<path fill="none" stroke="#0b3141" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M32 19V10"/>
+<circle fill="#ffce44" stroke="#0b3141" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" cx="32" cy="9" r="5"/>
+<path fill="#0b3141" d="M6 27H58V41H6ZM17 61V56Q17 48 32 48Q47 48 47 56V61Z"/>
+<path fill="#dbfffa" stroke="#0b3141" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M12 25Q12 17 20 17H44Q52 17 52 25V43Q52 51 44 51H20Q12 51 12 43Z"/>
+<path fill="#092940" d="M17 29Q17 24 22 24H42Q47 24 47 29V39Q47 44 42 44H22Q17 44 17 39Z"/>
+<path fill="none" stroke="#56ffe1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M24 31V36M40 31V36"/>
+<path fill="none" stroke="#56ffe1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M29 37Q32 41 35 37"/>
+<path fill="#ffce44" d="M27 54H37V58H27Z"/>
+</svg>
