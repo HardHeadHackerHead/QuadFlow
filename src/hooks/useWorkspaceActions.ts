@@ -4,7 +4,7 @@ import { useProjectStore } from '../stores/projectStore'
 import { useTerminalStore } from '../stores/terminalStore'
 import { useToolStore } from '../stores/toolStore'
 import { useAppSettingsStore, DefaultWorkspacePane } from '../stores/appSettingsStore'
-import { switchWorkspace as switchWorkspaceTransition, createWorkspaceAndActivate, resetActiveWorkspace } from '../lib/workspaceSave'
+import { switchWorkspace as switchWorkspaceTransition, createWorkspaceAndActivate, resetActiveWorkspace, killWorkspaceTerminals } from '../lib/workspaceSave'
 import {
   WorkspaceTemplate,
   applyWorkspaceTemplate,
@@ -94,9 +94,11 @@ export function useWorkspaceActions() {
   }, [updateSession])
 
   const deleteWorkspace = useCallback(async (id: string) => {
-    if (activeSession?.id === id) return
+    if (useSessionStore.getState().activeSession?.id === id) return
+    // its terminals may still be running in the background
+    await killWorkspaceTerminals(id)
     await deleteSession(id)
-  }, [activeSession, deleteSession])
+  }, [deleteSession])
 
   const togglePin = useCallback(async (sessionId: string) => {
     await toggleWorkspacePinned(sessionId)

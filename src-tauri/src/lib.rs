@@ -748,6 +748,9 @@ pub fn run() {
                 // Windows: the webview host window clips siblings, so windows a plugin embeds
                 // next to it are painted (the host owns this, not the embedding sidecar).
                 plugin_host::ensure_webview_clip_siblings(app.handle());
+                // `quadflow` for QuadFlow's own terminals and agents: on their PATH, this build
+                // (in the profile's data folder, so dev builds and tests keep to theirs).
+                cli_install::prepare_terminal_cli(&state.core.paths.data_dir.join("cli"));
                 // Plugin update checks (PL-9): background thread, 30 s after startup.
                 commands::plugins::start_update_checks(&state.core);
                 // Model catalog: background refresh when the cache is older than 6 h.

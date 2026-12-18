@@ -116,6 +116,20 @@ test("rename a workspace", async () => {
   await sleep(2500);
 });
 
+const liveIds = () => s.page.evaluate(() => window.__TAURI_INTERNALS__.invoke("list_terminals").then((l) => l.map((t) => t.id)));
+
+test("like tabs: the workspace you leave keeps its terminals running", async () => {
+  // QA Workspace (B) is open now: A's terminal keeps running in the background
+  let live = await liveIds();
+  for (const id of idsA) assert.ok(live.includes(id), `A's terminal ${id} still running while B is open`);
+  await switchTo("Default Workspace", 1);
+  live = await liveIds();
+  for (const id of idsB) assert.ok(live.includes(id), `B's terminal ${id} still running while A is open`);
+  // switching back reattaches the same live terminal (its output is still there)
+  assert.ok((await readTerminalLines(s.page)).some((l) => l.includes("marker-A")), "A's output is still in its terminal");
+  await switchTo("QA Workspace", 2);
+});
+
 test("both layouts and the new name survive an app restart", async () => {
   await s.close();
   s = await launch({ runDir });
@@ -127,6 +141,23 @@ test("both layouts and the new name survive an app restart", async () => {
   await switchTo("Default Workspace", 1);
   await switchTo("QA Workspace", 2);
   await shot("after-restart");
+});
+
+test("deleting a workspace (also the open one) stops its terminals", async () => {
+  // a third workspace with one terminal
+  await s.page.locator('button[title="New workspace in this project"]').first().click();
+  await s.page.getByText("Blank workspace", { exact: true }).click();
+  await waitUntil(async () => (await tileCount()) === 0, { msg: "blank workspace" });
+  await openTerminal();
+  const [idC] = await tileIds();
+  await sleep(2500);
+  // delete it while it is open: QuadFlow switches to another workspace first
+  await s.page.locator('[data-testid="workspace-strip"] button', { hasText: "Workspace 3" }).first().click({ button: "right" });
+  await s.page.getByRole("button", { name: "Delete…" }).click();
+  await s.page.getByRole("button", { name: "Delete", exact: true }).click();
+  await waitUntil(async () => !(await s.page.locator('[data-testid="workspace-strip"] button', { hasText: "Workspace 3" }).count()), { msg: "Workspace 3 removed" });
+  await waitUntil(async () => !(await liveIds()).includes(idC), { msg: "its terminal stopped" });
+  await shot("deleted");
 });
 
 test("no uncaught page errors", () => {

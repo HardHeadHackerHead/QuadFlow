@@ -512,7 +512,18 @@ impl TerminalManager {
                 }
             }
             let base = lookup_env(caller, "PATH").map(std::ffi::OsString::from).or_else(|| std::env::var_os("PATH"));
-            if let Some(path) = plugin_env.prepend_path(base.as_deref()) {
+            let path = plugin_env.prepend_path(base.as_deref()).or(base);
+            // This build's `quadflow` first, so agents always have the CLI (cli_install.rs).
+            let path = match (crate::cli_install::terminal_cli_dir(), path) {
+                (Some(dir), Some(p)) => {
+                    let mut dirs = vec![dir.to_path_buf()];
+                    dirs.extend(std::env::split_paths(&p));
+                    std::env::join_paths(dirs).ok()
+                }
+                (Some(dir), None) => Some(dir.as_os_str().to_owned()),
+                (None, p) => p,
+            };
+            if let Some(path) = path {
                 cmd.env("PATH", path);
             }
         }

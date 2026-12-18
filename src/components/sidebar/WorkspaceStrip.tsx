@@ -9,6 +9,7 @@ import { TemplateLayoutPreview, useTemplateToolOptions, templateSummary } from '
 import { LAYOUT_PRESETS } from '../../lib/layoutUtils'
 import type { Session } from '../../types'
 import { TopLayer } from '../common/TopLayer'
+import { useConfirmModalStore } from '../../stores/confirmModalStore'
 
 export default function WorkspaceStrip({ accent }: { accent: string }) {
   const actions = useWorkspaceActions()
@@ -45,6 +46,24 @@ export default function WorkspaceStrip({ accent }: { accent: string }) {
   const commitRename = () => {
     if (renamingId && renameValue.trim()) renameWorkspace(renamingId, renameValue.trim())
     setRenamingId(null)
+  }
+
+  /** Delete a workspace (switching away first when it is the open one); its terminals stop. */
+  const removeWorkspace = async (ws: Session) => {
+    const ok = await useConfirmModalStore.getState().ask({
+      title: 'Delete workspace',
+      message: `Delete "${ws.name}"?
+Its layout is removed and its terminals and agents are stopped.`,
+      confirmLabel: 'Delete',
+      kind: 'danger',
+    })
+    if (!ok) return
+    if (ws.id === activeSession?.id) {
+      const next = projectWorkspaces.find((w) => w.id !== ws.id)
+      if (!next) return
+      await switchWorkspace(next.id)
+    }
+    await deleteWorkspace(ws.id)
   }
 
   const multiple = projectWorkspaces.length > 1
@@ -129,11 +148,10 @@ export default function WorkspaceStrip({ accent }: { accent: string }) {
         >
           <MenuItem onClick={() => { setRenamingId(tabMenu.ws.id); setRenameValue(tabMenu.ws.name); setTabMenu(null) }}>Rename</MenuItem>
           <MenuItem onClick={() => { togglePin(tabMenu.ws.id); setTabMenu(null) }}>{tabMenu.ws.pinned ? 'Unpin from toolbar' : 'Pin to toolbar'}</MenuItem>
-          {tabMenu.ws.id === activeSession?.id ? (
+          {tabMenu.ws.id === activeSession?.id && (
             <MenuItem onClick={() => { resetWorkspace(); setTabMenu(null) }}>Reset layout</MenuItem>
-          ) : (
-            <MenuItem danger onClick={() => { deleteWorkspace(tabMenu.ws.id); setTabMenu(null) }}>Delete</MenuItem>
           )}
+          <MenuItem danger onClick={() => { const ws = tabMenu.ws; setTabMenu(null); void removeWorkspace(ws) }}>Delete…</MenuItem>
         </div>
         </TopLayer>
       )}

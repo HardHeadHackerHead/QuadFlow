@@ -18,9 +18,71 @@
 //! macOS / Linux: not implemented yet. The Tauri bundle there is a `.app`
 //! or AppImage; the conventional approach is to drop a shim into
 //! /usr/local/bin or ~/.local/bin. Stubbed out below.
+//!
+//! QuadFlow's OWN terminals and agents do not depend on any of this: at startup
+//! [`prepare_terminal_cli`] writes a `quadflow` shim for the running exe into a folder of its
+//! own, and every terminal QuadFlow starts gets that folder at the front of PATH
+//! ([`terminal_cli_dir`]). So `quadflow` works there right away, always as this build, even
+//! before the CLI is installed and right after an update (a running process never sees PATH
+//! changes made after it started).
+//!
+//! The status check never opens a console window: PATH is read from the registry (what a new
+//! terminal gets, not this process's PATH from when QuadFlow started) and `--version` only
+//! runs, hidden, when another QuadFlow's `quadflow` is the one on PATH.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// `CREATE_NO_WINDOW`: a console child of the GUI app must not flash a window.
+#[cfg(windows)]
+fn hide_window(cmd: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000);
+}
+#[cfg(not(windows))]
+fn hide_window(_cmd: &mut std::process::Command) {}
+
+// ---- quadflow in QuadFlow's own terminals ----
+
+static TERMINAL_CLI_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// The folder with this build's `quadflow` shim, for the PATH of QuadFlow's terminals.
+pub fn terminal_cli_dir() -> Option<&'static Path> {
+    TERMINAL_CLI_DIR.get().map(PathBuf::as_path)
+}
+
+/// Write `quadflow` shims for the running exe into `<base>/<id of this exe>/` and remember the
+/// folder for terminals. One folder per exe, so a dev build and an installed QuadFlow sharing a
+/// data folder never point each other's terminals at the wrong binary.
+pub fn prepare_terminal_cli(base: &Path) {
+    let Ok((exe, _)) = current_exe_dir() else { return };
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in exe.to_string_lossy().to_lowercase().bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    let dir = base.join(format!("{h:016x}"));
+    match std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| write_shims(&dir, &exe)) {
+        Ok(()) => {
+            let _ = TERMINAL_CLI_DIR.set(dir);
+        }
+        Err(e) => log::warn!("cli: could not prepare quadflow for terminals: {e}"),
+    }
+}
+
+#[cfg(windows)]
+fn write_shims(dir: &Path, exe: &Path) -> Result<(), String> {
+    platform::write_shim(dir, exe).map(|_| ())
+}
+
+#[cfg(not(windows))]
+fn write_shims(dir: &Path, exe: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let p = dir.join("quadflow");
+    let body = format!("#!/usr/bin/env sh\n# Written by QuadFlow for its terminals.\nexec \"{}\" \"$@\"\n", exe.display());
+    std::fs::write(&p, body).map_err(|e| format!("write {}: {e}", p.display()))?;
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())
+}
 
 /// Current state of the CLI-on-PATH installation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,28 +119,51 @@ pub struct CliInstallStatus {
     pub message: Option<String>,
 }
 
-/// Lookup `quadflow` via PATH (where on Windows, which on Unix). Returns
-/// the resolved absolute path if any.
+/// Where `quadflow` resolves for a NEW terminal. On Windows that is the PATH in the registry
+/// (machine, then user) — not this process's PATH, which is frozen at QuadFlow's start — searched
+/// like cmd does (`.exe` before `.cmd`). Elsewhere `which`.
+#[cfg(windows)]
 fn resolve_quadflow_on_path() -> Option<String> {
-    let cmd = if cfg!(windows) { "where" } else { "which" };
-    let out = std::process::Command::new(cmd).arg("quadflow").output().ok()?;
+    for dir in platform::registry_path_dirs() {
+        for name in ["quadflow.com", "quadflow.exe", "quadflow.bat", "quadflow.cmd"] {
+            let p = Path::new(&dir).join(name);
+            if p.is_file() {
+                return Some(p.to_string_lossy().to_string());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn resolve_quadflow_on_path() -> Option<String> {
+    let out = std::process::Command::new("which").arg("quadflow").output().ok()?;
     if !out.status.success() { return None; }
     let s = String::from_utf8_lossy(&out.stdout);
-    // `where` may return multiple lines; first wins.
     s.lines().next().map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
 }
 
-/// Run `quadflow --version` (whichever is on PATH) and return its trimmed stdout.
-fn version_on_path() -> Option<String> {
-    let mut cmd = if cfg!(windows) {
+/// `--version` of the `quadflow` at `resolved`. When it is this build's own shim the answer is
+/// known without running anything; otherwise it runs hidden (no console window).
+fn version_on_path(resolved: &str) -> Option<String> {
+    if let Ok((exe, dir)) = current_exe_dir() {
+        let r = Path::new(resolved);
+        let ours = r.parent().is_some_and(|p| p.to_string_lossy().eq_ignore_ascii_case(&dir.to_string_lossy()))
+            || std::fs::read_to_string(r).is_ok_and(|body| body.contains(exe.file_name().and_then(|n| n.to_str()).unwrap_or("\0")) && body.contains(&exe.parent().map(|p| p.display().to_string()).unwrap_or_default()));
+        if ours {
+            return Some(format!("quadflow {APP_VERSION}"));
+        }
+    }
+    let mut cmd = if cfg!(windows) && !resolved.to_ascii_lowercase().ends_with(".exe") {
         let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "quadflow --version"]);
+        c.arg("/C").arg(resolved).arg("--version");
         c
     } else {
-        let mut c = std::process::Command::new("quadflow");
+        let mut c = std::process::Command::new(resolved);
         c.arg("--version");
         c
     };
+    hide_window(&mut cmd);
     let out = cmd.output().ok()?;
     if !out.status.success() { return None; }
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -106,7 +191,7 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 fn enrich_with_version(mut s: CliInstallStatus) -> CliInstallStatus {
     let resolved = resolve_quadflow_on_path();
     let on_path = resolved.is_some();
-    let raw_version = if on_path { version_on_path() } else { None };
+    let raw_version = resolved.as_deref().and_then(version_on_path);
     let bare_version = raw_version.as_deref().and_then(parse_version);
     let version_match = bare_version.as_deref() == Some(APP_VERSION);
     s.on_path = on_path;
@@ -204,6 +289,41 @@ mod platform {
         let _: Option<PCWSTR> = None;
     }
 
+    /// The PATH a new process gets: machine PATH then user PATH from the registry, with
+    /// `%VAR%` expanded.
+    pub(super) fn registry_path_dirs() -> Vec<String> {
+        let machine = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value::<String, _>("Path").ok())
+            .unwrap_or_default();
+        let user = read_user_path().map(|(s, _)| s).unwrap_or_default();
+        split_path(&format!("{machine};{user}")).into_iter().map(|d| expand_vars(&d)).collect()
+    }
+
+    /// `%NAME%` → its value (left as is when unset).
+    fn expand_vars(s: &str) -> String {
+        let mut out = String::new();
+        let mut rest = s;
+        while let Some(a) = rest.find('%') {
+            out.push_str(&rest[..a]);
+            let after = &rest[a + 1..];
+            match after.find('%') {
+                Some(b) => {
+                    let name = &after[..b];
+                    match std::env::var(name) {
+                        Ok(v) if !name.is_empty() => out.push_str(&v),
+                        _ => { out.push('%'); out.push_str(name); out.push('%'); }
+                    }
+                    rest = &after[b + 1..];
+                }
+                None => { out.push('%'); rest = after; }
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
     fn split_path(s: &str) -> Vec<String> {
         s.split(';')
             .map(|p| p.trim().to_string())
@@ -256,7 +376,7 @@ mod platform {
     /// look for an extensionless executable in PATH and won't auto-run
     /// `.cmd` files — they need the no-extension shim.
     /// Returns the .cmd path (primary, for display).
-    fn write_shim(bin_dir: &std::path::Path, exe_path: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    pub(super) fn write_shim(bin_dir: &std::path::Path, exe_path: &std::path::Path) -> Result<std::path::PathBuf, String> {
         let cmd_shim = bin_dir.join("quadflow.cmd");
         let sh_shim = bin_dir.join("quadflow");
         let exe_str = exe_path.display().to_string();

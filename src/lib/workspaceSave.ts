@@ -17,6 +17,9 @@
  *   starts, and scheduling is suppressed while it runs.
  * - Global-scope terminals/tools (pinned to a global workspace) belong to no
  *   workspace: they are not saved into one, and not killed on switch.
+ * - Workspaces are like tabs: switching (or creating one) leaves the old workspace's terminals
+ *   running, and switching back reattaches them. They end when their workspace is deleted or
+ *   reset, or when the project is left with "Keep terminals running" off.
  * - `flushSave()` (window close) is awaited.
  */
 import { useSessionStore } from '../stores/sessionStore'
@@ -229,6 +232,24 @@ async function teardownCurrent(opts: { killTerminals: boolean }): Promise<void> 
   }
 }
 
+/** Kill the PTYs saved in a workspace that is not loaded (its terminals run in the background). */
+export async function killWorkspaceTerminals(workspaceId: string): Promise<void> {
+  try {
+    const st = await appData.loadWorkspace(workspaceId)
+    for (const t of st.terminals) {
+      try { await terminalApi.kill(t.id) } catch { /* not running */ }
+    }
+  } catch (e) {
+    console.error('[workspace] stopping the terminals of', workspaceId, 'failed:', e)
+  }
+}
+
+/** Kill the background terminals of a project's other (not loaded) workspaces. */
+async function killOtherWorkspacesTerminals(projectId: string, loadedId: string | null): Promise<void> {
+  const others = useSessionStore.getState().sessions.filter((s) => s.projectId === projectId && s.id !== loadedId)
+  for (const w of others) await killWorkspaceTerminals(w.id)
+}
+
 /** Load a workspace from the core into the (already cleared) stores. */
 async function restoreInto(session: Session, workingDir: string, ctx: TransitionCtx): Promise<void> {
   const state = await useSessionStore.getState().loadSessionState(session.id)
@@ -266,7 +287,8 @@ export function switchWorkspace(sessionId: string, opts: { save?: boolean } = {}
     if (!target || ctx.isStale()) return
     if (opts.save !== false) await saveNow()
     if (ctx.isStale()) return
-    await teardownCurrent({ killTerminals: true })
+    // like a tab: the workspace we leave keeps its terminals running
+    await teardownCurrent({ killTerminals: false })
     await useSessionStore.getState().setActiveSession(target)
     if (ctx.isStale()) return
     const workingDir = useProjectStore.getState().activeProject?.workingDirectory || target.workingDirectory
@@ -284,7 +306,7 @@ export function createWorkspaceAndActivate(name: string, build: (workingDir: str
     if (!project) return
     await saveNow()
     if (ctx.isStale()) return
-    await teardownCurrent({ killTerminals: true })
+    await teardownCurrent({ killTerminals: false })
     const session = await useSessionStore.getState().createSession(name, project.workingDirectory, '2x2', project.id)
     await useSessionStore.getState().setActiveSession(session)
     if (ctx.isStale()) return
@@ -353,7 +375,11 @@ export function switchProject(project: Project, opts: { applyDefault?: boolean }
     await saveNow()
     if (ctx.isStale()) return
     const keepAlive = useProjectSidebarStore.getState().keepTerminalsAlive
+    const leaving = useProjectStore.getState().activeProject
+    const leavingWorkspace = loadedWorkspaceId
     await teardownCurrent({ killTerminals: !keepAlive })
+    // without "keep running", the project's background workspaces stop too
+    if (!keepAlive && leaving && leaving.id !== project.id) await killOtherWorkspacesTerminals(leaving.id, leavingWorkspace)
     const opened = await useProjectStore.getState().setActiveProject(project)
     if (ctx.isStale()) return
     await enterProject(opened, ctx, { restore: true, applyDefaultOnCreate: opts.applyDefault ?? true, newName: 'Workspace 1' })
