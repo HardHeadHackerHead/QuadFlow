@@ -20,6 +20,7 @@ const verbose = process.argv.includes('--verbose')
 const optional = ['semantic-search', 'youtube-live', 'youtube-shorts', ...(win ? ['obs-tracker'] : []), 'local-titles', 'discord-bot', 'snitch', 'music']
 const typecheck = ['youtube-live', 'youtube-shorts', 'obs-tracker', 'local-titles', 'discord-bot', 'snitch', 'music']
 const tested = ['codex', 'claude-code', 'usage-monitor', 'missions', 'scripts', 'semantic-search', 'snitch', 'music']
+const rustTested = ['-p', 'quadflow-core', '-p', 'quadflow-sidecar', '-p', 'youtube-live-sidecar', '-p', 'obs-tracker-sidecar']
 const ws = (ids) => ids.flatMap((id) => ['--workspace', `plugins/${id}`])
 
 const lanes = {
@@ -27,7 +28,10 @@ const lanes = {
     // One clippy pass over the workspace is also the compile check (replaces `cargo check`).
     // The heavy optional semantic-search sidecar (candle) is built only on request.
     ['clippy (workspace)', 'cargo', ['clippy', '--workspace', '--exclude', 'semantic-search-sidecar']],
-    ['rust tests', 'cargo', ['test', '-p', 'quadflow-core', '-p', 'quadflow-sidecar', '-p', 'youtube-live-sidecar', '-p', 'obs-tracker-sidecar']],
+    // cargo-nextest (.config/nextest.toml): every test its own process, binaries side by side.
+    // It does not run doctests, so those run with cargo test. Never falls back to `cargo test`.
+    ['rust tests (nextest)', 'cargo', ['nextest', 'run', ...rustTested], 'install it: cargo install cargo-nextest --locked'],
+    ['rust doctests', 'cargo', ['test', '--doc', ...rustTested]],
     ['bindings export', 'cargo', ['test', '-p', 'quadflow-tauri', '--test', 'export_bindings']],
     ['bindings drift', 'git', ['diff', '--exit-code', '--', 'src/generated', 'packages/plugin-api/src/generated'], 'commit the regenerated bindings'],
   ],

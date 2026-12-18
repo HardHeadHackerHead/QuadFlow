@@ -1,0 +1,13 @@
+# cargo-nextest (npm run check runs the Rust tests with it: each test is its own process and test
+# binaries run side by side; measured 44-58 s with `cargo test` -> ~19 s).
+[profile.default]
+# A real hang guard: flag a test after 60 s, stop it after 5 minutes.
+slow-timeout = { period = "60s", terminate-after = 5 }
+# A flaky test must fail, not hide behind a retry.
+retries = 0
+# Run everything, then report all failures.
+fail-fast = false
+status-level = "fail"
+final-status-level = "slow"
+failure-output = "immediate-final"
+success-output = "never"
