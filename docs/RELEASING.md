@@ -224,6 +224,8 @@ What keeps a release short:
 
 - **`npm run check` runs in three lanes side by side** (Rust, JS, local-titles; `scripts/check.mjs`)
   and prints each step's time. Output is shown only for failing steps (`--verbose`: all).
+- **Rust tests run with cargo-nextest** (`cargo install cargo-nextest --locked`; config in
+  `.config/nextest.toml`): 44-58 s → ~19 s. Doctests run with `cargo test --doc`.
 - **A passing check is remembered.** When `npm run check` passes and no file changed during the
   run, the git tree hash of the files (committed or not) is recorded
   (`target/.quadflow-check-passed.json`, `scripts/lib/check-pass.mjs`). `npm run release` skips its
