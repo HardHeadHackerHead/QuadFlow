@@ -6,7 +6,7 @@
 // check. Any later edit, or an untracked file, gives a different tree. Kept in target/
 // (gitignored, machine-local).
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,8 +19,10 @@ const git = (args, env) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf
 export function workingTree() {
   const index = join(tmpdir(), `quadflow-check-index-${process.pid}`)
   try {
-    // A temporary index: the real one (staging area) is never touched.
-    git(['read-tree', 'HEAD'], { GIT_INDEX_FILE: index })
+    // A copy of the real index (the staging area is never touched). A copy, not `read-tree HEAD`,
+    // so per-file flags carry over: skip-worktree files (e.g. a CLAUDE.md with a machine-local
+    // managed region) count as committed, as they do for `git status`.
+    copyFileSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'index']), index)
     git(['add', '-A'], { GIT_INDEX_FILE: index })
     return git(['write-tree'], { GIT_INDEX_FILE: index })
   } catch {
