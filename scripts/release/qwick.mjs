@@ -73,7 +73,7 @@ export function signCommand(cmd = qwickCmd()) {
       // NSIS hands over the uninstaller as `nst*.tmp`, a file type qwick rejects: retrying cannot
       // succeed, so fail at once (NSIS ignores it; the uninstaller stays unsigned, as before).
       'if /I "%~x1"==".tmp" (',
-      '  echo ---- skip %~1 ^(qwick cannot sign .tmp^) >> "%TEMP%\qwick-sign.log"',
+      '  echo ---- skip %~1 ^(qwick cannot sign .tmp^) >> "%TEMP%\\qwick-sign.log"',
       '  exit /b 1',
       ')',
       'for /L %%i in (1,1,5) do (',
