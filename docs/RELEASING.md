@@ -118,15 +118,19 @@ uploads the result with `--clobber`. Run the platform builds one after another, 
 time — two concurrent runs would each upload a manifest missing the other's entry. Check the result
 with `gh release download v1.2.3 -R HardHeadHackerHead/QuadFlow -p latest.json -O -`.
 
-### Signing (optional)
+### Signing
 
-- **Windows Authenticode**: `npm run release -- patch --sign --sign-command "signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a {file}"`
-  (or set `QUADFLOW_SIGN_COMMAND`). With QwickCert: `--sign-command "cmd /C qwick.cmd sign --verify {file}"`
-  (`qwick` is an npm `.cmd` shim, which Tauri cannot start without `cmd /C`; log in first with
-  `qwick auth login`). The command is put into `bundle.windows.signCommand` for the
-  build only, so Tauri signs the app exe and the installer *before* computing the updater
-  signature; the pipeline then verifies the installer with `Get-AuthenticodeSignature` and restores
-  `tauri.conf.json`. Off by default — unsigned builds work but show SmartScreen warnings.
+- **Windows Authenticode**: a real release (`npm run release -- patch`) is always signed; a
+  `--dry-run` only with `--sign`; `--no-sign` builds a real release unsigned. The sign command is
+  `--sign-command "<template with {file}>"` or `QUADFLOW_SIGN_COMMAND`, else **QwickCert**
+  (`scripts/release/qwick.mjs`): the release checks the session (`qwick auth whoami`, which also
+  refreshes it) at the start and again in the `qwick-login` phase right before the build, and
+  opens the browser login (`qwick auth login --force`) when it is dead. Tauri runs a generated
+  `%TEMP%\quadflow-sign\sign-retry.cmd` (retries 5×, log in `%TEMP%\qwick-sign.log`): calling the
+  `qwick.cmd` shim directly from Tauri failed most of the time. The command is put into
+  `bundle.windows.signCommand` for the build only, so Tauri signs the app exe and the installer
+  *before* computing the updater signature; the pipeline then verifies the installer with
+  `Get-AuthenticodeSignature` and restores `tauri.conf.json`. Run releases from PowerShell.
 - **macOS**: export Tauri's signing/notarization variables (`APPLE_SIGNING_IDENTITY`,
   `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` or `APPLE_API_KEY`…) before `npm run release --
   platform`; `tauri build` signs and notarizes.
@@ -213,6 +217,21 @@ The official plugin source is `plugins/index.json` on the default branch, genera
   on the tag — it replaces only that platform's entry and asset.
 - **Plugins**: never edit a published version record. Ship a new plugin version instead (bump,
   release, `plugins-index`).
+
+## Build speed
+
+What keeps a release build short (see `scripts/release.mjs`, `buildSpeedEnv`):
+
+- **One build of the front end and plugins.** The `check` phase builds `dist/`, every plugin and
+  their sidecars; the app build then runs with `src-tauri/tauri.release.conf.json`, whose
+  `beforeBuildCommand` (`scripts/release/stage-prebuilt.mjs`) only stages them. With
+  `--skip-check`, or when `dist/` was not built in this run, it falls back to the full build.
+- **Plugins build in parallel** (`QUADFLOW_PLUGIN_BUILD_JOBS`, default min(6, cores/4)); sidecar
+  crates in one `cargo build --release -p … -p …`.
+- **Cargo jobs:** `CARGO_BUILD_JOBS` = cores − 4 (at least 8) unless set, overriding a low
+  `jobs` in `~/.cargo/config.toml`.
+- **Windows linker:** `lld-link` when LLVM is on PATH (`QUADFLOW_RELEASE_NO_LLD=1` turns it off).
+- **Tests** use `[profile.test]` with line tables only; `dev` keeps full PDBs for crash diagnosis.
 
 ## Files and phases reference
 

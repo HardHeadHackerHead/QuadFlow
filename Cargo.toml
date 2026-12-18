@@ -33,6 +33,13 @@ codegen-units = 256
 lto = false
 incremental = true
 
+[profile.test]
+# `cargo test` (npm run check: core tests, sidecar tests, bindings export) does not need
+# MSVC-symbolizable PDBs; line tables still give file:line in test panic backtraces. Full
+# debug info stays on `dev` (tauri dev, build:dev-exe) for crash diagnosis. Much faster
+# test compiles and far less PDB weight on C:.
+debug = "line-tables-only"
+
 [profile.release]
 # Thin LTO instead of fat: much faster release builds, nearly the same perf.
 lto = "thin"

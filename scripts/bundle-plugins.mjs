@@ -27,10 +27,14 @@
  *   --dev         also stage `bundle: "dev"` plugins (examples such as `hello`)
  *   --skip-build  only validate + stage existing build output
  *   id…           stage just these plugins (any bundle policy); no stale cleanup
+ *
+ * Plugin front ends build several at a time (QUADFLOW_PLUGIN_BUILD_JOBS, default min(6, cores/4));
+ * workspace sidecar crates build in one `cargo build --release -p a -p b …`.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { availableParallelism } from 'node:os'
 import {
   ROOT,
   currentTarget,
@@ -40,6 +44,10 @@ import {
   validateManifest,
 } from './lib/plugins.mjs'
 
+process.on('unhandledRejection', (e) => {
+  console.error(`bundle-plugins: ${e?.message ?? e}`)
+  process.exit(1)
+})
 process.on('uncaughtException', (e) => {
   console.error(`bundle-plugins: ${e.message}`)
   process.exit(1)
@@ -102,6 +110,60 @@ function cargoTargetDir() {
   return JSON.parse(meta).target_directory
 }
 
+/** Plugins built at once in step 3a (`QUADFLOW_PLUGIN_BUILD_JOBS` overrides). */
+const BUILD_JOBS = Math.max(1, Number(process.env.QUADFLOW_PLUGIN_BUILD_JOBS) || Math.min(6, Math.max(1, Math.floor(availableParallelism() / 4))))
+
+/** Like run(), but async with the output captured (stdout + stderr): `{ code, out }`. */
+function runCaptured(cmd, cmdArgs, opts = {}) {
+  return new Promise((done) => {
+    let out = ''
+    const child = spawn(cmd, cmdArgs, { cwd: ROOT, ...opts, stdio: ['ignore', 'pipe', 'pipe'] })
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (out += d))
+    child.on('error', (e) => done({ code: 1, out: `${out}${e.message}\n` }))
+    child.on('close', (code) => done({ code: code ?? 1, out }))
+  })
+}
+
+/** npm() for runCaptured. */
+function npmCaptured(npmArgs) {
+  const cli = process.env.npm_execpath
+  if (cli && /\.c?js$/.test(cli)) return runCaptured(process.execPath, [cli, ...npmArgs])
+  return runCaptured(process.platform === 'win32' ? 'npm.cmd' : 'npm', npmArgs, { shell: true })
+}
+
+/** Type-check + build one plugin's UI (and whatever its build script builds): `{ ok, out, ms }`. */
+async function buildFrontEnd(plugin) {
+  const { dir } = plugin
+  const t0 = Date.now()
+  const pkgJson = join(dir, 'package.json')
+  const script = existsSync(pkgJson) ? readJson(pkgJson).scripts?.build : undefined
+  const steps = []
+  // A build script that starts with `tsc` type-checks itself: no second `tsc -p` run.
+  const tsconfig = join(dir, 'tsconfig.json')
+  if (existsSync(tsconfig) && !/^\s*tsc\b/.test(script ?? '')) steps.push(() => runCaptured(process.execPath, [TSC, '-p', tsconfig]))
+  if (typeof script === 'string') steps.push(() => npmCaptured(['run', 'build', '--workspace', rel(dir)]))
+  else if (existsSync(join(dir, 'vite.config.ts'))) {
+    steps.push(() => runCaptured(process.execPath, [VITE, 'build', '--config', join(dir, 'vite.config.ts'), '--logLevel', 'warn']))
+  }
+  let out = ''
+  for (const step of steps) {
+    const r = await step()
+    out += r.out
+    if (r.code !== 0) return { ok: false, out, ms: Date.now() - t0 }
+  }
+  return { ok: true, out, ms: Date.now() - t0 }
+}
+
+/** Runs `fn` over `items`, at most `n` at a time. */
+async function pool(items, n, fn) {
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++])
+  }
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker))
+}
+
 const target = currentTarget()
 const started = Date.now()
 const plugins = discoverPlugins()
@@ -146,7 +208,36 @@ if (!skipBuild) {
   }
 }
 
-// 3. Plugins.
+// 3. Plugins. Manifests first, so a broken one fails before minutes of building.
+for (const plugin of selected) validateManifest(plugin)
+// 3a. Front-end builds (type-check + build), several plugins at once. Each plugin's output is
+//     printed as one block when it finishes, so parallel logs do not interleave.
+if (!skipBuild) {
+  const sources = selected.filter((p) => variantSource(p) === p)
+  const failed = []
+  const t0 = Date.now()
+  await pool(sources, BUILD_JOBS, async (plugin) => {
+    const r = await buildFrontEnd(plugin)
+    console.log(`\n── bundle-plugins: build ${plugin.id} ${r.ok ? 'ok' : 'FAILED'} [${(r.ms / 1000).toFixed(1)}s]`)
+    if (r.out.trim()) console.log(r.out.trimEnd())
+    if (!r.ok) failed.push(plugin.id)
+  })
+  if (failed.length) throw new Error(`plugin build failed: ${failed.join(', ')}`)
+  console.log(`bundle-plugins: built ${sources.length} plugin(s) (${BUILD_JOBS} at a time) in ${((Date.now() - t0) / 1000).toFixed(1)}s`)
+
+  // 3b. Rust sidecars: every workspace member in ONE cargo invocation (cargo parallelizes across
+  //     crates and shares dependencies); standalone crates (own [workspace]) by manifest path.
+  const members = []
+  for (const plugin of sources) {
+    const cargoToml = join(plugin.dir, 'sidecar', 'Cargo.toml')
+    if (!existsSync(cargoToml) || !plugin.manifest.sidecar?.binaries?.[target.key]) continue
+    if (/^\[workspace\]/m.test(readFileSync(cargoToml, 'utf8'))) run('cargo', ['build', '--release', '--manifest-path', cargoToml])
+    else members.push(cargoPackageName(cargoToml))
+  }
+  if (members.length) run('cargo', ['build', '--release', ...members.flatMap((c) => ['-p', c])])
+}
+
+// 3c. Stage.
 mkdirSync(OUT_ROOT, { recursive: true })
 let targetDir
 for (const plugin of selected) {
@@ -157,13 +248,6 @@ for (const plugin of selected) {
   const src = variantSource(plugin)
   const srcDir = src.dir
 
-  if (!skipBuild && src === plugin) {
-    if (existsSync(join(dir, 'tsconfig.json'))) node(TSC, ['-p', join(dir, 'tsconfig.json')])
-    if (hasBuildScript(dir)) npm(['run', 'build', '--workspace', rel(dir)])
-    else if (existsSync(join(dir, 'vite.config.ts'))) {
-      node(VITE, ['build', '--config', join(dir, 'vite.config.ts'), '--logLevel', 'warn'])
-    }
-  }
   if (manifest.ui?.entry) {
     const entry = join(srcDir, manifest.ui.entry)
     if (!existsSync(entry)) throw new Error(`plugins/${id}: ui.entry ${manifest.ui.entry} was not built`)
@@ -186,7 +270,7 @@ for (const plugin of selected) {
   }
 
   // Rust sidecar crate (`plugins/<id>/sidecar`, a workspace member or standalone): build for the current target and
-  // place the binary where the manifest's `sidecar.binaries[<os>-<arch>]` says.
+  // place the binary where the manifest's `sidecar.binaries[<os>-<arch>]` says (built in 3b).
   const cargoToml = join(srcDir, 'sidecar', 'Cargo.toml')
   if (existsSync(cargoToml)) {
     const crate = cargoPackageName(cargoToml)
@@ -197,7 +281,6 @@ for (const plugin of selected) {
       // A crate with its own [workspace] (e.g. local-titles: llama.cpp) is not a member of the root
       // workspace: build it by manifest path into its own target/.
       const standalone = /^\[workspace\]/m.test(readFileSync(cargoToml, 'utf8'))
-      if (!skipBuild) run('cargo', standalone ? ['build', '--release', '--manifest-path', cargoToml] : ['build', '--release', '-p', crate])
       const dir = standalone ? join(srcDir, 'sidecar', 'target') : (targetDir ??= cargoTargetDir())
       const built = join(dir, 'release', crate + (target.os === 'windows' ? '.exe' : ''))
       if (!existsSync(built)) throw new Error(`plugins/${id}: sidecar binary ${built} not found`)

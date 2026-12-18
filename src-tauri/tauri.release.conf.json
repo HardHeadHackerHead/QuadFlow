@@ -1,0 +1,5 @@
+{
+  "build": {
+    "beforeBuildCommand": "node scripts/release/stage-prebuilt.mjs"
+  }
+}

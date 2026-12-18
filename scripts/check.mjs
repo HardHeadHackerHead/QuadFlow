@@ -6,7 +6,9 @@ import { spawnSync } from 'node:child_process'
 const steps = [
   ['no agent literals in core/shell', 'node', ['scripts/check-agent-literals.mjs']],
   ['typecheck', 'npx', ['tsc', '--noEmit']],
-  ['web build', 'npm', ['run', 'build:web']],
+  // = `npm run build:web` minus its `tsc`, which the typecheck step above just ran.
+  ['shared shims', 'node', ['scripts/gen-shared-shims.mjs']],
+  ['web build', 'npx', ['vite', 'build']],
   // Unit tests of pure shell logic in src/ (no DOM), e.g. the terminal copy join.
   ['shell unit tests', 'node', ['--test', '--experimental-strip-types', '--no-warnings', 'scripts/unit/*.test.ts']],
   // Optional heavy plugin sidecars (candle) are workspace members but never part of the app check;
@@ -44,11 +46,11 @@ const steps = [
   ['snitch plugin typecheck', 'npm', ['run', 'typecheck', '--workspace', 'plugins/snitch']],
   ['snitch plugin tests', 'npm', ['test', '--workspace', 'plugins/snitch']],
   ['snitch plugin build', 'npm', ['run', 'build', '--workspace', 'plugins/snitch']],
-  ['plugin index drift', 'npm', ['run', 'check:index']],
-  ['release config', 'npm', ['run', 'check:release']],
   ['music plugin typecheck', 'npm', ['run', 'typecheck', '--workspace', 'plugins/music']],
   ['music plugin tests', 'npm', ['test', '--workspace', 'plugins/music']],
   ['music plugin build', 'npm', ['run', 'build', '--workspace', 'plugins/music']],
+  ['plugin index drift', 'npm', ['run', 'check:index']],
+  ['release config', 'npm', ['run', 'check:release']],
   ['clippy', 'cargo', ['clippy', '-p', 'quadflow-core']],
 ]
 

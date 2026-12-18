@@ -26,13 +26,18 @@
  *   --skip-check       skip the `npm run check` phase
  *   --reuse-build      skip the build phase and stage the existing artifacts
  *   --sign             Windows: Authenticode-sign the app + installer during the build with
- *                      --sign-command "<template with {file}>" or $QUADFLOW_SIGN_COMMAND
+ *                      --sign-command "<template with {file}>" or $QUADFLOW_SIGN_COMMAND, else
+ *                      QwickCert (`qwick`, logging in through the browser when the session is
+ *                      dead). The default for a real (non-dry-run) Windows release.
+ *   --no-sign          Windows: build a real release unsigned
  *                      (e.g. `signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a {file}`)
  *   --quadflow <exe>   the quadflow CLI to run (default: $QUADFLOW_BIN, else
  *                      `cargo build --release -p quadflow-core --bin quadflow-cli`)
  */
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { availableParallelism } from 'node:os'
+import { ensureLogin, qwickCmd, signCommand as qwickSignCommand } from './release/qwick.mjs'
 import {
   ROOT,
   TAURI_CONF,
@@ -53,6 +58,8 @@ import {
 
 const CONFIG = join(ROOT, 'scripts', 'release', 'ship.config.json')
 const WORK = join(ROOT, 'release') // gitignored
+/** Tauri config overlay for release builds (relative to the repo root, where ship runs builds). */
+const RELEASE_TAURI_CONF = 'src-tauri/tauri.release.conf.json'
 /** Phases this script adds, removes or edits by name; `validate` checks they exist. */
 const PHASE = {
   preflight: 'preflight-release',
@@ -73,7 +80,7 @@ const opt = (n) => {
   const i = argv.indexOf(n)
   return i >= 0 ? argv[i + 1] : undefined
 }
-const KNOWN = new Set(['--dry-run', '--plan', '--publish', '--skip-check', '--reuse-build', '--sign', '--sign-command', '--quadflow'])
+const KNOWN = new Set(['--dry-run', '--plan', '--publish', '--skip-check', '--reuse-build', '--sign', '--no-sign', '--sign-command', '--quadflow'])
 for (const a of argv.slice(1)) {
   if (a.startsWith('--') && !KNOWN.has(a)) fail(`unknown option ${a}`, 2)
 }
@@ -85,7 +92,7 @@ const repo = releaseRepo(config)
 
 const names = (phases) => phases.flatMap((p) => [p.name, ...names(p.children ?? [])])
 
-function derive({ mode, dryRun, skipCheck, publish, signCommand }) {
+function derive({ mode, dryRun, skipCheck, publish, signCommand, qwickLogin }) {
   const host = hostTarget()
   const cfg = structuredClone(config)
   const platforms = cfg.phases.filter((p) => p.name.startsWith(PHASE.platformPrefix)).map((p) => p.name.slice(PHASE.platformPrefix.length))
@@ -106,6 +113,14 @@ function derive({ mode, dryRun, skipCheck, publish, signCommand }) {
     if (p.name === PHASE.pluginsUpload && publish) p.command += ' --publish'
   }
 
+  // The check phase already builds dist/, the plugins and their sidecars: the app build only
+  // stages them (tauri.release.conf.json → scripts/release/stage-prebuilt.mjs) instead of
+  // rebuilding everything in tauri's beforeBuildCommand. Without the check, build in full.
+  if (!skipCheck) {
+    const seq = cfg.phases.find((p) => p.name === `${PHASE.platformPrefix}${host.key}`)
+    for (const c of seq.children) if (c.type === 'build') c.command += ` --config ${RELEASE_TAURI_CONF}`
+  }
+
   if (signCommand) {
     if (host.os !== 'windows') fail('--sign is Authenticode (Windows). macOS signing/notarization: set APPLE_SIGNING_IDENTITY etc. for `tauri build` (docs/RELEASING.md).')
     const i = cfg.phases.findIndex((p) => p.name === `${PHASE.platformPrefix}${host.key}`)
@@ -116,6 +131,9 @@ function derive({ mode, dryRun, skipCheck, publish, signCommand }) {
     seq.children.splice(build + 1, 0, { type: 'verify_authenticode', name: 'verify-signature', file: installer.sourceGlob })
     cfg.phases.splice(i, 0, { type: 'patch_tauri_conf', name: 'sign-config', windowsSignCommand: signCommand })
     cfg.phases.splice(i + 2, 0, { type: 'restore_tauri_conf', name: 'restore-config' })
+    // QwickCert sessions die after about an hour and the check phase can take a while: refresh
+    // (or log in again through the browser) right before the build that signs.
+    if (qwickLogin) cfg.phases.splice(i, 0, { type: 'shell', name: 'qwick-login', command: 'node scripts/release/qwick.mjs ensure-login' })
   }
   return { cfg, host }
 }
@@ -190,22 +208,61 @@ function dryRunKey(env, cfg) {
   console.log('release: dry run — no usable updater keypair: signing with a throwaway key (release/.dry-run-key/)')
 }
 
+// ------------------------------------------------------------------ build speed
+
+/**
+ * Cargo settings for the release run (every phase inherits them). Each is skipped when the
+ * variable is already set, so a caller can override or turn it off:
+ *  - CARGO_BUILD_JOBS: the user-level ~/.cargo/config.toml may cap jobs low for incremental
+ *    work on other projects; a cold release build of ~940 crates wants most cores.
+ *  - Windows: link with LLVM's lld-link when it is on PATH (much faster than MSVC link.exe).
+ *    Off: set QUADFLOW_RELEASE_NO_LLD=1.
+ */
+function buildSpeedEnv() {
+  const env = {}
+  if (!process.env.CARGO_BUILD_JOBS) env.CARGO_BUILD_JOBS = String(Math.max(8, availableParallelism() - 4))
+  const linkerVar = 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER'
+  if (isWindows && !process.env[linkerVar] && !process.env.QUADFLOW_RELEASE_NO_LLD) {
+    const where = run('where', ['lld-link'], { capture: true })
+    if (where.status === 0 && where.stdout.trim()) env[linkerVar] = 'lld-link'
+  }
+  const shown = Object.entries(env).map(([k, v]) => `${k}=${v}`).join(' ')
+  if (shown) console.log(`release: build speed: ${shown}`)
+  return env
+}
+
 // ------------------------------------------------------------------ commands
 
 function shipRun(mode) {
   const dryRun = has('--dry-run')
   const plan = has('--plan')
-  const signCommand = has('--sign') ? (opt('--sign-command') ?? process.env.QUADFLOW_SIGN_COMMAND) : null
-  if (has('--sign') && !signCommand) fail('--sign needs --sign-command "<template with {file}>" or $QUADFLOW_SIGN_COMMAND', 2)
-  const { cfg, host } = derive({ mode, dryRun, skipCheck: has('--skip-check'), publish: has('--publish'), signCommand })
+  if (has('--sign') && has('--no-sign')) fail('--sign and --no-sign', 2)
+  if (has('--sign') && !isWindows) fail('--sign is Authenticode (Windows). macOS signing/notarization: set APPLE_SIGNING_IDENTITY etc. for `tauri build` (docs/RELEASING.md).', 2)
+  // Real Windows releases are always signed; dry runs and plans only with --sign.
+  const sign = isWindows && !has('--no-sign') && (has('--sign') || (!dryRun && !plan))
+  let signCommand = sign ? (opt('--sign-command') ?? process.env.QUADFLOW_SIGN_COMMAND ?? null) : null
+  const qwickLogin = sign && !signCommand
+  if (qwickLogin) {
+    if (!qwickCmd()) fail('signing: no --sign-command / $QUADFLOW_SIGN_COMMAND and qwick.cmd is not on PATH (or --no-sign)', 2)
+    signCommand = qwickSignCommand()
+    // Log in now, while you are at the computer; the qwick-login phase checks again before the build.
+    if (!plan && !ensureLogin()) fail('signing: not logged in to QwickCert')
+  }
+  // Also signs what plugin builds produce (e.g. plugins/rite signs rite.exe when this is set).
+  if (signCommand) process.env.QUADFLOW_SIGN_COMMAND = signCommand
+  const { cfg, host } = derive({ mode, dryRun, skipCheck: has('--skip-check'), publish: has('--publish'), signCommand, qwickLogin })
 
   const current = appVersion()
   const version = mode === 'platform' ? current : bumpVersion(current, mode)
+  // Into process.env, so the quadflow-cli build below gets them too, not only the pipeline.
+  Object.assign(process.env, buildSpeedEnv())
   const env = {
     ...process.env,
     QUADFLOW_RELEASE_MODE: mode === 'platform' ? 'platform' : 'cut',
     QUADFLOW_RELEASE_VERSION: version,
     QUADFLOW_RELEASE_DRY_RUN: dryRun || plan ? '1' : '',
+    // stage-prebuilt.mjs only reuses a dist/ built after this moment.
+    QUADFLOW_RELEASE_STARTED: String(Date.now()),
   }
   if (dryRun && !plan) dryRunKey(env, cfg)
   const derived = join(ensureDir(WORK), `.ship.${host.key}.json`)
@@ -306,6 +363,7 @@ function validate() {
   for (const n of [PHASE.preflight, PHASE.check, PHASE.release, PHASE.pluginsUpload, ...PHASE.cutOnly, ...PHASE.publishing]) {
     if (!all.includes(n)) errors.push(`phase \`${n}\` (used by scripts/release.mjs) is missing`)
   }
+  if (!existsSync(join(ROOT, RELEASE_TAURI_CONF))) errors.push(`${RELEASE_TAURI_CONF} is missing`)
   const platforms = config.phases.filter((p) => p.name.startsWith(PHASE.platformPrefix))
   if (!platforms.length) errors.push('no platform:<os>-<arch> sequences')
   for (const p of platforms) {
@@ -348,5 +406,5 @@ switch (command) {
     validate()
     break
   default:
-    fail('usage: node scripts/release.mjs patch|minor|major|platform [--dry-run|--plan|--publish|--skip-check|--reuse-build|--sign] | plugins-index | publish [<version>] | validate', 2)
+    fail('usage: node scripts/release.mjs patch|minor|major|platform [--dry-run|--plan|--publish|--skip-check|--reuse-build|--sign|--no-sign] | plugins-index | publish [<version>] | validate', 2)
 }
