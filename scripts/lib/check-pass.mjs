@@ -1,37 +1,47 @@
-// Records that `npm run check` passed on a commit, so a release on that same commit skips it.
+// Records that `npm run check` passed on a tree of files, so a release of those exact files skips it.
 //
-// Written only when the tree was clean (no changes, no untracked files) for the whole run, so the
-// record says exactly "this commit passed". Kept in target/ (gitignored, machine-local).
+// The record holds the git tree hash of the working tree (tracked + untracked, minus ignored), as it
+// was at the start AND at the end of the run. A check may run on uncommitted work: once exactly
+// those files are committed, `HEAD^{tree}` equals the recorded tree and the release skips its
+// check. Any later edit, or an untracked file, gives a different tree. Kept in target/
+// (gitignored, machine-local).
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const RECORD = join(ROOT, 'target', '.quadflow-check-passed.json')
-const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim()
+const git = (args, env) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } }).trim()
 
-/** HEAD's sha when the working tree is clean, else null. */
-export function cleanHead() {
+/** Tree hash of the working tree (tracked and untracked files, .gitignore respected), or null. */
+export function workingTree() {
+  const index = join(tmpdir(), `quadflow-check-index-${process.pid}`)
   try {
-    return git(['status', '--porcelain']) === '' ? git(['rev-parse', 'HEAD']) : null
+    // A temporary index: the real one (staging area) is never touched.
+    git(['read-tree', 'HEAD'], { GIT_INDEX_FILE: index })
+    git(['add', '-A'], { GIT_INDEX_FILE: index })
+    return git(['write-tree'], { GIT_INDEX_FILE: index })
   } catch {
     return null
+  } finally {
+    rmSync(index, { force: true })
   }
 }
 
-export function recordPass({ head, startedAt }) {
+export function recordPass({ tree, startedAt }) {
   mkdirSync(dirname(RECORD), { recursive: true })
-  writeFileSync(RECORD, JSON.stringify({ head, startedAt, finishedAt: Date.now() }, null, 2) + '\n')
+  writeFileSync(RECORD, JSON.stringify({ tree, startedAt, finishedAt: Date.now() }, null, 2) + '\n')
 }
 
-/** The record when it is for the current (clean) HEAD, else null. */
+/** The record when HEAD's tree is the recorded one and nothing is uncommitted, else null. */
 export function passForHead() {
-  const head = cleanHead()
-  if (!head || !existsSync(RECORD)) return null
+  if (!existsSync(RECORD)) return null
   try {
+    if (git(['status', '--porcelain']) !== '') return null
     const r = JSON.parse(readFileSync(RECORD, 'utf8'))
-    return r.head === head ? r : null
+    return r.tree && r.tree === git(['rev-parse', 'HEAD^{tree}']) ? { ...r, head: git(['rev-parse', 'HEAD']) } : null
   } catch {
     return null
   }

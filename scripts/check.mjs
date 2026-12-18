@@ -7,10 +7,11 @@
 // when it fails (`--verbose` prints all of it). The Rust lane holds Cargo's build lock most of the
 // time, so the JS lane's own cargo work (plugin sidecars) waits for it rather than racing it.
 //
-// When the tree is clean for the whole run, the pass is recorded for HEAD
-// (scripts/lib/check-pass.mjs): `npm run release` on that same commit skips its check phase.
+// When no file changed during the run, the pass is recorded for the files' tree hash
+// (scripts/lib/check-pass.mjs), committed or not: `npm run release` of exactly those files skips
+// its check phase.
 import { spawn } from 'node:child_process'
-import { cleanHead, recordPass } from './lib/check-pass.mjs'
+import { recordPass, workingTree } from './lib/check-pass.mjs'
 
 const win = process.platform === 'win32'
 const verbose = process.argv.includes('--verbose')
@@ -73,7 +74,7 @@ function exec(cmd, args) {
 }
 
 const startedAt = Date.now()
-const head = cleanHead()
+const tree = workingTree()
 const times = []
 let failed = false
 
@@ -110,8 +111,8 @@ if (failed) {
   console.error(`\n✗ check failed after ${total.toFixed(0)}s`)
   process.exit(1)
 }
-if (head && cleanHead() === head) {
-  recordPass({ head, startedAt })
-  console.log(`(recorded: ${head.slice(0, 8)} passed — a release on this commit skips the check)`)
+if (tree && workingTree() === tree) {
+  recordPass({ tree, startedAt })
+  console.log(`(recorded: these files passed — a release of exactly them, once committed, skips the check)`)
 }
 console.log(`\n✓ all checks passed in ${total.toFixed(0)}s`)
