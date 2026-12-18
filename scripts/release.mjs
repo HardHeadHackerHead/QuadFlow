@@ -23,7 +23,9 @@
  *                      Without an updater key a throwaway one is generated for the build.
  *   --plan             only print the resolved phase plan (`ship run --dry-run`)
  *   --publish          publish immediately instead of creating draft releases
- *   --skip-check       skip the `npm run check` phase
+ *   --skip-check       skip the `npm run check` phase (and build everything in the app build).
+ *                      Without it the check is skipped anyway when `npm run check` already passed
+ *                      on this exact commit with a clean tree (scripts/lib/check-pass.mjs).
  *   --reuse-build      skip the build phase and stage the existing artifacts
  *   --sign             Windows: Authenticode-sign the app + installer during the build with
  *                      --sign-command "<template with {file}>" or $QUADFLOW_SIGN_COMMAND, else
@@ -38,6 +40,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, 
 import { join } from 'node:path'
 import { availableParallelism } from 'node:os'
 import { ensureLogin, qwickCmd, signCommand as qwickSignCommand } from './release/qwick.mjs'
+import { passForHead } from './lib/check-pass.mjs'
 import {
   ROOT,
   TAURI_CONF,
@@ -92,7 +95,7 @@ const repo = releaseRepo(config)
 
 const names = (phases) => phases.flatMap((p) => [p.name, ...names(p.children ?? [])])
 
-function derive({ mode, dryRun, skipCheck, publish, signCommand, qwickLogin }) {
+function derive({ mode, dryRun, skipCheck, prebuilt, publish, signCommand, qwickLogin }) {
   const host = hostTarget()
   const cfg = structuredClone(config)
   const platforms = cfg.phases.filter((p) => p.name.startsWith(PHASE.platformPrefix)).map((p) => p.name.slice(PHASE.platformPrefix.length))
@@ -113,10 +116,11 @@ function derive({ mode, dryRun, skipCheck, publish, signCommand, qwickLogin }) {
     if (p.name === PHASE.pluginsUpload && publish) p.command += ' --publish'
   }
 
-  // The check phase already builds dist/, the plugins and their sidecars: the app build only
-  // stages them (tauri.release.conf.json → scripts/release/stage-prebuilt.mjs) instead of
-  // rebuilding everything in tauri's beforeBuildCommand. Without the check, build in full.
-  if (!skipCheck) {
+  // The check (this run's, or the recorded pass on this commit) already built dist/, the plugins
+  // and their sidecars: the app build only stages them (tauri.release.conf.json →
+  // scripts/release/stage-prebuilt.mjs) instead of rebuilding everything. With --skip-check,
+  // build in full.
+  if (prebuilt) {
     const seq = cfg.phases.find((p) => p.name === `${PHASE.platformPrefix}${host.key}`)
     for (const c of seq.children) if (c.type === 'build') c.command += ` --config ${RELEASE_TAURI_CONF}`
   }
@@ -211,24 +215,16 @@ function dryRunKey(env, cfg) {
 // ------------------------------------------------------------------ build speed
 
 /**
- * Cargo settings for the release run (every phase inherits them). Each is skipped when the
- * variable is already set, so a caller can override or turn it off:
- *  - CARGO_BUILD_JOBS: the user-level ~/.cargo/config.toml may cap jobs low for incremental
- *    work on other projects; a cold release build of ~940 crates wants most cores.
- *  - Windows: link with LLVM's lld-link when it is on PATH (much faster than MSVC link.exe).
- *    Off: set QUADFLOW_RELEASE_NO_LLD=1.
+ * CARGO_BUILD_JOBS for the release run (every phase inherits it), unless already set: the
+ * user-level ~/.cargo/config.toml may cap jobs low for incremental work on other projects. The
+ * linker (rust-lld) is set repo-wide in .cargo/config.toml, the same for every build: a different
+ * linker here would make Cargo rebuild everything that `npm run check` and agents built.
  */
 function buildSpeedEnv() {
-  const env = {}
-  if (!process.env.CARGO_BUILD_JOBS) env.CARGO_BUILD_JOBS = String(Math.max(8, availableParallelism() - 4))
-  const linkerVar = 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER'
-  if (isWindows && !process.env[linkerVar] && !process.env.QUADFLOW_RELEASE_NO_LLD) {
-    const where = run('where', ['lld-link'], { capture: true })
-    if (where.status === 0 && where.stdout.trim()) env[linkerVar] = 'lld-link'
-  }
-  const shown = Object.entries(env).map(([k, v]) => `${k}=${v}`).join(' ')
-  if (shown) console.log(`release: build speed: ${shown}`)
-  return env
+  if (process.env.CARGO_BUILD_JOBS) return {}
+  const jobs = String(Math.max(8, availableParallelism() - 4))
+  console.log(`release: CARGO_BUILD_JOBS=${jobs}`)
+  return { CARGO_BUILD_JOBS: jobs }
 }
 
 // ------------------------------------------------------------------ commands
@@ -250,7 +246,11 @@ function shipRun(mode) {
   }
   // Also signs what plugin builds produce (e.g. plugins/rite signs rite.exe when this is set).
   if (signCommand) process.env.QUADFLOW_SIGN_COMMAND = signCommand
-  const { cfg, host } = derive({ mode, dryRun, skipCheck: has('--skip-check'), publish: has('--publish'), signCommand, qwickLogin })
+  // `npm run check` already passed on this commit: no need to run it again.
+  const pass = has('--skip-check') ? null : passForHead()
+  if (pass) console.log(`release: npm run check passed on ${pass.head.slice(0, 8)} (${new Date(pass.finishedAt).toLocaleString()}) — skipping the check phase`)
+  const skipCheck = has('--skip-check') || !!pass
+  const { cfg, host } = derive({ mode, dryRun, skipCheck, prebuilt: !has('--skip-check'), publish: has('--publish'), signCommand, qwickLogin })
 
   const current = appVersion()
   const version = mode === 'platform' ? current : bumpVersion(current, mode)
@@ -263,6 +263,8 @@ function shipRun(mode) {
     QUADFLOW_RELEASE_DRY_RUN: dryRun || plan ? '1' : '',
     // stage-prebuilt.mjs only reuses a dist/ built after this moment.
     QUADFLOW_RELEASE_STARTED: String(Date.now()),
+    // stage-prebuilt.mjs may reuse the dist/ that this recorded check run built.
+    QUADFLOW_RELEASE_CHECK_PASS: pass ? JSON.stringify(pass) : '',
   }
   if (dryRun && !plan) dryRunKey(env, cfg)
   const derived = join(ensureDir(WORK), `.ship.${host.key}.json`)

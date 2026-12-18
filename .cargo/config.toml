@@ -1,0 +1,8 @@
+# Repo-wide Cargo settings (every build: npm run check, release, tauri dev, plain cargo).
+#
+# Link with rust-lld, which ships with every Rust toolchain: much faster than MSVC link.exe, and
+# no LLVM install. It must be the same for every build: the linker is part of Cargo's
+# fingerprint, so mixing linkers between `npm run check`, releases and plain `cargo test`
+# rebuilt everything each time.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

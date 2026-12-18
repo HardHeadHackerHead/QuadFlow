@@ -220,17 +220,24 @@ The official plugin source is `plugins/index.json` on the default branch, genera
 
 ## Build speed
 
-What keeps a release build short (see `scripts/release.mjs`, `buildSpeedEnv`):
+What keeps a release short:
 
-- **One build of the front end and plugins.** The `check` phase builds `dist/`, every plugin and
-  their sidecars; the app build then runs with `src-tauri/tauri.release.conf.json`, whose
-  `beforeBuildCommand` (`scripts/release/stage-prebuilt.mjs`) only stages them. With
-  `--skip-check`, or when `dist/` was not built in this run, it falls back to the full build.
+- **`npm run check` runs in three lanes side by side** (Rust, JS, local-titles; `scripts/check.mjs`)
+  and prints each step's time. Output is shown only for failing steps (`--verbose`: all).
+- **A passing check is remembered.** When `npm run check` passes on a clean tree, the commit is
+  recorded (`target/.quadflow-check-passed.json`, `scripts/lib/check-pass.mjs`); `npm run release`
+  on that same commit skips its check phase and reuses that run's builds. Otherwise the release
+  runs the check itself.
+- **One build of the front end and plugins.** The check builds `dist/`, every plugin and their
+  sidecars; the app build runs with `src-tauri/tauri.release.conf.json`, whose `beforeBuildCommand`
+  (`scripts/release/stage-prebuilt.mjs`) only stages them. With `--skip-check` it builds in full.
 - **Plugins build in parallel** (`QUADFLOW_PLUGIN_BUILD_JOBS`, default min(6, cores/4)); sidecar
   crates in one `cargo build --release -p … -p …`.
-- **Cargo jobs:** `CARGO_BUILD_JOBS` = cores − 4 (at least 8) unless set, overriding a low
-  `jobs` in `~/.cargo/config.toml`.
-- **Windows linker:** `lld-link` when LLVM is on PATH (`QUADFLOW_RELEASE_NO_LLD=1` turns it off).
+- **Linker:** `rust-lld` for every build, set in `.cargo/config.toml` (ships with Rust). It must be
+  the same for every build: the linker is part of Cargo's fingerprint, and mixing linkers made
+  check, release and plain `cargo` builds rebuild each other's work.
+- **Cargo jobs:** check and release set `CARGO_BUILD_JOBS` = cores − 4 (at least 8) unless set,
+  overriding a low `jobs` in `~/.cargo/config.toml`.
 - **Tests** use `[profile.test]` with line tables only; `dev` keeps full PDBs for crash diagnosis.
 
 ## Files and phases reference

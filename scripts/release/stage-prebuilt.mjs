@@ -7,16 +7,21 @@
  * (`bundle-plugins.mjs --skip-build`: release selection, drops dev-only plugins, verifies every
  * file each manifest references).
  *
- * Safety net: when `dist/` was not built during this release run (check skipped, or the script is
- * used outside `scripts/release.mjs`), it falls back to the full build.
+ * When the release skipped its check because `npm run check` already passed on this commit, the
+ * builds of that recorded run are reused instead (QUADFLOW_RELEASE_CHECK_PASS).
+ *
+ * Safety net: when `dist/` was built by neither (check skipped with --skip-check, dist rebuilt
+ * since, or the script used outside `scripts/release.mjs`), it falls back to the full build.
  */
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, run } from './lib.mjs'
+import { distFromPass } from '../lib/check-pass.mjs'
 
 const started = Number(process.env.QUADFLOW_RELEASE_STARTED || 0)
 const index = join(ROOT, 'dist', 'index.html')
-const fresh = started > 0 && existsSync(index) && statSync(index).mtimeMs >= started
+const pass = process.env.QUADFLOW_RELEASE_CHECK_PASS ? JSON.parse(process.env.QUADFLOW_RELEASE_CHECK_PASS) : null
+const fresh = (started > 0 && existsSync(index) && statSync(index).mtimeMs >= started) || distFromPass(pass)
 
 function step(cmd, args) {
   const r = run(cmd, args)
@@ -24,7 +29,7 @@ function step(cmd, args) {
 }
 
 if (fresh) {
-  console.log('stage-prebuilt: reusing dist/ and plugin builds from this run\'s `npm run check`')
+  console.log(`stage-prebuilt: reusing dist/ and plugin builds from ${pass ? `the recorded check of ${pass.head.slice(0, 8)}` : "this run's `npm run check`"}`)
   step(process.execPath, [join(ROOT, 'scripts', 'bundle-plugins.mjs'), '--skip-build'])
 } else {
   console.log('stage-prebuilt: no fresh build from this release run — full build')
