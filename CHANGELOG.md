@@ -2,6 +2,17 @@
 
 All notable changes to QuadFlow.
 
+## v2.10.2 — 2026-12-18
+
+- RELEASING: nextest for the Rust tests (177811e)
+- Check: Rust tests with cargo-nextest (e5ac49b)
+- RELEASING: check passes are remembered by tree hash (d881781)
+- check-pass: copy the real index so skip-worktree files count as committed (c927331)
+- Check: remember passes by the files' tree hash, committed or not (d522b2b)
+- Builds: 8 cargo jobs; build.rs no longer recompiles the app crate on every build (bbf399a)
+- Release profile: incremental builds for quadflow-core and quadflow-tauri (1e1556b)
+- Check: three lanes side by side, remembered passes; rust-lld for every build (84e3d3f)
+
 ## v2.10.1 — 2026-12-18
 
 - Plugin index: v2.10.0 plugins (Chess, Music, Railway, Rite 0.4.0, …) (c7aa862)
