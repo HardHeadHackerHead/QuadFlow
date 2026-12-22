@@ -1,7 +1,7 @@
 {
   "$schema": "./models.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-22",
   "providers": {
     "claude-code": {
       "models": [
@@ -52,6 +52,12 @@
           "contextWindow": 1000000
         },
         {
+          "id": "claude-opus-5-6",
+          "label": "Opus 5.6",
+          "shortLabel": "O5.6",
+          "contextWindow": 1000000
+        },
+        {
           "id": "claude-opus-5-5",
           "label": "Opus 5.5",
           "shortLabel": "O5.5",
@@ -79,6 +85,12 @@
           "id": "claude-opus-4-6",
           "label": "Opus 4.6",
           "shortLabel": "O4.6",
+          "contextWindow": 1000000
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "label": "Sonnet 5.6",
+          "shortLabel": "S5.6",
           "contextWindow": 1000000
         },
         {
@@ -116,28 +128,86 @@
     "codex": {
       "models": [
         {
+          "id": "gpt-6.3-astra",
+          "label": "GPT-6.3 Astra",
+          "shortLabel": "6.3A",
+          "contextWindow": 272000
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "label": "GPT-6.2 Sol",
+          "shortLabel": "6.2S",
+          "contextWindow": 500000
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "label": "GPT-6.2 Astra",
+          "shortLabel": "6.2A",
+          "contextWindow": 272000
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "label": "GPT-6.1 Terra",
+          "shortLabel": "6.1T",
+          "contextWindow": 500000
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "label": "GPT-6.1 Sol",
+          "shortLabel": "6.1S",
+          "contextWindow": 500000
+        },
+        {
+          "id": "gpt-6-astra",
+          "label": "GPT-6 Astra",
+          "shortLabel": "6A",
+          "contextWindow": 272000
+        },
+        {
+          "id": "gpt-6-sol",
+          "label": "GPT-6 Sol",
+          "shortLabel": "6S",
+          "contextWindow": 272000
+        },
+        {
+          "id": "gpt-6-luna",
+          "label": "GPT-6 Luna",
+          "shortLabel": "6L",
+          "contextWindow": 272000
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "label": "GPT-5.6 Luna",
+          "shortLabel": "5.6L",
+          "contextWindow": 272000
+        },
+        {
           "id": "gpt-5.3-codex",
           "label": "GPT-5.3 Codex",
           "shortLabel": "5.3",
-          "contextWindow": 1000000
+          "contextWindow": 1000000,
+          "deprecated": true
         },
         {
           "id": "gpt-4.1",
           "label": "GPT-4.1",
           "shortLabel": "4.1",
-          "contextWindow": 1000000
+          "contextWindow": 1000000,
+          "deprecated": true
         },
         {
           "id": "o3",
           "label": "o3",
           "shortLabel": "o3",
-          "contextWindow": 200000
+          "contextWindow": 200000,
+          "deprecated": true
         },
         {
           "id": "o4-mini",
           "label": "o4-mini",
           "shortLabel": "o4m",
-          "contextWindow": 200000
+          "contextWindow": 200000,
+          "deprecated": true
         }
       ]
     }
